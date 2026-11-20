@@ -1,7 +1,11 @@
-import { AsyncPipe, NgClass } from '@angular/common';
+import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { Apple } from '@primeicons/angular/apple';
+import { Google } from '@primeicons/angular/google';
+import { Microsoft } from '@primeicons/angular/microsoft';
+import { Shield } from '@primeicons/angular/shield';
 import { ButtonModule } from 'primeng/button';
 import { catchError, defer, map, tap, EMPTY, Observable } from 'rxjs';
 import { validate as isUuid } from 'uuid';
@@ -38,7 +42,7 @@ interface IdentityProviderSections {
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [AsyncPipe, ButtonModule, CardPageHeader, NgClass, TranslocoDirective],
+  imports: [Apple, AsyncPipe, ButtonModule, CardPageHeader, Google, Microsoft, Shield, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -57,21 +61,33 @@ interface IdentityProviderSections {
 
       @if (identityProviders$ | async; as sections) {
         <div class="mt-7">
+
           @if (sections.orgIdps.length > 0) {
             <div class="flex flex-col gap-[10px]">
               @for (provider of sections.orgIdps; track provider.id) {
-                <a
+                <button
                   pButton
-                  [href]="loginUrl(provider)"
-                  [fluid]="true"
-                  class="h-11"
+                  type="button"
+                  class="relative flex h-touch w-full items-center justify-center rounded-md border border-accent bg-accent text-body font-semibold text-bg hover:border-accent-hover hover:bg-accent-hover"
                   [attr.data-provider]="provider.id"
+                  (click)="startLogin(provider)"
                 >
-                  <i pButtonIcon class="pi" [ngClass]="providerIcon(provider)" aria-hidden="true"></i>
-                  <span pButtonLabel>{{
-                    t('pages.login.components.providers.continueWith', { name: provider.name })
-                  }}</span>
-                </a>
+                  @switch (providerIconName(provider)) {
+                    @case ('microsoft') {
+                      <svg data-p-icon="microsoft" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                    }
+                    @case ('google') {
+                      <svg data-p-icon="google" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                    }
+                    @case ('apple') {
+                      <svg data-p-icon="apple" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                    }
+                    @default {
+                      <svg data-p-icon="shield" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                    }
+                  }
+                  {{ t('pages.login.components.providers.continueWith', { name: provider.name }) }}
+                </button>
               }
             </div>
           }
@@ -89,20 +105,29 @@ interface IdentityProviderSections {
           @if (sections.defaultIdps.length > 0) {
             <div class="flex flex-col gap-[10px]">
               @for (provider of sections.defaultIdps; track provider.id) {
-                <a
+                <button
                   pButton
-                  [href]="loginUrl(provider)"
-                  severity="secondary"
-                  [outlined]="true"
-                  [fluid]="true"
-                  class="h-11"
+                  type="button"
+                  class="relative flex h-touch w-full items-center justify-center rounded-md border border-border bg-bg text-body font-medium text-fg hover:border-muted hover:bg-raise"
                   [attr.data-provider]="provider.id"
+                  (click)="startLogin(provider)"
                 >
-                  <i pButtonIcon class="pi" [ngClass]="providerIcon(provider)" aria-hidden="true"></i>
-                  <span pButtonLabel>{{
-                    t('pages.login.components.providers.continueWith', { name: provider.name })
-                  }}</span>
-                </a>
+                  @switch (providerIconName(provider)) {
+                    @case ('microsoft') {
+                      <svg data-p-icon="microsoft" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                    }
+                    @case ('google') {
+                      <svg data-p-icon="google" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                    }
+                    @case ('apple') {
+                      <svg data-p-icon="apple" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                    }
+                    @default {
+                      <svg data-p-icon="shield" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                    }
+                  }
+                  {{ t('pages.login.components.providers.continueWith', { name: provider.name }) }}
+                </button>
               }
             </div>
           }
@@ -184,28 +209,35 @@ export class LoginComponent implements CardPageLayoutContentReady {
   }
 
   /**
-   * The PrimeIcons glyph for a provider.
+   * The PrimeIcon name for a provider.
    *
    * The organisation's own methods all share the shield, because the response
    * carries no provider type to choose a logo from. The public methods use the
    * registered vendor glyphs where the name is one we recognise.
    * @param provider The provider to show.
-   * @returns The PrimeIcons class names.
+   * @returns The name of the icon to render.
    */
-  providerIcon(provider: IdentityProvider): string {
-    if (!provider.default) {
-      return 'pi pi-shield';
-    }
-
+  providerIconName(provider: IdentityProvider): 'microsoft' | 'google' | 'apple' | 'shield' {
     switch (provider.name.trim().toLowerCase()) {
       case 'microsoft':
-        return 'pi pi-microsoft';
+        return 'microsoft';
       case 'google':
-        return 'pi pi-google';
+        return 'google';
       case 'apple':
-        return 'pi pi-apple';
+        return 'apple';
       default:
-        return 'pi pi-shield';
+        return 'shield';
     }
+  }
+
+  /**
+   * Start the sign-in flow for a provider.
+   *
+   * The backend starts the OIDC authorization-code flow, so this is a whole
+   * browser navigation rather than a request this page can make.
+   * @param provider The provider the person chose.
+   */
+  startLogin(provider: IdentityProvider): void {
+    window.location.assign(this.loginUrl(provider));
   }
 }

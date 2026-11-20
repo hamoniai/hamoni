@@ -63,10 +63,10 @@ describe('LoginComponent', () => {
     return { fixture, setOrganisation, navigateByUrl, contentReady };
   }
 
-  /** Return the rendered provider links in document order. */
-  function providerLinks(fixture: ReturnType<typeof render>['fixture']): HTMLAnchorElement[] {
+  /** Return the rendered provider buttons in document order. */
+  function providerButtons(fixture: ReturnType<typeof render>['fixture']): HTMLButtonElement[] {
     const host = fixture.nativeElement as HTMLElement;
-    return Array.from(host.querySelectorAll<HTMLAnchorElement>('a[data-provider]'));
+    return Array.from(host.querySelectorAll<HTMLButtonElement>('button[data-provider]'));
   }
 
   it('selects the organisation supplied as an input', () => {
@@ -125,7 +125,7 @@ describe('LoginComponent', () => {
     const { fixture, contentReady } = render({ source: providers$.asObservable() });
 
     // Then - the async pipe has not received a value yet
-    expect(providerLinks(fixture)).toHaveLength(0);
+    expect(providerButtons(fixture)).toHaveLength(0);
     expect(contentReady).toEqual([false]);
 
     // When - the response arrives
@@ -134,7 +134,7 @@ describe('LoginComponent', () => {
     fixture.detectChanges();
 
     // Then
-    expect(providerLinks(fixture)).toHaveLength(1);
+    expect(providerButtons(fixture)).toHaveLength(1);
     expect(contentReady).toEqual([false, true]);
   });
 
@@ -143,15 +143,14 @@ describe('LoginComponent', () => {
     const { fixture } = render({ providers: [organisationProvider, microsoftProvider] });
 
     // Then
-    const links = providerLinks(fixture);
-    expect(links).toHaveLength(2);
-    expect(links[0].classList).toContain('p-button');
-    expect(links[0].textContent).toContain('Continue with Contoso');
-    expect(links[0].querySelector('i')?.className).toContain('pi-shield');
-    expect(links[1].classList).toContain('p-button-secondary');
-    expect(links[1].classList).toContain('p-button-outlined');
-    expect(links[1].textContent).toContain('Continue with Microsoft');
-    expect(links[1].querySelector('i')?.className).toContain('pi-microsoft');
+    const buttons = providerButtons(fixture);
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0].classList).toContain('p-button');
+    expect(buttons[0].textContent).toContain('Continue with Contoso');
+    expect(buttons[0].querySelector('svg')?.getAttribute('data-p-icon')).toBe('shield');
+    expect(buttons[1].classList).toContain('p-button');
+    expect(buttons[1].textContent).toContain('Continue with Microsoft');
+    expect(buttons[1].querySelector('svg')?.getAttribute('data-p-icon')).toBe('microsoft');
     expect(fixture.nativeElement.textContent).toContain('or continue with');
   });
 
@@ -160,7 +159,7 @@ describe('LoginComponent', () => {
     const { fixture } = render({ providers: [microsoftProvider] });
 
     // Then
-    expect(providerLinks(fixture)).toHaveLength(1);
+    expect(providerButtons(fixture)).toHaveLength(1);
     expect(fixture.nativeElement.textContent).not.toContain('or continue with');
   });
 
@@ -169,7 +168,7 @@ describe('LoginComponent', () => {
     const { fixture } = render({ providers: [microsoftProvider] });
 
     // Then
-    const url = new URL(providerLinks(fixture)[0].getAttribute('href') ?? '', 'http://localhost');
+    const url = new URL(fixture.componentInstance.loginUrl(microsoftProvider), 'http://localhost');
     expect(url.pathname).toBe('/api/auth/login');
     expect(url.searchParams.get('provider')).toBe(microsoftProvider.id);
     expect(url.searchParams.get('returnUrl')).toBe('/');
@@ -183,7 +182,7 @@ describe('LoginComponent', () => {
     });
 
     // Then
-    const url = new URL(providerLinks(fixture)[0].getAttribute('href') ?? '', 'http://localhost');
+    const url = new URL(fixture.componentInstance.loginUrl(microsoftProvider), 'http://localhost');
     expect(url.searchParams.get('returnUrl')).toBe('/projects/42?tab=1');
   });
 
@@ -195,8 +194,20 @@ describe('LoginComponent', () => {
     });
 
     // Then
-    const url = new URL(providerLinks(fixture)[0].getAttribute('href') ?? '', 'http://localhost');
+    const url = new URL(fixture.componentInstance.loginUrl(microsoftProvider), 'http://localhost');
     expect(url.searchParams.get('returnUrl')).toBe('/');
+  });
+
+  it('starts the sign-in flow when a provider is chosen', () => {
+    // Given
+    const { fixture } = render({ providers: [microsoftProvider] });
+    const startLogin = vi.spyOn(fixture.componentInstance, 'startLogin').mockReturnValue(undefined);
+
+    // When
+    providerButtons(fixture)[0].click();
+
+    // Then
+    expect(startLogin).toHaveBeenCalledWith(microsoftProvider);
   });
 
   it('forwards to the error page when the providers cannot be loaded', () => {

@@ -93,7 +93,7 @@
     },
     "login": {
       "title": "Welcome back",
-      "description": "Use the account you use for work.",
+      "description": "Select the account you use for work.",
       "components": {
         "providers": {
           "continueWith": "Continue with {{ name }}",
