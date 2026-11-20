@@ -264,7 +264,9 @@ class OrganisationIdentityProvider(
     @Column(name = "url", nullable = false, updatable = true, unique = true, comment = "URL for the OIDC provider")
     var url: String,
 
-    @Column(name = "client_id", nullable = false, updatable = true, unique = true, comment = "The client id")
+    // A client id is scoped to its issuer, so it is not unique across identity providers. The issuer URL identifies
+    // the provider (ADR-0055); the client id is an attribute of that provider.
+    @Column(name = "client_id", nullable = false, updatable = true, unique = false, comment = "The client id")
     var clientId: String,
 
     /**
