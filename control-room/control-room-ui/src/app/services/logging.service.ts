@@ -39,7 +39,7 @@ const NOTFOUND_ERROR_DETAIL = 'The requested page was not found.';
 const UNAUTHORISED_ERROR_TITLE = 'Page not found';
 const UNAUTHORISED_ERROR_DETAIL = 'The requested page was not found.';
 const BACKENDNOTREADY_ERROR_TITLE = 'Application not ready';
-const BACKENDNOTREADY_ERROR_DETAIL = 'An invalid response was recieved from the backend.';
+const BACKENDNOTREADY_ERROR_DETAIL = 'An invalid response was received from the backend.';
 const PROBLEM_INSTANCE_PREFIX = 'urn:hamoni:error';
 
 /**

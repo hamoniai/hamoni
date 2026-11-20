@@ -8,6 +8,19 @@
 const datePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/;
 
 /**
+ * Resolve a post-sign-in return path to a safe local path.
+ *
+ * Only a path that starts with a single slash is accepted, so a caller cannot
+ * send the person to another site. The backend validates the value again before
+ * it issues the redirect.
+ * @param value The requested return path, if any.
+ * @returns The requested local path, or '/' when the value is missing or unsafe.
+ */
+export function localReturnUrl(value: string | null | undefined): string {
+    return !!value && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : '/';
+}
+
+/**
  * Convert date fields in an object. Can be used directly as a parser.
  * This uses a regex to check the value. Since all dates are provided as ISO8601
  * instants, we can detect.

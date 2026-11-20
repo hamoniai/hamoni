@@ -96,9 +96,8 @@
       "description": "Use the account you use for work.",
       "components": {
         "providers": {
-          "microsoft": "Continue with Microsoft",
-          "google": "Continue with Google",
-          "apple": "Continue with Apple"
+          "continueWith": "Continue with {{ name }}",
+          "divider": "or continue with"
         }
       }
     },

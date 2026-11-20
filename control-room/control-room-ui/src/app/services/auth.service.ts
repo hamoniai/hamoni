@@ -5,6 +5,29 @@ import { LoggingService, getProblemDetailsFromHttpError } from '@/app/services/l
 import { environment } from '@/environments/environment';
 import { AppError } from '@/app.exceptions';
 import { createHydrationQueryParameters } from '@/app.util';
+import { AUTH_PATH, IDENTITY_PROVIDERS_PATH } from '@/app/constants/app.constants';
+
+/**
+ * A sign-in identity provider.
+ *
+ * The identifier is the provider's identifier, not a provider type: the
+ * interface has only the display name to tell providers apart.
+ */
+export interface IdentityProvider {
+  /**
+   * The identifier of the identity provider (UUID)
+   */
+  id: string;
+  /**
+   * The display name of the provider, shown to the person signing in.
+   */
+  name: string;
+  /**
+   * True when the provider comes from the default organisation, false when the
+   * organisation being visited configures it.
+   */
+  default: boolean;
+}
 
 /**
  * The representation of an organisation. This is not the full organisation details, it's just a lightweight
@@ -62,7 +85,7 @@ export interface User {
   providedIn: 'root',
 })
 export class AuthService {
-  readonly #apiBase = environment.apiBase + '/auth';
+  readonly #apiBase = environment.apiBase + AUTH_PATH;
   readonly #http = inject(HttpClient);
   readonly #logging = inject(LoggingService);
 
@@ -92,7 +115,52 @@ export class AuthService {
     });
   }
 
+  // Accessors: state access, ordered by method name.
+  /**
+   * Accessor method, we don't want to expose the underlying resource directly, as it is not readonly.
+   */
+  reloadUser(): void {
+    this.#userResource.reload();
+  }
+
   // Actions: Named as <verb>(<noun>)?. returns observables.
+  /**
+   * @returns an observable which is true if the logout request completed, undefined otherwise.
+   */
+  doLogout(): Observable<boolean> {
+    return this.#http.get<boolean>(`${this.#apiBase}/logout`).pipe(
+      catchError((error: HttpErrorResponse) => {
+        const problemDetails = getProblemDetailsFromHttpError(error, 'Unable to logout');
+        this.#logging.apiCallFailed(problemDetails);
+        return of(true);
+      }),
+      tap(() => {
+        this.#userResource.set(undefined);
+      }),
+      take(1),
+    );
+  }
+
+  /**
+   * Get the identity providers offered on the sign-in page.
+   *
+   * The interceptor adds the selected organisation, so this returns that
+   * organisation's providers; without a selected organisation it returns the
+   * default organisation's providers.
+   *
+   * @returns the identity providers available for sign-in.
+   */
+  getIdentityProviders(): Observable<IdentityProvider[]> {
+    return this.#http.get<IdentityProvider[]>(`${environment.apiBase}${IDENTITY_PROVIDERS_PATH}`).pipe(
+      catchError((error: HttpErrorResponse) => {
+        const problemDetails = getProblemDetailsFromHttpError(error, 'Unable to get identity providers');
+        this.#logging.apiCallFailed(problemDetails);
+        return throwError(() => new AppError(problemDetails.title, problemDetails.detail, { cause: error }));
+      }),
+      take(1),
+    );
+  }
+
   /**
    * Get the authentication profile
    * @returns the User object
@@ -124,29 +192,5 @@ export class AuthService {
       }),
       take(1),
     );
-  }
-
-  /**
-   * @returns an observable which is true if the logout request completed, undefined otherwise.
-   */
-  doLogout(): Observable<boolean> {
-    return this.#http.get<boolean>(`${this.#apiBase}/logout`).pipe(
-      catchError((error: HttpErrorResponse) => {
-        const problemDetails = getProblemDetailsFromHttpError(error, 'Unable to logout');
-        this.#logging.apiCallFailed(problemDetails);
-        return of(true);
-      }),
-      tap(() => {
-        this.#userResource.set(undefined);
-      }),
-      take(1),
-    );
-  }
-
-  /**
-   * Accessor method, we don't want to expose the underlying resource directly, as it is not readonly.
-   */
-  reloadUser(): void {
-    this.#userResource.reload();
   }
 }

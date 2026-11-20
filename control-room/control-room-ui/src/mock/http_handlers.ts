@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { passthrough } from 'msw/utils/passthrough';
+import { AUTH_PATH, IDENTITY_PROVIDERS_PATH, ORGANISATION_ID_HEADER } from '@/app/constants/app.constants';
 import { User, UserOrganisation } from '@/app/services/auth.service';
 
 /**
@@ -38,9 +39,18 @@ const authUser: User = {
   issuerSubject: '107654321098765432109',
 };
 
+/**
+ * The identifier of the default organisation. It is random so that nothing can
+ * depend on a hard-coded value, and it is referenced by the mock responses that
+ * select the configuration of the organisation being visited. After a reload a
+ * previously selected identifier no longer matches, just as the real backend
+ * rejects an organisation it does not know.
+ */
+const defaultOrganisationId = window.crypto.randomUUID();
+
 const authUserOrganisations: UserOrganisation[] = [
   {
-    id: window.crypto.randomUUID(),
+    id: defaultOrganisationId,
     name: 'ABC Limited',
   },
   {
@@ -49,9 +59,42 @@ const authUserOrganisations: UserOrganisation[] = [
   },
 ];
 
+/**
+ * The public identity providers offered on the sign-in page. The order follows
+ * the design: Microsoft, Google, then Apple. The identifiers are random so
+ * nothing can depend on a hard-coded value.
+ */
+const defaultIdentityProviders = [
+  { id: window.crypto.randomUUID(), name: 'Microsoft', default: true },
+  { id: window.crypto.randomUUID(), name: 'Google', default: true },
+  { id: window.crypto.randomUUID(), name: 'Apple', default: true },
+];
+
+/**
+ * The identity provider configured by the default organisation, in addition to
+ * the public providers.
+ */
+const organisationIdentityProvider = {
+  id: window.crypto.randomUUID(),
+  name: 'ABC Limited',
+  default: false,
+};
+
 export const success_handlers = [
   // Auth services
-  http.get(api(`/auth/profile`), ({ request }) => {
+  http.get(api(IDENTITY_PROVIDERS_PATH), ({ request }) => {
+    // A request without an organisation, or with an unknown one, sees only the
+    // public providers. The default organisation adds the provider it configures,
+    // which the backend returns before the public providers.
+    const organisationId = request.headers.get(ORGANISATION_ID_HEADER);
+    const identityProviders =
+      organisationId === defaultOrganisationId
+        ? [organisationIdentityProvider, ...defaultIdentityProviders]
+        : defaultIdentityProviders;
+
+    return HttpResponse.json(toObject(identityProviders), { status: 200 });
+  }),
+  http.get(api(`${AUTH_PATH}/profile`), ({ request }) => {
     const url = new URL(request.url);
     const hydrate = url.searchParams.get('hydrate')?.split(' ') || [];
 
@@ -61,10 +104,10 @@ export const success_handlers = [
       return HttpResponse.json(toObject(authUser));
     }
   }),
-  http.get(api(`/auth/profile/organisations`), () => {
+  http.get(api(`${AUTH_PATH}/profile/organisations`), () => {
     return HttpResponse.json(toObject(authUserOrganisations), { status: 200 });
   }),
-  http.get(api(`/auth/logout`), () => {
+  http.get(api(`${AUTH_PATH}/logout`), () => {
     return HttpResponse.json(toObject(true), { status: 200 });
   }),
 

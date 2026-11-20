@@ -27,7 +27,8 @@
     "primeicons": "^8.0.2",
     "primeng": "^22.1.5",
     "rxjs": "~7.8.0",
-    "tslib": "^2.9.1"
+    "tslib": "^2.9.1",
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@angular/build": "^22.2.7",

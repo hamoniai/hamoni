@@ -7,6 +7,7 @@ import { providePrimeNG } from 'primeng/config';
 import { provideLumberjackConsoleDriver } from '@ngworker/lumberjack/console-driver';
 
 import { routes } from './app.routes';
+import { organisationHeaderInterceptor } from './app/interceptors/organisation-header.interceptor';
 import { TranslocoLoaderService } from './app/services/transloco-loader.service';
 import { environment } from './environments/environment';
 import { HamoniPreset } from './styles/hamoni.preset';
@@ -16,7 +17,8 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(
       withInterceptors([
-        (req, next) => next(req.clone({ withCredentials: true })) // Auto attach the cookie to the request 
+        organisationHeaderInterceptor,
+        (req, next) => next(req.clone({ withCredentials: true })), // Auto attach the cookie to the request
       ])
     ),
     provideLumberjack(),

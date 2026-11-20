@@ -1,25 +1,44 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { AsyncPipe, NgClass } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
+import { Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { ButtonModule } from 'primeng/button';
+import { catchError, defer, map, tap, EMPTY, Observable } from 'rxjs';
+import { validate as isUuid } from 'uuid';
+import { LOGIN_PATH } from '@/app/constants/app.constants';
 import { CardPageHeader } from '@/app/layout/component/card-page.header';
+import type { CardPageLayoutContentReady } from '@/app/layout/component/card-page.layout';
+import { AppStateService } from '@/app/services/app-state.service';
+import { AuthService, IdentityProvider } from '@/app/services/auth.service';
+import { createBackendNotReadyProblemDetails } from '@/app/services/logging.service';
+import { localReturnUrl } from '@/app.util';
+import { environment } from '@/environments/environment';
+
+/**
+ * The sign-in methods grouped into the two sections the page renders.
+ */
+interface IdentityProviderSections {
+  orgIdps: IdentityProvider[];
+  defaultIdps: IdentityProvider[];
+  showDivider: boolean;
+}
 
 /**
  * The sign-in page.
  *
- * This is the public page for a visit without an organisation: the page the
- * design shows before any organisation is known. The organisation-only and
- * private-provider variants, and the provider round trips, arrive with the
- * login methods.
+ * This is the public page for a visit without an organisation, and the
+ * organisation page when `organisation` is supplied in the query string. The
+ * page shows the sign-in methods the backend offers for the organisation in
+ * context, with the methods the organisation configures itself above the
+ * methods it inherits from the default organisation.
  *
  * The card page layout supplies the page shell, the width and the legal footer;
  * the card page header supplies the identity and the heading.
- *
- * Copy is written inline because the project has no resource bundle yet
- * (CODING-STANDARDS §18.3).
  */
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CardPageHeader, TranslocoDirective],
+  imports: [AsyncPipe, ButtonModule, CardPageHeader, NgClass, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -36,35 +55,157 @@ import { CardPageHeader } from '@/app/layout/component/card-page.header';
         {{ t('pages.login.description') }}
       </p>
 
-      <div class="mt-7 flex flex-col gap-[10px]">
-        <button
-          type="button"
-          data-provider="microsoft"
-          class="relative flex h-11 w-full items-center justify-center rounded-md border border-border bg-bg px-4 text-body font-medium text-fg transition-colors duration-100 hover:border-muted hover:bg-raise active:translate-y-px"
-        >
-          <i class="pi pi-microsoft absolute left-4 text-[17px]" aria-hidden="true"></i>
-          <span class="text-center">{{ t('pages.login.components.providers.microsoft') }}</span>
-        </button>
+      @if (identityProviders$ | async; as sections) {
+        <div class="mt-7">
+          @if (sections.orgIdps.length > 0) {
+            <div class="flex flex-col gap-[10px]">
+              @for (provider of sections.orgIdps; track provider.id) {
+                <a
+                  pButton
+                  [href]="loginUrl(provider)"
+                  [fluid]="true"
+                  class="h-11"
+                  [attr.data-provider]="provider.id"
+                >
+                  <i pButtonIcon class="pi" [ngClass]="providerIcon(provider)" aria-hidden="true"></i>
+                  <span pButtonLabel>{{
+                    t('pages.login.components.providers.continueWith', { name: provider.name })
+                  }}</span>
+                </a>
+              }
+            </div>
+          }
 
-        <button
-          type="button"
-          data-provider="google"
-          class="relative flex h-11 w-full items-center justify-center rounded-md border border-border bg-bg px-4 text-body font-medium text-fg transition-colors duration-100 hover:border-muted hover:bg-raise active:translate-y-px"
-        >
-          <i class="pi pi-google absolute left-4 text-[17px]" aria-hidden="true"></i>
-          <span class="text-center">{{ t('pages.login.components.providers.google') }}</span>
-        </button>
+          @if (sections.showDivider) {
+            <div class="my-[18px] flex items-center gap-3">
+              <span class="h-px flex-1 bg-border"></span>
+              <span class="text-cap uppercase tracking-[0.07em] text-muted">{{
+                t('pages.login.components.providers.divider')
+              }}</span>
+              <span class="h-px flex-1 bg-border"></span>
+            </div>
+          }
 
-        <button
-          type="button"
-          data-provider="apple"
-          class="relative flex h-11 w-full items-center justify-center rounded-md border border-border bg-bg px-4 text-body font-medium text-fg transition-colors duration-100 hover:border-muted hover:bg-raise active:translate-y-px"
-        >
-          <i class="pi pi-apple absolute left-4 text-[17px]" aria-hidden="true"></i>
-          <span class="text-center">{{ t('pages.login.components.providers.apple') }}</span>
-        </button>
-      </div>
+          @if (sections.defaultIdps.length > 0) {
+            <div class="flex flex-col gap-[10px]">
+              @for (provider of sections.defaultIdps; track provider.id) {
+                <a
+                  pButton
+                  [href]="loginUrl(provider)"
+                  severity="secondary"
+                  [outlined]="true"
+                  [fluid]="true"
+                  class="h-11"
+                  [attr.data-provider]="provider.id"
+                >
+                  <i pButtonIcon class="pi" [ngClass]="providerIcon(provider)" aria-hidden="true"></i>
+                  <span pButtonLabel>{{
+                    t('pages.login.components.providers.continueWith', { name: provider.name })
+                  }}</span>
+                </a>
+              }
+            </div>
+          }
+        </div>
+      }
     </section>
   `,
 })
-export class LoginComponent {}
+export class LoginComponent implements CardPageLayoutContentReady {
+  readonly #appState = inject(AppStateService);
+  readonly #auth = inject(AuthService);
+  readonly #router = inject(Router);
+
+  /** The organisation to sign in to, when the link supplies one. */
+  readonly organisation = input<string>();
+
+  /** The local path to return to after a successful sign-in. */
+  readonly returnUrl = input<string>();
+
+  /** Whether the sign-in content is ready to render. */
+  readonly contentReady = output<boolean>();
+
+  /** The sanitised local path to return to. */
+  readonly #localReturnUrl = computed(() => localReturnUrl(this.returnUrl()));
+
+  /**
+   * The sign-in methods, grouped for the two sections the page renders. The
+   * async pipe owns the subscription; the response is never copied into a
+   * signal.
+   */
+  readonly identityProviders$: Observable<IdentityProviderSections> = defer(() => {
+    this.contentReady.emit(false);
+    return this.#auth.getIdentityProviders();
+  }).pipe(
+    map((providers) => {
+      const orgIdps = providers.filter((provider) => !provider.default);
+      const defaultIdps = providers.filter((provider) => provider.default);
+
+      return {
+        orgIdps,
+        defaultIdps,
+        showDivider: orgIdps.length > 0 && defaultIdps.length > 0,
+      };
+    }),
+    tap(() => this.contentReady.emit(true)),
+    catchError(() => {
+      // The service has already logged the failure. Sign-in cannot continue, so
+      // show the shared error page with the general backend problem.
+      void this.#router.navigateByUrl(environment.errorPage, {
+        state: createBackendNotReadyProblemDetails(),
+      });
+
+      return EMPTY;
+    }),
+  );
+
+  constructor() {
+    // A client can link straight to an organisation's sign-in page. An absent or
+    // invalid identifier is ignored, so the currently stored organisation (if
+    // any) is left untouched.
+    effect(() => {
+      const organisation = this.organisation();
+      if (organisation && isUuid(organisation)) {
+        this.#appState.setOrganisation(organisation);
+      }
+    });
+  }
+
+  /**
+   * Build the browser URL that starts the sign-in flow for a provider.
+   * @param provider The provider to sign in with.
+   * @returns The login URL, including the provider and the return path.
+   */
+  loginUrl(provider: IdentityProvider): string {
+    const parameters = new URLSearchParams();
+    parameters.set('provider', provider.id);
+    parameters.set('returnUrl', this.#localReturnUrl());
+    return `${environment.apiBase}${LOGIN_PATH}?${parameters.toString()}`;
+  }
+
+  /**
+   * The PrimeIcons glyph for a provider.
+   *
+   * The organisation's own methods all share the shield, because the response
+   * carries no provider type to choose a logo from. The public methods use the
+   * registered vendor glyphs where the name is one we recognise.
+   * @param provider The provider to show.
+   * @returns The PrimeIcons class names.
+   */
+  providerIcon(provider: IdentityProvider): string {
+    if (!provider.default) {
+      return 'pi pi-shield';
+    }
+
+    switch (provider.name.trim().toLowerCase()) {
+      case 'microsoft':
+        return 'pi pi-microsoft';
+      case 'google':
+        return 'pi pi-google';
+      case 'apple':
+        return 'pi pi-apple';
+      default:
+        return 'pi pi-shield';
+    }
+  }
+}
