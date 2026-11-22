@@ -19,12 +19,13 @@ package ai.hamoni.control_room
 
 import ai.hamoni.common.core.PLATFORM_SCHEMA
 import ai.hamoni.common.core.REQUEST_ORGANISATION_ID
+import ai.hamoni.common.core.exception.EntityNotFoundException
 import ai.hamoni.common.core.exception.InvalidParameterException
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.common.core.util.cleanUrl
 import ai.hamoni.common.platform.PlatformConfig
 import ai.hamoni.control_room.data.OrganisationIdentityProvider
-import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithSource
+import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
 import ai.hamoni.control_room.service.ConfigurationService
@@ -38,7 +39,10 @@ import io.quarkus.oidc.JavaScriptRequestChecker
 import io.quarkus.oidc.OidcRequestContext
 import io.quarkus.oidc.OidcTenantConfig
 import io.quarkus.oidc.TenantConfigResolver
+import io.quarkus.security.identity.AuthenticationRequestContext
 import io.quarkus.security.identity.CurrentIdentityAssociation
+import io.quarkus.security.identity.SecurityIdentity
+import io.quarkus.security.identity.SecurityIdentityAugmentor
 import io.quarkus.security.runtime.QuarkusSecurityIdentity
 import io.quarkus.vertx.http.runtime.security.ChallengeData
 import io.smallrye.config.SmallRyeConfig
@@ -68,6 +72,30 @@ import ai.hamoni.quarkus.ext.quarkus.multi_tenant.Config as MultiTenantConfig
  * This can be application scoped because all the methods are runtime evaluated in the erquest scope.
  *
  * A session is always required to be active for this.
+ *
+ * New approach. There should be one method: fun getEffectivePermissions(KClass<ObjectType>, id: UUID, allowSystem: Boolean = false)
+ *
+ * This should return the effective permissions for the user on the object. CREATE, READ, UPDATE, DELETE.
+ * - how to define create on objects that do not exist? is this needed.
+ *
+ * This will be done in an SQL query, we only have a few object types: Organisation, Project, Process, ProcessInstance
+ * Organisation permissions are on the organisation, either the owner or a member of a delegate team.
+ * Project permissions are on the project, but overridable from the organisation, i.e. 'projectEditors'.
+ * Process permission are on the process, and overridable from the project, i.e. 'processEditors', maybe overridable from the organisation
+ * ProcessInstance permissions are on the process (owner, delegate etc), maybe overridable from the project/organisation,
+ *   but also dynamic - who is working on the case. There's a level of settings here, the security settings might allow someone
+ *   working on the process instance to see the process instance in certain cases, i.e. working on the process. It might not,
+ *   i.e. even though I am working the case, I may not be able to see the whole process overview and history. That is
+ *   a decision and structure that needs further thought.
+ *
+ * Sub objects follow the main object, i.e. if read on an organisation, then read on the organisation settings.
+ *
+ * We need to resolve teams, though, this needs a short circuit, i.e. if the person already has edit through being an
+ * owner/manager, then there is no need to evaluate teams. This might not be possible in SQL, and might need a program
+ * level logic to evaluate. Either way, the result is cachable.
+ *
+ * Need to enable the cache so that the responses are cached, because they are heavy. These need to be invalidated when
+ * the object is changed, because we won't know if the underluing object team assignments/owners have changed.
  */
 @ApplicationScoped
 class PlatformAuthoriser
@@ -329,6 +357,20 @@ class OidcTenantConfigResolver @Inject constructor(private val securityHelpers: 
 }
 
 /**
+ * Create a key to map the created SecurityIdentity to the platform authentication profile.
+ */
+@ApplicationScoped
+class PlatformSecurityIdentityAugmentor : SecurityIdentityAugmentor {
+    override fun augment(
+        identity: SecurityIdentity?,
+        context: AuthenticationRequestContext?
+    ): Uni<SecurityIdentity?>? {
+        return Uni.createFrom().item(identity)
+    }
+
+}
+
+/**
  * Turn unauthenticated REST challenges into a 401 response.
  *
  * Quarkus' OIDC code flow normally redirects an unauthenticated browser request to
@@ -398,7 +440,9 @@ class SecurityHelpers @Inject constructor(
                         organisationService.getIdentityProvider(it.identityProviderId!!, true)
                     }
                 } else {
-                    Uni.createFrom().failure(ServiceException(::getIdentityProviderById, "No identity provider found"))
+                    Uni.createFrom().failure {
+                        EntityNotFoundException(::getIdentityProviderById, "Identity provider with id $id")
+                    }
                 }
             }
     }
@@ -416,7 +460,7 @@ class SecurityHelpers @Inject constructor(
      * Design choice is to chain sequentally rather than parallel because this result should be cached, and we don't
      * want the complexity of parallel runs.
      */
-    fun listIdentityProviders(): Uni<List<OrganisationIdentityProviderHeaderWithSource>> {
+    fun listIdentityProviders(): Uni<List<OrganisationIdentityProviderHeaderWithDisplayPreference>> {
         val defaultOrganisationId = configurationService.defaultOrganisationId.toString()
         val currentOrganisationId = tenantResolver.resolveTenantId()
 
@@ -426,7 +470,7 @@ class SecurityHelpers @Inject constructor(
                 organisationService.getIdentityProviders(true)
                     .onItem().transform { idps ->
                         idps.map { idp ->
-                            OrganisationIdentityProviderHeaderWithSource(idp, true)
+                            OrganisationIdentityProviderHeaderWithDisplayPreference(idp, true)
                         }
                     }
             }
@@ -435,11 +479,27 @@ class SecurityHelpers @Inject constructor(
             // Just return the default organisation's IDPs
             defaultOrganisationIdps
                 .onItem().transformToUni { idps ->
-                    if (idps.isNotEmpty()) {
+                    if (!configurationService.isMultiOrganisation && idps.isNotEmpty()) {
+                        // Not multi-organisation, so set the default flag to false and determine if we need to
+                        // highlight the first.
+                        organisationService.getSetting(OrganisationSettingKey.HighlightFirstAuthenticationMethod)
+                            .onItem().transform { highlight ->
+                                idps.mapIndexed { index, idp ->
+                                    OrganisationIdentityProviderHeaderWithDisplayPreference(
+                                        idp.id,
+                                        idp.name,
+                                        false,
+                                        highlight && index == 0
+                                    )
+                                }
+                            }
+                    } else if (idps.isNotEmpty()) {
+                        // is multi-organisation, default stays as true, no highlighting.
                         Uni.createFrom().item(idps)
                     } else {
+                        // No IDPs found
                         Uni.createFrom().failure(
-                            ServiceException(::listIdentityProviders, "No identity providers available")
+                            EntityNotFoundException(::listIdentityProviders, "No identity providers available")
                         )
                     }
                 }
@@ -449,17 +509,29 @@ class SecurityHelpers @Inject constructor(
                 organisationService.state()
                     .onItem().transformToUni { state ->
                         if (state == OrganisationState.ACTIVE) {
-                            organisationService.getSetting(OrganisationSettingKey.IncludeDefaultAuthenticationMethods)
+                            organisationService.getSettings(
+                                OrganisationSettingKey.IncludeDefaultAuthenticationMethods,
+                                OrganisationSettingKey.HighlightFirstAuthenticationMethod
+                            )
                         } else {
                             Uni.createFrom().failure(IllegalStateException())
                         }
                     }
-                    .onItem().transformToUni { includeDefault ->
+                    .onItem().transformToUni { settings ->
+                        // Embedded to keep access to settings.
                         organisationService.getIdentityProviders(true)
                             .onItem().transform { idps ->
-                                includeDefault to idps.map { idp ->
-                                    OrganisationIdentityProviderHeaderWithSource(idp)
-                                }
+                                val highlight = settings[OrganisationSettingKey.HighlightFirstAuthenticationMethod]!!
+
+                                Pair(
+                                    settings[OrganisationSettingKey.IncludeDefaultAuthenticationMethods]!!,
+                                    idps.mapIndexed { index, idp ->
+                                        OrganisationIdentityProviderHeaderWithDisplayPreference(
+                                            idp,
+                                            highlight = highlight && index == 0
+                                        )
+                                    }
+                                )
                             }
                     }
                     .onFailure().recoverWithItem(true to emptyList())

@@ -18,6 +18,7 @@
 
 package ai.hamoni.common.core.data
 
+import ai.hamoni.common.core.shared.SettingKey
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -26,14 +27,23 @@ import kotlinx.serialization.Serializable
  */
 
 /**
- * Key/value table types.
+ * Interface that an entity that is access controlled must implement
  */
-@Serializable
-enum class KeyValueTableKeyType {
-    @SerialName("any")
-    ANY,
+interface PermissibleEntity {
 
-    @SerialName("string")
-    STRING,
+}
 
+/**
+ * Interface that any entity implementing settings must provide
+ */
+interface SettingsEntity <T: SettingsHolderEntity<*>> {
+    var settings: MutableList<T>
+}
+
+/**
+ * An interface for the actual settings table
+ */
+interface SettingsHolderEntity<T : SettingKey<*>> {
+    var key: T
+    var value: String
 }

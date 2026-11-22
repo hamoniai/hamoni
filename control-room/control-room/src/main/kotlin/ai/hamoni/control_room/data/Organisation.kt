@@ -19,6 +19,9 @@
 
 package ai.hamoni.control_room.data
 
+import ai.hamoni.common.core.data.PermissibleEntity
+import ai.hamoni.common.core.data.SettingsEntity
+import ai.hamoni.common.core.data.SettingsHolderEntity
 import ai.hamoni.common.core.shared.SettingKey
 import ai.hamoni.common.platform.serialization.UUIDSerializer
 import ai.hamoni.control_room.service.OrganisationService
@@ -42,6 +45,7 @@ import jakarta.persistence.OneToMany
 import jakarta.persistence.QueryHint
 import jakarta.persistence.Table
 import jakarta.persistence.Transient
+import jakarta.persistence.Tuple
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
@@ -102,45 +106,59 @@ import java.util.*
             name = "Organisation.isOrganisationInitialised",
             hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
             query = """
-            SELECT
-                CASE 
-                    WHEN COUNT(*) = 0 THEN ai.hamoni.control_room.data.OrganisationState.NOT_INITIALISED
-                    WHEN COUNT(*) = 1 AND o.enabled = TRUE THEN ai.hamoni.control_room.data.OrganisationState.ACTIVE
-                    WHEN COUNT(*) = 1 AND o.enabled = FALSE THEN ai.hamoni.control_room.data.OrganisationState.DISABLED
-                    ELSE ai.hamoni.control_room.data.OrganisationState.ERROR
-                END as organisationState
-            FROM
-                Organisation o
-        """,
+                SELECT
+                    CASE
+                        WHEN COUNT(*) = 0 THEN ai.hamoni.control_room.data.OrganisationState.NOT_INITIALISED
+                        WHEN COUNT(*) = 1 AND o.enabled = TRUE THEN ai.hamoni.control_room.data.OrganisationState.ACTIVE
+                        WHEN COUNT(*) = 1 AND o.enabled = FALSE THEN ai.hamoni.control_room.data.OrganisationState.DISABLED
+                        ELSE ai.hamoni.control_room.data.OrganisationState.ERROR
+                    END as organisationState
+                FROM
+                    Organisation o
+            """,
             resultClass = OrganisationState::class
         ),
         NamedQuery(
             name = "Organisation.getSetting",
             hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
             query = """
-            SELECT
-                s.value
-            FROM
-                Organisation o
-                JOIN o.settings s ON s.key = :key
-        """
+                SELECT
+                    s.value
+                FROM
+                    Organisation o
+                    JOIN o.settings s ON s.key = :key
+            """,
+            resultClass = String::class
+        ),
+        NamedQuery(
+            name = "Organisation.getSettingsMap",
+            hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
+            query = """
+                SELECT
+                    s.key,
+                    s.value
+                FROM
+                    Organisation o
+                    JOIN o.settings s ON s.key IN (:keys)
+            """
         ),
         NamedQuery(
             name = "Organisation.getSettings",
             hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
             query = """
-            SELECT
-                s
-            FROM
-                Organisation o
-                JOIN o.settings s
-        """
+                SELECT
+                    s
+                FROM
+                    Organisation o
+                    JOIN o.settings s
+            """,
+            resultClass = Tuple::class
         )
     ]
 )
 @Serializable
 @Table(name = "organisation", comment = "Organisations")
-class Organisation(
+class Organisation (
     @Id
     @Serializable(with = UUIDSerializer::class)
     @param:Schema(readOnly = true)
@@ -163,7 +181,7 @@ class Organisation(
     @Column(name = "updated", nullable = false, updatable = true, comment = "Date the account was last updated (UTC)")
     @UpdateTimestamp
     var updated: Instant? = null,
-) {
+) : PermissibleEntity, SettingsEntity<OrganisationSetting> {
     /**
      * The organisation's settings, populated when the `settings`
      * hydration option is requested.
@@ -174,7 +192,7 @@ class Organisation(
         joinColumns = [JoinColumn(name = "organisation_id")],
         foreignKey = ForeignKey(name = "fk_organisation_settings")
     )
-    var settings: MutableList<OrganisationSetting> = mutableListOf()
+    override var settings: MutableList<OrganisationSetting> = mutableListOf()
 
     /**
      * The organisation's identity providers, populated when the
@@ -282,6 +300,12 @@ class OrganisationIdentityProvider(
     @Column(name = "enabled", nullable = false, updatable = true, unique = false, comment = "Enabled status")
     var enabled: Boolean,
 
+    /**
+     * Display order of the identity providers.
+     */
+    @Column(name = "order", nullable = false, updatable = true, unique = true, comment = "Display order")
+    var order: Int,
+
     @CreationTimestamp
     @Column(name = "created", nullable = false, updatable = false, comment = "Date the account was created (UTC)")
     @param:Schema(readOnly = true)
@@ -335,16 +359,24 @@ data class OrganisationIdentityProviderHeader(
  */
 @Serializable
 @JvmRecord
-data class OrganisationIdentityProviderHeaderWithSource(
+data class OrganisationIdentityProviderHeaderWithDisplayPreference(
     @Serializable(with = UUIDSerializer::class)
     val id: UUID,
     val name: String,
+    /**
+     * If true, indicates that this provider is from the default organisation.
+     */
     val default: Boolean,
+    /**
+     * If true, this should be highlighted
+     */
+    val highlighted: Boolean,
 ) {
     constructor(
         organisationIdentityProvider: OrganisationIdentityProvider,
         default: Boolean = false,
-    ) : this(organisationIdentityProvider.id!!, organisationIdentityProvider.name, default)
+        highlight: Boolean = false,
+    ) : this(organisationIdentityProvider.id!!, organisationIdentityProvider.name, default, highlight)
 }
 
 /**
@@ -357,7 +389,7 @@ data class OrganisationIdentityProviderHeaderWithSource(
  */
 @Serializable
 @Embeddable
-class OrganisationSetting(
+class OrganisationSetting (
     /**
      * The key for the key/value pair.
      */
@@ -366,15 +398,21 @@ class OrganisationSetting(
     @field:Schema(
         implementation = String::class,
         type = SchemaType.STRING,
-        enumeration = ["country", "language", "timezone", "includeDefaultAuthenticationMethods"]
+        enumeration = [
+            "country",
+            "language",
+            "timezone",
+            "includeDefaultAuthenticationMethods",
+            "highlightFirstAuthenticationMethod",
+        ]
     )
-    var key: OrganisationSettingKey<*>,
+    override var key: OrganisationSettingKey<*>,
 
     /**
      * The key for the key/value pair.
      */
     @Column(name = "value", nullable = true, updatable = true, comment = "Settings value", columnDefinition = "TEXT")
-    var value: String,
+    override var value: String,
 
     @CreationTimestamp
     @Column(name = "created", nullable = false, updatable = false, comment = "Date the account was created (UTC)")
@@ -387,7 +425,7 @@ class OrganisationSetting(
     @kotlinx.serialization.Transient
     @UpdateTimestamp
     var updated: Instant? = null,
-)
+) : SettingsHolderEntity<OrganisationSettingKey<*>>
 
 /**
  * A key in the [OrganisationSetting] table, together with its value type,
@@ -448,6 +486,17 @@ sealed class OrganisationSettingKey<T : Any>(override val code: String, override
         override fun encode(value: Boolean): String = value.toString()
     }
 
+    /**
+     * Defines if the first method on the login page is highlighted. Only applies to identity providers in
+     * the current organisation.
+     */
+    data object HighlightFirstAuthenticationMethod :
+        OrganisationSettingKey<Boolean>("highlightFirstAuthenticationMethod", true) {
+        override fun decode(value: String): Boolean = value.toBooleanStrict()
+
+        override fun encode(value: Boolean): String = value.toString()
+    }
+
     companion object {
         /**
          * Resolve a persisted key code.
@@ -457,6 +506,7 @@ sealed class OrganisationSettingKey<T : Any>(override val code: String, override
             Language.code -> Language
             Timezone.code -> Timezone
             IncludeDefaultAuthenticationMethods.code -> IncludeDefaultAuthenticationMethods
+            HighlightFirstAuthenticationMethod.code -> HighlightFirstAuthenticationMethod
             else -> throw IllegalArgumentException("Unknown organisation setting: $code")
         }
     }
@@ -481,7 +531,7 @@ class OrganisationSettingKeyConverter : AttributeConverter<OrganisationSettingKe
  */
 object OrganisationSettingKeySerializer : KSerializer<OrganisationSettingKey<*>> {
     override val descriptor =
-        PrimitiveSerialDescriptor("ai.hamoni.control_room.data.OrganisationSettingKey", PrimitiveKind.STRING)
+        PrimitiveSerialDescriptor(OrganisationSettingKey::class.java.name, PrimitiveKind.STRING)
 
     override fun serialize(encoder: Encoder, value: OrganisationSettingKey<*>) {
         encoder.encodeString(value.code)

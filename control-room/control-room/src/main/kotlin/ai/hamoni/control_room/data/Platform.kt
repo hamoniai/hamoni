@@ -61,22 +61,37 @@ import java.util.UUID
  *
  * scope: global
  */
-@Serializable
 @Entity
+@NamedQueries(
+    value = [
+        NamedQuery(
+            name = "AuthenticationProfile.findByIssuerSubject",
+            query = """
+                SELECT
+                    ap
+                FROM
+                    AuthenticationProfile ap
+                WHERE
+                    ap.issuer = :issuer AND ap.issuerSubject = :subject
+            """,
+            resultClass = AuthenticationProfile::class
+        )
+    ]
+)
+@Serializable
 @Table(
     name = "authnprofile",
-    comment = "Authentication profiles",
+    comment = "Authentication profile",
     schema = PLATFORM_SCHEMA,
     indexes = [
         Index(
             name = "idx_authnprofile_id_issuer_issuersubject",
             columnList = "id, issuer, issuerSubject",
-            unique = false
+            unique = true
         ),
-        Index(name = "idx_authnprofile_issuer_issuersubject", columnList = "issuer, issuerSubject", unique = false),
+        Index(name = "idx_authnprofile_issuer_issuersubject", columnList = "issuer, issuerSubject", unique = true),
     ]
 )
-@NamedQueries()
 class AuthenticationProfile(
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

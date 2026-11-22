@@ -17,6 +17,7 @@
  */
 package ai.hamoni.control_room.service
 
+import ai.hamoni.common.platform.MultiOrganisationConfig
 import ai.hamoni.common.platform.PlatformConfig
 import ai.hamoni.control_room.data.AuthenticationProfile
 import ai.hamoni.control_room.data.IdentityProviderIndex
@@ -85,11 +86,20 @@ enum class AuthenticationProfileServiceHydration {
  */
 @ApplicationScoped
 @RegisterForReflection
-class ConfigurationService @Inject constructor(platformConfig: PlatformConfig) {
+class ConfigurationService @Inject constructor(
+    multiOrganisationConfig: MultiOrganisationConfig,
+    platformConfig: PlatformConfig,
+) {
     /**
      * The default organisation identifier
      */
     val defaultOrganisationId: UUID = platformConfig.defaultOrganisation().id()
+
+    /**
+     * If multi-organisation mode enabled.
+     */
+    val isMultiOrganisation: Boolean = multiOrganisationConfig.enabled()
+
 }
 
 /**

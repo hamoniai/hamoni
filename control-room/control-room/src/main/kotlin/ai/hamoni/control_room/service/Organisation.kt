@@ -18,6 +18,7 @@
 package ai.hamoni.control_room.service
 
 import ai.hamoni.common.core.exception.ServiceException
+import ai.hamoni.common.core.service.SettingsService
 import ai.hamoni.control_room.PlatformAuthoriser
 import ai.hamoni.control_room.data.IdentityProviderIndex
 import ai.hamoni.control_room.data.Organisation
@@ -32,6 +33,7 @@ import ai.hamoni.control_room.repository.OrganisationRepository
 import io.quarkus.hibernate.orm.PersistenceUnitExtension
 import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
 import io.quarkus.hibernate.reactive.panache.kotlin.Panache
+import io.quarkus.panache.common.Sort
 import io.quarkus.runtime.annotations.RegisterForReflection
 import io.smallrye.mutiny.Multi
 import io.smallrye.mutiny.Uni
@@ -61,15 +63,13 @@ import java.util.UUID
  */
 @ApplicationScoped
 @RegisterForReflection
-class OrganisationService
-@Inject
-constructor(
+class OrganisationService @Inject constructor(
     private val organisationRepository: OrganisationRepository,
     private val organisationIdentityProviderRepository: OrganisationIdentityProviderRepository,
     private val identityProviderIndexRepository: IdentityProviderIndexRepository,
     private val platformAuthoriser: PlatformAuthoriser,
     @param:PersistenceUnitExtension private val tenantResolver: TenantResolver,
-) {
+) : SettingsService {
     /**
      * Add Identity provider.
      *
@@ -165,10 +165,11 @@ constructor(
     fun getIdentityProviders(enabled: Boolean? = null): Uni<List<OrganisationIdentityProvider>> = Panache.withSession {
         platformAuthoriser.checkOrganisationAdminOrSystem()
             .onItem().transformToUni {
+                val sort = Sort.by("name", Sort.Direction.Ascending)
                 if (null != enabled) {
-                    organisationIdentityProviderRepository.find("enabled", enabled)
+                    organisationIdentityProviderRepository.find("enabled", sort, enabled)
                 } else {
-                    organisationIdentityProviderRepository.findAll()
+                    organisationIdentityProviderRepository.findAll(sort)
                 }
                     .list()
             }
@@ -227,6 +228,32 @@ constructor(
                 it?.let(key::decode) ?: key.default
             }
     }
+
+    /**
+     * Get multiple settings of the same typ - convenience method.
+     *
+     * @return A map of the settings, or the default.
+     */
+    fun <T : Any> getSettings(vararg keys: OrganisationSettingKey<T>): Uni<Map<OrganisationSettingKey<T>, T>> =
+        Panache.withSession {
+            platformAuthoriser.checkOrganisationAccessOrSystem()
+                .onItem().transformToUni {
+                    organisationRepository
+                        .find(
+                            "#Organisation.getSettingsMap",
+                            mapOf("keys" to keys.map { it.code }.toSet())
+                        )
+                        .project(jakarta.persistence.Tuple::class.java)
+                        .list()
+                }
+                .onItem().transform { tuples ->
+                    val values = tuples.associate {t ->
+                        t.get(0, String::class.java) to t.get(1, String::class.java)
+                    }
+
+                    keys.associateWith { key -> (values[key.code]?.let { v -> key.decode(v) } ?: key.default) }
+                }
+        }
 
     /**
      * Get an organisation's settings. The values are returned in their stored

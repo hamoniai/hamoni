@@ -22,10 +22,11 @@ import ai.hamoni.control_room.LANDING_PATH
 import ai.hamoni.control_room.SecurityHelpers
 import ai.hamoni.control_room.data.AuthenticationProfile
 import ai.hamoni.control_room.data.AuthenticationProfileOrganisation
-import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithSource
+import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.service.AuthenticationProfileService
 import ai.hamoni.control_room.service.AuthenticationProfileServiceHydration
 import ai.hamoni.control_room.service.AuthenticationService
+import io.quarkus.oidc.IdToken
 import io.quarkus.security.Authenticated
 import io.quarkus.security.identity.SecurityIdentity
 import io.smallrye.mutiny.Uni
@@ -36,6 +37,7 @@ import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.core.HttpHeaders
+import org.eclipse.microprofile.jwt.JsonWebToken
 import org.eclipse.microprofile.openapi.annotations.extensions.Extension
 import org.jboss.resteasy.reactive.RestQuery
 import org.jboss.resteasy.reactive.RestResponse
@@ -47,10 +49,13 @@ import org.jboss.resteasy.reactive.RestResponse
 @Extension(name = "x-smallrye-profile-pfm", value = "")
 @Path("/auth")
 class AuthenticationResource @Inject constructor(
-    private val identity: SecurityIdentity,
     private val authenticationService: AuthenticationService,
     private val authenticationProfileService: AuthenticationProfileService,
     private val securityHelpers: SecurityHelpers,
+
+    @IdToken
+    private val idToken: JsonWebToken,
+    private val identity: SecurityIdentity,
 ) {
     /**
      * Get the identity provider information for an organisation. This is used to support the login page. This service
@@ -70,7 +75,7 @@ class AuthenticationResource @Inject constructor(
     @GET
     @Path("/identityProviders")
     @Produces(APPLICATION_JSON_UTF8)
-    fun identityProviders(): Uni<RestResponse<List<OrganisationIdentityProviderHeaderWithSource>>> =
+    fun identityProviders(): Uni<RestResponse<List<OrganisationIdentityProviderHeaderWithDisplayPreference>>> =
         securityHelpers.listIdentityProviders()
             .onItem().transform { data ->
                 RestResponse.ok(data)
@@ -85,9 +90,7 @@ class AuthenticationResource @Inject constructor(
      * the tenant resolver before authentication; the next path is the frontend
      * route shown once the code exchange has completed.
      *
-     * The login entry point is deliberately public: it starts the authorization
-     * code flow, so there is no authenticated caller yet. The optional
-     * `returnUrl` must be a local path; anything else is rejected.
+     * The optional `returnUrl` must be a local path; anything else is rejected.
      *
      * The actual login method does not matter, when the frontend tries to access the organisation
      * there is a check to determine if that login method is valid for the organisation, and if the
@@ -100,9 +103,29 @@ class AuthenticationResource @Inject constructor(
         @Pattern(regexp = "^/(?!/).*$", message = "must be a local path")
         returnUrl: String?,
     ): Uni<RestResponse<Void>> = Uni.createFrom().item {
+        // Create if not exists...
+        // Probably a security utils helper....
+        // Get the profile, but before updating, check that the issuer is the same. If not, then fail.
+        // Proactively start the transaction because we don't want a race condition where we do a check, then insert
+        // but someone else does. Wonder if there is a low level "select or create"?
+
         // TODO: need to check the authentication profile here and make sure it has not been disabled.
         // If one does not exist, then it needs creating.
         // Even if it does exist, we need to call out to the IDP service and get the name, email etc.
+        val a = identity
+        val b = idToken
+        // io.quarkus.oidc.UserInfo has standard claim names.
+        // Approach: augment the identity with the identifier as a hash attribute.
+        // then do a lookup in the system context here, but id, issuer and subject. This checks for an existing
+        // key exactly. If nothing insert a new one, if there is a hash collision, then the primary key condition
+        // will fail, preventing an override. From then on, only use access through the standard key lookup
+        // API, which just checks the security identity. This closes off access to the idToken nicely.
+        //
+        // Also need to update the login methods because we need to define order/highlighting based on a flag.
+        // I.e. in single organisation, the default methods should have highlighting, in multi-
+        //
+        // Sick with UUID keys, but potentially for processInstance tables which might be big, use an integer
+        // PK because this will need slicing, step data will be larger.
         RestResponse.ResponseBuilder.create<Void>(RestResponse.Status.SEE_OTHER)
             .header(HttpHeaders.LOCATION, returnUrl ?: LANDING_PATH)
             .build()
