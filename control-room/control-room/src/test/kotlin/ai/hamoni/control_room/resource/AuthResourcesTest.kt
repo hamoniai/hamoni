@@ -25,7 +25,7 @@ import ai.hamoni.control_room.SecurityHelpers
 import ai.hamoni.control_room.data.AuthenticationProfile
 import ai.hamoni.control_room.data.AuthenticationProfileOrganisation
 import ai.hamoni.control_room.data.OrganisationIdentityProvider
-import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithSource
+import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.service.AuthenticationProfileService
 import ai.hamoni.control_room.service.AuthenticationProfileServiceHydration
 import ai.hamoni.control_room.service.AuthenticationService
@@ -148,7 +148,9 @@ class AuthResourcesTest {
     @Test
     fun `identity providers without an organisation use the default organisation`() {
         // Given
-        val provider = providerHeader()
+        // Providers served through the default organisation are marked as default so that the response does not
+        // reveal whether the requested organisation was the default organisation.
+        val provider = providerHeader(default = true, highlighted = false)
         every { securityHelpers.listIdentityProviders() } returns
             Uni.createFrom().item(listOf(provider))
 
@@ -161,12 +163,13 @@ class AuthResourcesTest {
         response.then()
             .statusCode(200)
             .body("[0].name", equalTo("Example provider"))
+            .body("[0].default", equalTo(true))
     }
 
     @Test
     fun `identity providers with an organisation use that organisation`() {
         // Given
-        val provider = providerHeader()
+        val provider = providerHeader(default = false, highlighted = false)
         every { securityHelpers.listIdentityProviders() } returns
             Uni.createFrom().item(listOf(provider))
 
@@ -180,6 +183,7 @@ class AuthResourcesTest {
         response.then()
             .statusCode(200)
             .body("[0].name", equalTo("Example provider"))
+            .body("[0].default", equalTo(false))
         verify(exactly = 1) { securityHelpers.listIdentityProviders() }
     }
 
@@ -187,7 +191,7 @@ class AuthResourcesTest {
     @TestSecurity(user = "test")
     fun `the current profile is returned`() {
         // Given
-        every { authenticationProfileService.profile(emptyList()) } returns
+        every { authenticationProfileService.get(emptySet()) } returns
             Uni.createFrom().item(profile())
 
         // When
@@ -216,8 +220,8 @@ class AuthResourcesTest {
                     )
             }
         every {
-            authenticationProfileService.profile(
-                listOf(AuthenticationProfileServiceHydration.ORGANISATIONS)
+            authenticationProfileService.get(
+                setOf(AuthenticationProfileServiceHydration.ORGANISATIONS)
             )
         } returns Uni.createFrom().item(profile)
 
@@ -252,6 +256,8 @@ class AuthResourcesTest {
     private fun givenKnownProvider() {
         every { securityHelpers.getIdentityProviderById(providerId) } returns
             Uni.createFrom().item(identityProvider())
+        every { securityHelpers.getAndSyncAuthenticationProfile() } returns
+            Uni.createFrom().item(profile())
     }
 
     private fun identityProvider(): OrganisationIdentityProvider = OrganisationIdentityProvider(
@@ -260,13 +266,18 @@ class AuthResourcesTest {
         url = "https://issuer.example.com",
         clientId = "client-id",
         enabled = true,
+        order = 0,
     ).apply { clientSecret = "secret-ref" }
 
-    private fun providerHeader(): OrganisationIdentityProviderHeaderWithSource =
-        OrganisationIdentityProviderHeaderWithSource(
+    private fun providerHeader(
+        default: Boolean,
+        highlighted: Boolean,
+    ): OrganisationIdentityProviderHeaderWithDisplayPreference =
+        OrganisationIdentityProviderHeaderWithDisplayPreference(
             id = providerId,
             name = "Example provider",
-            default = false
+            default = default,
+            highlighted = highlighted,
         )
 
     private fun profile(): AuthenticationProfile = AuthenticationProfile(

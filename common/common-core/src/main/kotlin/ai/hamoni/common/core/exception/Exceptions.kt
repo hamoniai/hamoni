@@ -77,6 +77,16 @@ open class SecurityException : ServiceException {
 }
 
 /**
+ * A specific subtype of a security exception
+ */
+open class NotAuthorisedException : SecurityException {
+    constructor(serviceMethod: KFunction<Any?>) : super(serviceMethod)
+    constructor(serviceMethod: KFunction<Any?>, message: String) : super(serviceMethod, message)
+    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) : super(serviceMethod, message, cause)
+    constructor(serviceMethod: KFunction<Any?>, cause: Throwable) : super(serviceMethod, cause)
+}
+
+/**
  * Service exception for when the organisation identifier is not specified. No need the function reference, it gets
  * invoked way too early. This could be classed as a security exception, however, we want to handle it differently,
  * and do not need the service method reference.

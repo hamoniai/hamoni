@@ -27,6 +27,10 @@ export interface IdentityProvider {
    * organisation being visited configures it.
    */
   default: boolean;
+  /**
+   * True when the provider should be highlighted on the sign-in page.
+   */
+  highlighted: boolean;
 }
 
 /**

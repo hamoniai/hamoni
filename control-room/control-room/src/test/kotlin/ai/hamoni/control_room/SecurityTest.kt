@@ -19,12 +19,13 @@ package ai.hamoni.control_room
 
 import ai.hamoni.common.core.PLATFORM_SCHEMA
 import ai.hamoni.common.core.REQUEST_ORGANISATION_ID
+import ai.hamoni.common.core.exception.EntityNotFoundException
 import ai.hamoni.common.core.exception.InvalidParameterException
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.common.platform.PlatformConfig
 import ai.hamoni.control_room.data.IdentityProviderIndex
 import ai.hamoni.control_room.data.OrganisationIdentityProvider
-import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithSource
+import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
 import ai.hamoni.control_room.service.ConfigurationService
@@ -38,10 +39,12 @@ import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
 import io.quarkus.oidc.OidcRequestContext
 import io.quarkus.oidc.OidcTenantConfig
 import io.quarkus.security.identity.CurrentIdentityAssociation
+import io.quarkus.security.identity.SecurityIdentity
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.security.TestSecurity
 import io.quarkus.test.vertx.RunOnVertxContext
 import io.quarkus.test.vertx.UniAsserter
+import io.quarkus.vertx.VertxContextSupport
 import io.smallrye.mutiny.Uni
 import io.vertx.core.http.HttpServerRequest
 import io.vertx.ext.web.RoutingContext
@@ -50,7 +53,10 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 import java.util.UUID
+import java.util.stream.Stream
 
 /**
  * Behaviour of the OIDC tenant configuration resolver.
@@ -163,6 +169,7 @@ class OidcTenantConfigResolverTest {
         url = "https://www.example.com",
         clientId = "client-id",
         enabled = true,
+        order = 0,
     ).apply { clientSecret = "secret-ref" }
 
     private fun requestContext(): OidcRequestContext<OidcTenantConfig> = mockk<OidcRequestContext<OidcTenantConfig>>()
@@ -300,48 +307,6 @@ class OrganisationTenantResolverProducerTest {
 }
 
 /**
- * Behaviour of the platform authorisation gateway.
- */
-@QuarkusTest
-class PlatformAuthoriserTest {
-    private val authoriser =
-        PlatformAuthoriser(mockk<TenantResolver>(relaxed = true))
-
-    @Test
-    @TestSecurity(user = "test")
-    @RunOnVertxContext
-    @DisplayName("checkOrganisationAccess/authorised: succeeds")
-    fun checkOrganisationAccessAuthorised(asserter: UniAsserter) {
-        // When / Then
-        asserter.assertThat({ authoriser.checkOrganisationAccess() }) { result ->
-            assertThat(result).isEqualTo(Unit)
-        }
-    }
-
-    @Test
-    @TestSecurity(user = "test")
-    @RunOnVertxContext
-    @DisplayName("checkPlatformAdminOrSystem/authorised: succeeds")
-    fun checkPlatformAdminOrSystemAuthorised(asserter: UniAsserter) {
-        // When / Then
-        asserter.assertThat({ authoriser.checkPlatformAdminOrSystem() }) { result ->
-            assertThat(result).isEqualTo(Unit)
-        }
-    }
-
-    @Test
-    @TestSecurity(user = "test")
-    @RunOnVertxContext
-    @DisplayName("checkOrganisationAdminOrPlatformAdminOrSystem/authorised: succeeds")
-    fun checkOrganisationAdminOrPlatformAdminOrSystemAuthorised(asserter: UniAsserter) {
-        // When / Then
-        asserter.assertThat({ authoriser.checkOrganisationAdminOrPlatformAdminOrSystem() }) { result ->
-            assertThat(result).isEqualTo(Unit)
-        }
-    }
-}
-
-/**
  * Behaviour of the REST authentication challenge.
  */
 class RestAuthenticationChallengeTest {
@@ -410,14 +375,8 @@ class SecurityHelpersTest {
         UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val otherOrganisationId =
         UUID.fromString("22222222-2222-2222-2222-222222222222")
-    private val defaultProvider = provider(
-        UUID.fromString("33333333-3333-3333-3333-333333333333"),
-        "Default provider",
-    )
-    private val otherProvider = provider(
-        UUID.fromString("44444444-4444-4444-4444-444444444444"),
-        "Other provider",
-    )
+    private val missingOrganisationId =
+        UUID.fromString("55555555-5555-5555-5555-555555555555")
 
     private lateinit var configurationService: ConfigurationService
     private lateinit var currentIdentityAssociation: CurrentIdentityAssociation
@@ -427,10 +386,7 @@ class SecurityHelpersTest {
     private lateinit var tenantResolver: TenantResolver
     private lateinit var helpers: SecurityHelpers
 
-    private val providerCalls = mutableListOf<String?>()
-    private val stateCalls = mutableListOf<String?>()
-    private val settingCalls = mutableListOf<String?>()
-    private val identityProviders = mutableMapOf<String, List<OrganisationIdentityProvider>>()
+    private val organisations = mutableMapOf<String, OrgConfig>()
 
     @BeforeEach
     fun setUp() {
@@ -447,152 +403,514 @@ class SecurityHelpersTest {
                 mockk<RoutingContext>(relaxed = true),
             )
 
-        every { tenantResolver.resolveTenantId() } returns otherOrganisationId.toString()
-
         helpers =
             SecurityHelpers(
+                mockk(relaxed = true),
                 configurationService,
                 currentIdentityAssociation,
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
                 tenantResolver,
+                mockk(relaxed = true),
             )
 
         every { organisationService.getIdentityProviders(true) } answers {
             val tenant = organisationTenantResolverProducer.tenantFallback
-            providerCalls.add(tenant)
-            Uni.createFrom().item(
-                checkNotNull(identityProviders[tenant]) {
-                    "No identity providers configured for tenant $tenant"
-                },
-            )
+            Uni.createFrom().item(organisations[tenant]?.providers ?: emptyList())
         }
 
-        providerCalls.clear()
-        stateCalls.clear()
-        settingCalls.clear()
-        identityProviders.clear()
-    }
-
-    @Test
-    @DisplayName("listIdentityProviders/current-is-default: providers are returned once")
-    @RunOnVertxContext
-    fun currentIsDefaultWithProviders(asserter: UniAsserter) {
-        // Given
-        every { tenantResolver.resolveTenantId() } returns defaultOrganisationId.toString()
-        givenIdentityProviders(defaultOrganisationId, listOf(defaultProvider))
-
-        // When
-        val result = { helpers.listIdentityProviders() }
-
-        // Then
-        asserter.assertThat(result) { providers ->
-            assertThat(providers).containsExactly(
-                OrganisationIdentityProviderHeaderWithSource(defaultProvider, true),
-            )
-            assertThat(providerCalls).containsExactly(defaultOrganisationId.toString())
-            assertThat(stateCalls).isEmpty()
-            assertThat(settingCalls).isEmpty()
-            verify(exactly = 1) { organisationService.getIdentityProviders(true) }
+        every {
+            organisationService.getSetting(OrganisationSettingKey.HighlightFirstAuthenticationMethod)
+        } answers {
+            val tenant = organisationTenantResolverProducer.tenantFallback
+            Uni.createFrom().item(organisations[tenant]?.highlight ?: false)
         }
-    }
 
-    @Test
-    @DisplayName("listIdentityProviders/current-is-default: no providers fails")
-    @RunOnVertxContext
-    fun currentIsDefaultWithoutProviders(asserter: UniAsserter) {
-        // Given
-        every { tenantResolver.resolveTenantId() } returns defaultOrganisationId.toString()
-        givenIdentityProviders(defaultOrganisationId, emptyList())
-
-        // When
-        val result = { helpers.listIdentityProviders() }
-
-        // Then
-        asserter.assertFailedWith(result) { failure ->
-            assertThat(failure).isInstanceOf(ServiceException::class.java)
-            assertThat(providerCalls).containsExactly(defaultOrganisationId.toString())
-            assertThat(stateCalls).isEmpty()
-            assertThat(settingCalls).isEmpty()
-            verify(exactly = 1) { organisationService.getIdentityProviders(true) }
-        }
-    }
-
-    @Test
-    @DisplayName("listIdentityProviders/default-included: current and default providers are returned")
-    @RunOnVertxContext
-    fun otherOrganisationIncludesDefault(asserter: UniAsserter) {
-        // Given
-        givenIdentityProviders(defaultOrganisationId, listOf(defaultProvider))
-        givenIdentityProviders(otherOrganisationId, listOf(otherProvider))
-        givenCurrentStateAndSetting(OrganisationState.ACTIVE, true)
-
-        // When
-        val result = { helpers.listIdentityProviders() }
-
-        // Then
-        asserter.assertThat(result) { providers ->
-            assertThat(providers).containsExactly(
-                OrganisationIdentityProviderHeaderWithSource(otherProvider, false),
-                OrganisationIdentityProviderHeaderWithSource(defaultProvider, true),
-            )
-            assertThat(providerCalls).containsExactly(
-                otherOrganisationId.toString(),
-                defaultOrganisationId.toString(),
-            )
-            assertThat(stateCalls).containsExactly(otherOrganisationId.toString())
-            assertThat(settingCalls).containsExactly(otherOrganisationId.toString())
-        }
-    }
-
-    @Test
-    @DisplayName("listIdentityProviders/default-excluded: only current providers are returned")
-    @RunOnVertxContext
-    fun otherOrganisationExcludesDefault(asserter: UniAsserter) {
-        // Given
-        givenIdentityProviders(defaultOrganisationId, listOf(defaultProvider))
-        givenIdentityProviders(otherOrganisationId, listOf(otherProvider))
-        givenCurrentStateAndSetting(OrganisationState.ACTIVE, false)
-
-        // When
-        val result = { helpers.listIdentityProviders() }
-
-        // Then
-        asserter.assertThat(result) { providers ->
-            assertThat(providers).containsExactly(
-                OrganisationIdentityProviderHeaderWithSource(otherProvider, false),
-            )
-            assertThat(providerCalls).containsExactly(otherOrganisationId.toString())
-            assertThat(stateCalls).containsExactly(otherOrganisationId.toString())
-            assertThat(settingCalls).containsExactly(otherOrganisationId.toString())
-        }
-    }
-
-    private fun givenIdentityProviders(organisationId: UUID, providers: List<OrganisationIdentityProvider>) {
-        identityProviders[organisationId.toString()] = providers
-    }
-
-    private fun givenCurrentStateAndSetting(state: OrganisationState, includeDefault: Boolean) {
-        every { organisationService.state() } answers {
-            stateCalls.add(organisationTenantResolverProducer.tenantFallback)
-            Uni.createFrom().item(state)
-        }
         every {
             organisationService.getSetting(OrganisationSettingKey.IncludeDefaultAuthenticationMethods)
         } answers {
-            settingCalls.add(organisationTenantResolverProducer.tenantFallback)
-            Uni.createFrom().item(includeDefault)
+            val tenant = organisationTenantResolverProducer.tenantFallback
+            Uni.createFrom().item(organisations[tenant]?.includeDefault ?: false)
+        }
+
+        every {
+            organisationService.getSettings(
+                OrganisationSettingKey.IncludeDefaultAuthenticationMethods,
+                OrganisationSettingKey.HighlightFirstAuthenticationMethod,
+            )
+        } answers {
+            val tenant = organisationTenantResolverProducer.tenantFallback
+            val organisation = organisations[tenant]!!
+            Uni.createFrom().item(
+                mapOf<OrganisationSettingKey<Boolean>, Boolean>(
+                    OrganisationSettingKey.IncludeDefaultAuthenticationMethods to
+                        organisation.includeDefault,
+                    OrganisationSettingKey.HighlightFirstAuthenticationMethod to
+                        organisation.highlight,
+                )
+            )
+        }
+
+        every { organisationService.state() } answers {
+            val tenant = organisationTenantResolverProducer.tenantFallback
+            Uni.createFrom().item(organisations[tenant]?.state ?: OrganisationState.NOT_INITIALISED)
+        }
+
+        organisations.clear()
+    }
+
+    @ParameterizedTest(name = "listIdentityProviders/single: {0}")
+    @MethodSource("singleOrganisationCases")
+    fun listIdentityProvidersSingle(testCase: ListCase) {
+        assertListIdentityProviders(testCase)
+    }
+
+    @ParameterizedTest(name = "listIdentityProviders/multi/default: {0}")
+    @MethodSource("multiOrganisationDefaultCases")
+    fun listIdentityProvidersMultiDefault(testCase: ListCase) {
+        assertListIdentityProviders(testCase)
+    }
+
+    @ParameterizedTest(name = "listIdentityProviders/multi/non-default: {0}")
+    @MethodSource("multiOrganisationNonDefaultCases")
+    fun listIdentityProvidersMultiNonDefault(testCase: ListCase) {
+        assertListIdentityProviders(testCase)
+    }
+
+    private fun assertListIdentityProviders(testCase: ListCase) {
+        // Given
+        val defaultIdps = defaultProviders(testCase.defaultIdpCount)
+        val otherIdps = otherProviders(testCase.otherIdpCount)
+
+        organisations[defaultOrganisationId.toString()] =
+            OrgConfig(defaultIdps, testCase.defaultHighlight, testCase.defaultIncludeDefault, OrganisationState.ACTIVE)
+        organisations[otherOrganisationId.toString()] =
+            OrgConfig(otherIdps, testCase.otherHighlight, testCase.otherIncludeDefault, OrganisationState.ACTIVE)
+        organisations[missingOrganisationId.toString()] =
+            OrgConfig(emptyList(), false, false, OrganisationState.NOT_INITIALISED)
+
+        every { configurationService.isMultiOrganisation } returns testCase.multi
+        every { tenantResolver.resolveTenantId() } returns when (testCase.target) {
+            RequestTarget.DEFAULT -> defaultOrganisationId.toString()
+            RequestTarget.OTHER -> otherOrganisationId.toString()
+            RequestTarget.MISSING -> missingOrganisationId.toString()
+        }
+
+        // When / Then
+        when (val expected = testCase.expected) {
+            is ListExpected.Success -> {
+                val expectedHeaders = expected.headers(defaultIdps, otherIdps)
+                assertThat(identityProviders()).containsExactlyElementsOf(expectedHeaders)
+            }
+
+            is ListExpected.Failure -> {
+                val failure = assertThrows<Throwable> { identityProviders() }
+                assertThat(failure).isInstanceOf(expected.exception)
+            }
         }
     }
 
-    private fun provider(id: UUID, name: String): OrganisationIdentityProvider = OrganisationIdentityProvider(
-        id = id,
-        name = name,
-        url = "https://$name.example.com",
-        clientId = "client-$id",
-        enabled = true,
+    private fun identityProviders(): List<OrganisationIdentityProviderHeaderWithDisplayPreference> =
+        VertxContextSupport.subscribeAndAwait { helpers.listIdentityProviders() }
+
+    private fun defaultProviders(count: Int): List<OrganisationIdentityProvider> = (0 until count).map { index ->
+        provider(
+            id = UUID(0, index.toLong() + 1),
+            name = "Default $index",
+            order = index,
+        )
+    }
+
+    private fun otherProviders(count: Int): List<OrganisationIdentityProvider> = (0 until count).map { index ->
+        provider(
+            id = UUID(1, index.toLong() + 1),
+            name = "Other $index",
+            order = index,
+        )
+    }
+
+    private fun provider(id: UUID, name: String, order: Int): OrganisationIdentityProvider =
+        OrganisationIdentityProvider(
+            id = id,
+            name = name,
+            url = "https://${name.lowercase().replace(' ', '-')}.example.com",
+            clientId = "client-$id",
+            enabled = true,
+            order = order,
+        )
+
+    data class OrgConfig(
+        val providers: List<OrganisationIdentityProvider>,
+        val highlight: Boolean,
+        val includeDefault: Boolean,
+        val state: OrganisationState,
     )
+
+    enum class RequestTarget {
+        DEFAULT,
+        OTHER,
+        MISSING,
+    }
+
+    enum class IdpOrigin {
+        DEFAULT,
+        OTHER,
+    }
+
+    data class ExpectedIdp(val origin: IdpOrigin, val index: Int, val default: Boolean, val highlighted: Boolean)
+
+    sealed interface ListExpected {
+        data class Success(val providers: List<ExpectedIdp>) : ListExpected
+
+        data class Failure(val exception: Class<out Throwable>) : ListExpected
+    }
+
+    data class ListCase(
+        val number: Int,
+        val description: String = "#$number",
+        val multi: Boolean,
+        val defaultIdpCount: Int,
+        val defaultHighlight: Boolean,
+        val defaultIncludeDefault: Boolean,
+        val otherIdpCount: Int,
+        val otherHighlight: Boolean,
+        val otherIncludeDefault: Boolean,
+        val target: RequestTarget,
+        val expected: ListExpected,
+    ) {
+        override fun toString(): String = description
+    }
+
+    private fun ListExpected.Success.headers(
+        defaultProviders: List<OrganisationIdentityProvider>,
+        otherProviders: List<OrganisationIdentityProvider>,
+    ): List<OrganisationIdentityProviderHeaderWithDisplayPreference> = providers.map { expected ->
+        val provider = when (expected.origin) {
+            IdpOrigin.DEFAULT -> defaultProviders[expected.index]
+            IdpOrigin.OTHER -> otherProviders[expected.index]
+        }
+
+        OrganisationIdentityProviderHeaderWithDisplayPreference(
+            id = provider.id!!,
+            name = provider.name,
+            default = expected.default,
+            highlighted = expected.highlighted,
+        )
+    }
+
+    companion object {
+        private fun defaultIdp(index: Int, default: Boolean, highlighted: Boolean): ExpectedIdp =
+            ExpectedIdp(IdpOrigin.DEFAULT, index, default, highlighted)
+
+        private fun otherIdp(index: Int, default: Boolean, highlighted: Boolean): ExpectedIdp =
+            ExpectedIdp(IdpOrigin.OTHER, index, default, highlighted)
+
+        @JvmStatic
+        private fun singleOrganisationCases(): Stream<ListCase> = Stream.of(
+            ListCase(
+                number = 1,
+                description = "success (no preferred login method)",
+                multi = false,
+                defaultIdpCount = 2,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 0,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Success(
+                    listOf(defaultIdp(0, false, false), defaultIdp(1, false, false))
+                ),
+            ),
+            ListCase(
+                number = 2,
+                description = "success (with preferred login method)",
+                multi = false,
+                defaultIdpCount = 2,
+                defaultHighlight = true,
+                defaultIncludeDefault = false,
+                otherIdpCount = 0,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Success(
+                    listOf(defaultIdp(0, false, true), defaultIdp(1, false, false))
+                ),
+            ),
+            ListCase(
+                number = 3,
+                description = "success (with preferred login method), includeDefault set but not relevant",
+                multi = false,
+                defaultIdpCount = 2,
+                defaultHighlight = true,
+                defaultIncludeDefault = true,
+                otherIdpCount = 0,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Success(
+                    listOf(defaultIdp(0, false, true), defaultIdp(1, false, false))
+                ),
+            ),
+            ListCase(
+                number = 4,
+                description = "failure - request to non-default organisation in single organisation mode",
+                multi = false,
+                defaultIdpCount = 2,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Failure(EntityNotFoundException::class.java),
+            ),
+            ListCase(
+                number = 5,
+                description = "failure - no providers registered in the default organisation",
+                multi = false,
+                defaultIdpCount = 0,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Failure(ServiceException::class.java),
+            ),
+        )
+
+        @JvmStatic
+        private fun multiOrganisationDefaultCases(): Stream<ListCase> = Stream.of(
+            ListCase(
+                number = 6,
+                description = "failure - no providers registered in the default organisation",
+                multi = true,
+                defaultIdpCount = 0,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = true,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Failure(ServiceException::class.java),
+            ),
+            ListCase(
+                number = 7,
+                description = "success (no preferred login method)",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = true,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Success(
+                    listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))
+                ),
+            ),
+            ListCase(
+                number = 8,
+                description = "success (with preferred login method)",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = true,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = true,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Success(
+                    listOf(defaultIdp(0, true, true), defaultIdp(1, true, false))
+                ),
+            ),
+            ListCase(
+                number = 9,
+                description = "success (no preferred login method), includeDefault set but not relevant",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = false,
+                defaultIncludeDefault = true,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = true,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Success(
+                    listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))
+                ),
+            ),
+            ListCase(
+                number = 10,
+                description = "failure - no providers registered in the default organisation",
+                multi = true,
+                defaultIdpCount = 0,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = true,
+                target = RequestTarget.DEFAULT,
+                expected = ListExpected.Failure(ServiceException::class.java),
+            ),
+        )
+
+        @JvmStatic
+        private fun multiOrganisationNonDefaultCases(): Stream<ListCase> = Stream.of(
+            ListCase(
+                number = 11,
+                description = "success (no preferred login method), organisation providers first, then the default organisation's providers",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = true,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Success(
+                    listOf(
+                        otherIdp(0, false, false),
+                        otherIdp(1, false, false),
+                        defaultIdp(0, true, false),
+                        defaultIdp(1, true, false),
+                    )
+                ),
+            ),
+            ListCase(
+                number = 12,
+                description = "success (no preferred login method), organisation providers only",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Success(listOf(otherIdp(0, false, false), otherIdp(1, false, false))),
+            ),
+            ListCase(
+                number = 13,
+                description = "success (with preferred login method), organisation providers first, then the default organisation's providers",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = true,
+                otherIncludeDefault = true,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Success(
+                    listOf(
+                        otherIdp(0, false, true),
+                        otherIdp(1, false, false),
+                        defaultIdp(0, true, false),
+                        defaultIdp(1, true, false),
+                    )
+                ),
+            ),
+            ListCase(
+                number = 14,
+                description = "success (with preferred login method), the default organisation's preference does not apply",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = true,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = true,
+                otherIncludeDefault = true,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Success(
+                    listOf(
+                        otherIdp(0, false, true),
+                        otherIdp(1, false, false),
+                        defaultIdp(0, true, false),
+                        defaultIdp(1, true, false),
+                    )
+                ),
+            ),
+            ListCase(
+                number = 15,
+                description = "success (no preferred login method), only the default organisation's providers because the organisation has none",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = true,
+                defaultIncludeDefault = false,
+                otherIdpCount = 0,
+                otherHighlight = true,
+                otherIncludeDefault = true,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Success(listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))),
+            ),
+            ListCase(
+                number = 16,
+                description = "failure - no organisation providers and default providers excluded",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = true,
+                defaultIncludeDefault = false,
+                otherIdpCount = 0,
+                otherHighlight = true,
+                otherIncludeDefault = false,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Failure(ServiceException::class.java),
+            ),
+            ListCase(
+                number = 17,
+                description = "success (no preferred login method), organisation providers only; the default organisation has none",
+                multi = true,
+                defaultIdpCount = 0,
+                defaultHighlight = true,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Success(listOf(otherIdp(0, false, false), otherIdp(1, false, false))),
+            ),
+            ListCase(
+                number = 18,
+                description = "failure - no providers in the organisation or the default organisation",
+                multi = true,
+                defaultIdpCount = 0,
+                defaultHighlight = true,
+                defaultIncludeDefault = false,
+                otherIdpCount = 0,
+                otherHighlight = false,
+                otherIncludeDefault = true,
+                target = RequestTarget.OTHER,
+                expected = ListExpected.Failure(ServiceException::class.java),
+            ),
+            ListCase(
+                number = 19,
+                description = "success (no preferred login method), unknown organisation falls back to the default organisation's providers",
+                multi = true,
+                defaultIdpCount = 2,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.MISSING,
+                expected = ListExpected.Success(listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))),
+            ),
+            ListCase(
+                number = 20,
+                description = "failure - unknown organisation and no providers in the default organisation",
+                multi = true,
+                defaultIdpCount = 0,
+                defaultHighlight = false,
+                defaultIncludeDefault = false,
+                otherIdpCount = 2,
+                otherHighlight = false,
+                otherIncludeDefault = false,
+                target = RequestTarget.MISSING,
+                expected = ListExpected.Failure(ServiceException::class.java),
+            ),
+        )
+    }
 }
 
 /**
@@ -638,12 +956,14 @@ class SecurityHelpersIdentityProviderTest {
 
         helpers =
             SecurityHelpers(
+                mockk(relaxed = true),
                 configurationService,
                 currentIdentityAssociation,
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
                 tenantResolver,
+                mockk(relaxed = true),
             )
 
         providerCalls.clear()
@@ -764,5 +1084,6 @@ class SecurityHelpersIdentityProviderTest {
         url = "https://$name.example.com",
         clientId = "client-$providerId",
         enabled = true,
+        order = 0,
     )
 }

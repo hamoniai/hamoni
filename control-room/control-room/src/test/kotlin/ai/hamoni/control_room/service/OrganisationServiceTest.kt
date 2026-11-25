@@ -382,5 +382,6 @@ class OrganisationServiceTest {
         url = "https://issuer.example.com",
         clientId = "client-id",
         enabled = true,
+        order = 0,
     )
 }

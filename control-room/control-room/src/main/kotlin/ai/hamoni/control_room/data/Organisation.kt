@@ -167,7 +167,11 @@ class Organisation (
     @Column(name = "name", nullable = false, updatable = true, comment = "Organisation name")
     var name: String,
 
-    @Column(name = "enabled", nullable = false, updatable = true, unique = false, comment = "Enabled status")
+    /**
+     * This is non-updatable so that general queries will not update it. There's a specific set of provisioning APIs
+     * that will effect this. For general use, an organisation is enabled all the time it exists, but can be deleted.
+     */
+    @Column(name = "enabled", nullable = false, updatable = false, unique = false, comment = "Enabled status")
     var enabled: Boolean,
 
     @kotlinx.serialization.Transient

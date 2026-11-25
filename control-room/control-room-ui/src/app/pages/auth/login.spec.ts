@@ -14,11 +14,13 @@ describe('LoginComponent', () => {
     id: '11111111-1111-4111-8111-111111111111',
     name: 'Contoso',
     default: false,
+    highlighted: true,
   };
   const microsoftProvider: IdentityProvider = {
     id: '22222222-2222-4222-8222-222222222222',
     name: 'Microsoft',
     default: true,
+    highlighted: false,
   };
 
   /**
@@ -67,6 +69,12 @@ describe('LoginComponent', () => {
   function providerButtons(fixture: ReturnType<typeof render>['fixture']): HTMLButtonElement[] {
     const host = fixture.nativeElement as HTMLElement;
     return Array.from(host.querySelectorAll<HTMLButtonElement>('button[data-provider]'));
+  }
+
+  /** Return the divider between the organisation and default methods, if any. */
+  function providerDivider(fixture: ReturnType<typeof render>['fixture']): HTMLElement | null {
+    const host = fixture.nativeElement as HTMLElement;
+    return host.querySelector<HTMLElement>('[data-testid="provider-divider"]');
   }
 
   it('selects the organisation supplied as an input', () => {
@@ -138,29 +146,60 @@ describe('LoginComponent', () => {
     expect(contentReady).toEqual([false, true]);
   });
 
-  it('renders the organisation methods above the public methods', () => {
+  it('renders the methods with the highlighted one using the highlighted class', () => {
     // Given / When
     const { fixture } = render({ providers: [organisationProvider, microsoftProvider] });
 
     // Then
     const buttons = providerButtons(fixture);
     expect(buttons).toHaveLength(2);
-    expect(buttons[0].classList).toContain('p-button');
     expect(buttons[0].textContent).toContain('Continue with Contoso');
+    expect(buttons[0].classList).toContain('bg-accent');
     expect(buttons[0].querySelector('svg')?.getAttribute('data-p-icon')).toBe('shield');
-    expect(buttons[1].classList).toContain('p-button');
     expect(buttons[1].textContent).toContain('Continue with Microsoft');
+    expect(buttons[1].classList).toContain('bg-bg');
     expect(buttons[1].querySelector('svg')?.getAttribute('data-p-icon')).toBe('microsoft');
-    expect(fixture.nativeElement.textContent).toContain('or continue with');
   });
 
-  it('omits the divider when there is only one section', () => {
+  it('places the divider after the last organisation method', () => {
+    // Given
+    const secondOrganisationProvider: IdentityProvider = {
+      id: '33333333-3333-4333-8333-333333333333',
+      name: 'Fabrikam',
+      default: false,
+      highlighted: false,
+    };
+
+    // When
+    const { fixture } = render({
+      providers: [organisationProvider, secondOrganisationProvider, microsoftProvider],
+    });
+
+    // Then
+    expect(providerDivider(fixture)?.previousElementSibling?.getAttribute('data-provider')).toBe(
+      secondOrganisationProvider.id,
+    );
+  });
+
+  it('omits the divider when no method is inherited', () => {
     // Given / When
-    const { fixture } = render({ providers: [microsoftProvider] });
+    const { fixture } = render({ providers: [organisationProvider] });
 
     // Then
     expect(providerButtons(fixture)).toHaveLength(1);
-    expect(fixture.nativeElement.textContent).not.toContain('or continue with');
+    expect(providerDivider(fixture)).toBeNull();
+  });
+
+  it('omits the divider when every method is inherited', () => {
+    // Given
+    const googleProvider: IdentityProvider = { ...microsoftProvider, id: '44444444-4444-4444-8444-444444444444', name: 'Google' };
+
+    // When
+    const { fixture } = render({ providers: [microsoftProvider, googleProvider] });
+
+    // Then
+    expect(providerButtons(fixture)).toHaveLength(2);
+    expect(providerDivider(fixture)).toBeNull();
   });
 
   it('links a provider to the sign-in endpoint with the default return path', () => {

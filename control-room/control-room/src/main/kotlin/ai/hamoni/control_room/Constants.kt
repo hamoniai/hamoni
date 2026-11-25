@@ -32,20 +32,17 @@ const val LANDING_PATH = "/"
  */
 
 /**
- * Identifier for the system credential
- */
-const val IDENTITY_SYSTEM = "system"
-
-/**
- * Obtained by being a member of an organisation. This provides general access to an organisation. It is obtained
- * by having an active "user profile" in the organisation. This is a precursor role, so if the identity does not
- * have it role, it cannot have any higher roles in the organisation.
+ * Obtained by manual configuration of the platform startup. This is usually a service account credential,
+ * though there is nothing stopping this being assigned to any user. However, be exceptionally careful about
+ * assigning this in a multi-organisation mode, it allows the configuration of the authentication underlying all
+ * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime environment.
  *
- * This role is evaluated for each call, so the effect will be immediate and does not require logout.
+ * Allows configuration of the authentication profiles, including enabling/disabling users. Should not be required
+ * often as this area of the platform is self-administered.
  *
- * Allows configuration of the organisation (as a member of that organisation).
+ * Platform scoped role, but assigned in the default organisation (or at startup).
  */
-const val ROLE_ORGANISATION = "organisation"
+const val ROLE_AUTHENTICATION_ADMIN = "authentication_admin"
 
 /**
  * Obtained by being the organisation owner, by being a member of a team nominated to be the organisation admins.
@@ -60,12 +57,25 @@ const val ROLE_ORGANISATION = "organisation"
 const val ROLE_ORGANISATION_OWNER = "organisation_owner"
 
 /**
+ * Obtained by being a member of an organisation. This provides general access to an organisation. It is obtained
+ * by having an active "user profile" in the organisation. This is a precursor role, so if the identity does not
+ * have it role, it cannot have any higher roles in the organisation.
+ *
+ * This role is evaluated for each call, so the effect will be immediate and does not require logout.
+ *
+ * Allows configuration of the organisation (as a member of that organisation).
+ */
+const val ROLE_ORGANISATION_USER = "organisation_user"
+
+/**
  * Obtained by manual configuration of the platform startup. This is usually a service account credential,
  * though there is nothing stopping this being assigned to any user. However, be exceptionally careful about
  * assigning this in a multi-organisation mode, it allows the configuration of the platform underlying all
  * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime environment.
  *
  * Allows configuration of the environments, runners etc. It does not allow across organisation access.
+ *
+ * Platform scoped role, but assigned in the default organisation (or at startup).
  */
 const val ROLE_PLATFORM_ADMIN = "platform_admin"
 
@@ -90,10 +100,18 @@ const val ROLE_PROCESS_OWNER = "process_owner"
 const val ROLE_PROJECT_OWNER = "project_owner"
 
 /**
- * Obtained internally by the system for identifying system generated activities.
- *
- * Allows access to cross organisations for specific calls such as logins. See [SecurityHelpers].
+ * Permission to the provisioning APIs (organisation scoped)
  */
-const val ROLE_SYSTEM = "system"
+const val ROLE_PROVISIONING = "provisioning"
 
-// TODO: shall we just define an effective access-to-object?
+/**
+ * Role to identify the system credential. We do not rely on the name of the credential being this value because
+ * it could be that the system providing the identity information could have set that value.
+ */
+const val ID_ATTRIBUTE_SYSTEM = "system"
+
+/**
+ * The attribute ID in the security identity that contains the authentication profile identifier. This is used
+ * by the identities created by [SecurityHelpers].
+ */
+const val ID_ATTRIBUTE_ID = "id"

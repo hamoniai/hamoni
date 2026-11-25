@@ -1,4 +1,4 @@
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -19,12 +19,11 @@ import { localReturnUrl } from '@/app.util';
 import { environment } from '@/environments/environment';
 
 /**
- * The sign-in methods grouped into the two sections the page renders.
+ * The sign-in methods, and the provider after which the divider belongs.
  */
-interface IdentityProviderSections {
-  orgIdps: IdentityProvider[];
-  defaultIdps: IdentityProvider[];
-  showDivider: boolean;
+interface IdentityProviderView {
+  providers: IdentityProvider[];
+  dividerAfterId: string | null;
 }
 
 /**
@@ -42,7 +41,7 @@ interface IdentityProviderSections {
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [Apple, AsyncPipe, ButtonModule, CardPageHeader, Google, Microsoft, Shield, TranslocoDirective],
+  imports: [Apple, AsyncPipe, ButtonModule, CardPageHeader, Google, Microsoft, NgClass, Shield, TranslocoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -59,77 +58,47 @@ interface IdentityProviderSections {
         {{ t('pages.login.description') }}
       </p>
 
-      @if (identityProviders$ | async; as sections) {
-        <div class="mt-7">
-
-          @if (sections.orgIdps.length > 0) {
-            <div class="flex flex-col gap-[10px]">
-              @for (provider of sections.orgIdps; track provider.id) {
-                <button
-                  pButton
-                  type="button"
-                  class="relative flex h-touch w-full items-center justify-center rounded-md border border-accent bg-accent text-body font-semibold text-bg hover:border-accent-hover hover:bg-accent-hover"
-                  [attr.data-provider]="provider.id"
-                  (click)="startLogin(provider)"
-                >
-                  @switch (providerIconName(provider)) {
-                    @case ('microsoft') {
-                      <svg data-p-icon="microsoft" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
-                    }
-                    @case ('google') {
-                      <svg data-p-icon="google" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
-                    }
-                    @case ('apple') {
-                      <svg data-p-icon="apple" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
-                    }
-                    @default {
-                      <svg data-p-icon="shield" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
-                    }
-                  }
-                  {{ t('pages.login.components.providers.continueWith', { name: provider.name }) }}
-                </button>
+      @if (identityProviders$ | async; as view) {
+        <div class="mt-7 flex flex-col gap-[10px]">
+          @for (provider of view.providers; track provider.id) {
+            <button
+              pButton
+              type="button"
+              class="relative flex h-touch w-full items-center justify-center rounded-md"
+              [ngClass]="
+                provider.highlighted
+                  ? 'border border-accent bg-accent text-body font-semibold text-bg hover:border-accent-hover hover:bg-accent-hover'
+                  : 'border border-border bg-bg text-body font-medium text-fg hover:border-muted hover:bg-raise'
+              "
+              [attr.data-provider]="provider.id"
+              (click)="startLogin(provider)"
+            >
+              @switch (provider.name.trim().toLowerCase()) {
+                @case ('microsoft') {
+                  <svg data-p-icon="microsoft" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                }
+                @case ('google') {
+                  <svg data-p-icon="google" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                }
+                @case ('apple') {
+                  <svg data-p-icon="apple" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                }
+                @default {
+                  <svg data-p-icon="shield" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
+                }
               }
-            </div>
-          }
+              {{ t('pages.login.components.providers.continueWith', { name: provider.name }) }}
+            </button>
 
-          @if (sections.showDivider) {
-            <div class="my-[18px] flex items-center gap-3">
-              <span class="h-px flex-1 bg-border"></span>
-              <span class="text-cap uppercase tracking-[0.07em] text-muted">{{
-                t('pages.login.components.providers.divider')
-              }}</span>
-              <span class="h-px flex-1 bg-border"></span>
-            </div>
-          }
-
-          @if (sections.defaultIdps.length > 0) {
-            <div class="flex flex-col gap-[10px]">
-              @for (provider of sections.defaultIdps; track provider.id) {
-                <button
-                  pButton
-                  type="button"
-                  class="relative flex h-touch w-full items-center justify-center rounded-md border border-border bg-bg text-body font-medium text-fg hover:border-muted hover:bg-raise"
-                  [attr.data-provider]="provider.id"
-                  (click)="startLogin(provider)"
-                >
-                  @switch (providerIconName(provider)) {
-                    @case ('microsoft') {
-                      <svg data-p-icon="microsoft" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
-                    }
-                    @case ('google') {
-                      <svg data-p-icon="google" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
-                    }
-                    @case ('apple') {
-                      <svg data-p-icon="apple" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
-                    }
-                    @default {
-                      <svg data-p-icon="shield" class="absolute left-4 h-4 w-4" aria-hidden="true"></svg>
-                    }
-                  }
-                  {{ t('pages.login.components.providers.continueWith', { name: provider.name }) }}
-                </button>
-              }
-            </div>
+            @if (provider.id === view.dividerAfterId) {
+              <div data-testid="provider-divider" class="my-[8px] flex items-center gap-3">
+                <span class="h-px flex-1 bg-border"></span>
+                <span class="text-cap uppercase tracking-[0.07em] text-muted">{{
+                  t('pages.login.components.providers.divider')
+                }}</span>
+                <span class="h-px flex-1 bg-border"></span>
+              </div>
+            }
           }
         </div>
       }
@@ -158,18 +127,16 @@ export class LoginComponent implements CardPageLayoutContentReady {
    * async pipe owns the subscription; the response is never copied into a
    * signal.
    */
-  readonly identityProviders$: Observable<IdentityProviderSections> = defer(() => {
+  readonly identityProviders$: Observable<IdentityProviderView> = defer(() => {
     this.contentReady.emit(false);
     return this.#auth.getIdentityProviders();
   }).pipe(
     map((providers) => {
-      const orgIdps = providers.filter((provider) => !provider.default);
-      const defaultIdps = providers.filter((provider) => provider.default);
+      const firstDefaultIndex = providers.findIndex((provider) => provider.default);
 
       return {
-        orgIdps,
-        defaultIdps,
-        showDivider: orgIdps.length > 0 && defaultIdps.length > 0,
+        providers,
+        dividerAfterId: firstDefaultIndex > 0 ? providers[firstDefaultIndex - 1].id : null,
       };
     }),
     tap(() => this.contentReady.emit(true)),
@@ -206,28 +173,6 @@ export class LoginComponent implements CardPageLayoutContentReady {
     parameters.set('provider', provider.id);
     parameters.set('returnUrl', this.#localReturnUrl());
     return `${environment.apiBase}${LOGIN_PATH}?${parameters.toString()}`;
-  }
-
-  /**
-   * The PrimeIcon name for a provider.
-   *
-   * The organisation's own methods all share the shield, because the response
-   * carries no provider type to choose a logo from. The public methods use the
-   * registered vendor glyphs where the name is one we recognise.
-   * @param provider The provider to show.
-   * @returns The name of the icon to render.
-   */
-  providerIconName(provider: IdentityProvider): 'microsoft' | 'google' | 'apple' | 'shield' {
-    switch (provider.name.trim().toLowerCase()) {
-      case 'microsoft':
-        return 'microsoft';
-      case 'google':
-        return 'google';
-      case 'apple':
-        return 'apple';
-      default:
-        return 'shield';
-    }
   }
 
   /**

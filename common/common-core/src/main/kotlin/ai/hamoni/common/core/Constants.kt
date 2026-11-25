@@ -21,6 +21,7 @@ package ai.hamoni.common.core
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.MediaType.APPLICATION_JSON_TYPE
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 
 /*
  * Product/platform names
@@ -55,3 +56,12 @@ val APPLICATION_PROBLEM_JSON_UTF8_TYPE = MediaType(APPLICATION_JSON_TYPE.type, "
  */
 const val REQUEST_PROPERTY_ID = "Request-Id"
 const val REQUEST_ORGANISATION_ID = "X-Organisation-Id"
+
+/*
+ * UUID custom namespaces
+ */
+/**
+ * Constant for a namespace that is a domain with key, i.e. a string encoded with "domain|key". This is used
+ * in the Security Identity hashing with the values "<issuer>|<subject>".
+ */
+val UUID_NAMESPACE_DOMAIN_AND_NAME = UUID.fromString("6ba7b820-9dad-11d1-80b4-00c04fd430c8")

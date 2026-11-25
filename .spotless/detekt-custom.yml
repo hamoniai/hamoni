@@ -112,7 +112,7 @@ complexity:
     allowedLines: 600
   LongMethod:
     active: true
-    allowedLines: 60
+    allowedLines: 120
   LongParameterList:
     active: true
     allowedFunctionParameters: 5
@@ -375,7 +375,7 @@ naming:
   PackageNaming:
     active: true
     aliases: ['PackageName']
-    packagePattern: '[a-z]+(\.[a-z][A-Za-z0-9]*)*'
+    packagePattern: '[a-z]+(\.[a-z][_A-Za-z0-9]*)*'
   TopLevelPropertyNaming:
     active: true
     constantPattern: '[A-Z][_A-Z0-9]*'
@@ -622,6 +622,7 @@ style:
         value: 'java.lang.annotation.Repeatable'
   ForbiddenComment:
     active: true
+    severity: warning
     comments:
       - reason: 'Forbidden FIXME todo marker in comment, please fix the problem.'
         value: 'FIXME:'

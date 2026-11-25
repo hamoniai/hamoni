@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1.0.0-SNAPSHOT",
+  "defaultOrganisation": {
+    "name": "Example Organisation",
+    "enabled": true,
+    "settings": [
+      {
+        "key": "country",
+        "value": "GB"
+      },
+      {
+        "key": "language",
+        "value": "en"
+      },
+      {
+        "key": "timezone",
+        "value": "utc"
+      },
+      {
+        "key": "includeDefaultAuthenticationMethods",
+        "value": "false"
+      }
+    ],
+    "identityProviders": [
+      {
+        "name": "Microsoft",
+        "url": "https://login.microsoftonline.com/hamoni.ai/v2.0/",
+        "clientId": "quarkus-app",
+        "clientSecret": "secret",
+        "enabled": true,
+        "order": 0
+      },
+      {
+        "name": "Google",
+        "url": "https://accounts.google.com/",
+        "clientId": "quarkus-app",
+        "clientSecret": "secret",
+        "enabled": true,
+        "order": 1
+      },
+      {
+        "name": "Apple",
+        "url": "https://appleid.apple.com/",
+        "clientId": "quarkus-app",
+        "clientSecret": "does not work, needs JWT",
+        "enabled": true,
+        "order": 2
+      }
+    ]
+  },
+  "organisations": [
+    {
+      "name": "Custom Organisation",
+      "enabled": true,
+      "settings": [],
+      "identityProviders": [
+        {
+          "name": "Local Keycloak",
+          "url": "http://localhost",
+          "clientId": "quarkus-app",
+          "clientSecret": "secret",
+          "enabled": true,
+          "order": 0
+        }
+      ]
+    }
+  ]
+}

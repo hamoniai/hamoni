@@ -1,0 +1,16 @@
+* (Frontend) Title service on pages, especially errors
+* (Frontend) Pull the app name from the environment
+* Resolve SCIM behaviour when an organisation has multiple identity providers
+* Complete the local Docker Compose platform for integration testing
+* Invalid parameters are throwing not found rather than bad request. Wrong output and very noisey. Example request:
+  curl --verbose 'http://localhost:8080/api/auth/identityProviders?organisationId=9E2E83EF-7B5E-41AD-9841-207695E760Bx'
+* Update the QuarkusSqlXXX transformer to keep a private pool instance, not create t he pool each time
+* Replace the @Transient/readOnly mismatch on organisation, provider and setting identifiers/timestamps with a custom serializer that includes them on output but rejects them on input.
+* Rename command/SchemaExport.kt to command/SqlSchemaExport.kt.
+* Replace the OrganisationSettingKey @Schema(enumeration = ...) workaround once the OpenAPI scanner honours @SerialName in this stack.
+* Wire command/JsonSchemaExport.kt into Gradle and move the OpenAPI filters into a build-time-only module once the quarkusDev project-dependency/Spotless issue is resolved.
+* Tune the Detekt configuration; current package-naming, TODO and complexity rules are too aggressive for the codebase.
+* Check identitypProviders outcome when the organisation id is not specified.
+* Check that the 'default' value for the identityProviders response when accessing the defaul torganisation is false.
+* Single identity provider auto redirects
+* Make sure that when adding an identity provider, it does not pretend to be an existing issuer... How to do this? Need to store and vlaidate the issuer?

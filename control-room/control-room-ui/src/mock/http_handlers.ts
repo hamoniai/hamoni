@@ -65,9 +65,9 @@ const authUserOrganisations: UserOrganisation[] = [
  * nothing can depend on a hard-coded value.
  */
 const defaultIdentityProviders = [
-  { id: window.crypto.randomUUID(), name: 'Microsoft', default: true },
-  { id: window.crypto.randomUUID(), name: 'Google', default: true },
-  { id: window.crypto.randomUUID(), name: 'Apple', default: true },
+  { id: window.crypto.randomUUID(), name: 'Microsoft', default: true, highlighted: false },
+  { id: window.crypto.randomUUID(), name: 'Google', default: true, highlighted: false },
+  { id: window.crypto.randomUUID(), name: 'Apple', default: true, highlighted: false },
 ];
 
 /**
@@ -78,6 +78,7 @@ const organisationIdentityProvider = {
   id: window.crypto.randomUUID(),
   name: 'ABC Limited',
   default: false,
+  highlighted: true,
 };
 
 export const success_handlers = [

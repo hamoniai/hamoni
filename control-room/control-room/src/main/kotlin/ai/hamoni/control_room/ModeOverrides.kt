@@ -47,7 +47,7 @@ import java.sql.Types
 @IfBuildProfile(anyOf = ["dev", "test"])
 @ApplicationScoped
 class AppInitializer {
-    fun onStart(@Observes event: StartupEvent) {
+    fun onStart(@Suppress("UNUSED_PARAMETER") @Observes event: StartupEvent) {
         // Need to configure the H2 driver. See the root test support package for reasoning. This does not
         // exist in production, which uses MySQL.
         val dataType = DataType.getDataType(TypeInfo.TYPE_JSON.valueType)

@@ -18,6 +18,7 @@
 package ai.hamoni.control_room.data
 
 import ai.hamoni.common.core.PLATFORM_SCHEMA
+import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.platform.serialization.UUIDSerializer
 import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
@@ -62,22 +63,7 @@ import java.util.UUID
  * scope: global
  */
 @Entity
-@NamedQueries(
-    value = [
-        NamedQuery(
-            name = "AuthenticationProfile.findByIssuerSubject",
-            query = """
-                SELECT
-                    ap
-                FROM
-                    AuthenticationProfile ap
-                WHERE
-                    ap.issuer = :issuer AND ap.issuerSubject = :subject
-            """,
-            resultClass = AuthenticationProfile::class
-        )
-    ]
-)
+@NamedQueries()
 @Serializable
 @Table(
     name = "authnprofile",
@@ -98,17 +84,23 @@ class AuthenticationProfile(
     @Serializable(with = UUIDSerializer::class)
     var id: UUID? = null,
 
-    @Column(name = "family_name", nullable = false, updatable = true, comment = "Family name")
-    var familyName: String,
+    @Column(name = "family_name", nullable = true, updatable = true, comment = "Family name")
+    var familyName: String?,
 
-    @Column(name = "given_name", nullable = false, updatable = true, comment = "Given name")
-    var givenName: String,
+    @Column(name = "given_name", nullable = true, updatable = true, comment = "Given name")
+    var givenName: String?,
 
-    @Column(name = "name", nullable = false, updatable = true, comment = "Display name")
-    var name: String,
+    @Column(name = "name", nullable = true, updatable = true, comment = "Display name")
+    var name: String?,
 
-    @Column(name = "email", nullable = false, updatable = true, unique = false, comment = "Email address")
-    var email: String,
+    /**
+     * We store the email address, but not the verified flag. Since the user can create custom identity providers,
+     * then they can also control the email_verified flag. Therefore, we will do our best to verify the email
+     * address. If we see problems, then we won't send email until we verify the email ourselves (or maybe trust
+     * a few particular providers).
+     */
+    @Column(name = "email", nullable = true, updatable = true, unique = false, comment = "Email address")
+    var email: String?,
 
     @Column(name = "issuer", nullable = false, updatable = false, unique = false, comment = "OIDC issuer")
     var issuer: String,
@@ -142,7 +134,7 @@ class AuthenticationProfile(
     @kotlinx.serialization.Transient
     @UpdateTimestamp
     var updated: Instant? = null,
-) {
+) : PermissibleEntity {
     @ElementCollection
     @CollectionTable(
         name = "authnprofile_organisations",
@@ -151,17 +143,6 @@ class AuthenticationProfile(
         foreignKey = ForeignKey(name = "fk_authnprofile_organisations")
     )
     var organisations: List<AuthenticationProfileOrganisation>? = null
-
-    /**
-     * the initials. Not stored as it should update with the name.
-     * TODO: this needs fixing, but needs some serious thought. We do not know the origin of the name, i.e. CJK,
-     * Vietnamese/Thai etc. Each locale has a different way of abbreviating. Cannot use the locale settings because
-     * they are company wide, and do not dictate the user's name origin. Could do something like detecting CJK
-     * characters and having an assumption for those. Use standard roman as a fallback. East Asian names are still a
-     * problem.
-     */
-    @Transient
-    var initials: String = "XX"
 
     override fun hashCode(): Int = Objects.hash(issuer, issuerSubject)
 
@@ -177,8 +158,8 @@ class AuthenticationProfile(
 @JvmRecord
 data class AuthenticationProfileHeader(
     @Serializable(with = UUIDSerializer::class) val id: UUID,
-    val name: String,
-    val email: String,
+    val name: String?,
+    val email: String?,
 ) {
     constructor(c: AuthenticationProfile) : this(c.id!!, c.name, c.email)
 }

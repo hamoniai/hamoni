@@ -95,6 +95,8 @@ class AuthenticationResource @Inject constructor(
      * The actual login method does not matter, when the frontend tries to access the organisation
      * there is a check to determine if that login method is valid for the organisation, and if the
      * resulting authentication profile has a valid user profile in the organisation.
+     *
+     * The SecurityIdentity augmentor will add the ID we rely on.
      */
     @GET
     @Path("/login")
@@ -102,34 +104,18 @@ class AuthenticationResource @Inject constructor(
         @RestQuery
         @Pattern(regexp = "^/(?!/).*$", message = "must be a local path")
         returnUrl: String?,
-    ): Uni<RestResponse<Void>> = Uni.createFrom().item {
-        // Create if not exists...
-        // Probably a security utils helper....
-        // Get the profile, but before updating, check that the issuer is the same. If not, then fail.
-        // Proactively start the transaction because we don't want a race condition where we do a check, then insert
-        // but someone else does. Wonder if there is a low level "select or create"?
-
-        // TODO: need to check the authentication profile here and make sure it has not been disabled.
-        // If one does not exist, then it needs creating.
-        // Even if it does exist, we need to call out to the IDP service and get the name, email etc.
-        val a = identity
-        val b = idToken
-        // io.quarkus.oidc.UserInfo has standard claim names.
-        // Approach: augment the identity with the identifier as a hash attribute.
-        // then do a lookup in the system context here, but id, issuer and subject. This checks for an existing
-        // key exactly. If nothing insert a new one, if there is a hash collision, then the primary key condition
-        // will fail, preventing an override. From then on, only use access through the standard key lookup
-        // API, which just checks the security identity. This closes off access to the idToken nicely.
-        //
-        // Also need to update the login methods because we need to define order/highlighting based on a flag.
-        // I.e. in single organisation, the default methods should have highlighting, in multi-
-        //
-        // Sick with UUID keys, but potentially for processInstance tables which might be big, use an integer
-        // PK because this will need slicing, step data will be larger.
-        RestResponse.ResponseBuilder.create<Void>(RestResponse.Status.SEE_OTHER)
-            .header(HttpHeaders.LOCATION, returnUrl ?: LANDING_PATH)
-            .build()
-    }
+    ): Uni<RestResponse<Void>> =
+        securityHelpers.getAndSyncAuthenticationProfile()
+            .onItem().transform { profile ->
+                if (profile.enabled) {
+                    RestResponse.ResponseBuilder.create<Void>(RestResponse.Status.SEE_OTHER)
+                        .header(HttpHeaders.LOCATION, returnUrl ?: LANDING_PATH)
+                        .build()
+                } else {
+                    RestResponse.ResponseBuilder.create<Void>(RestResponse.Status.FORBIDDEN)
+                        .build()
+                }
+            }
 
     /**
      * Logout locally, clearing the Quarkus session cookie.
@@ -149,8 +135,8 @@ class AuthenticationResource @Inject constructor(
     @Path("/profile")
     @Produces(APPLICATION_JSON_UTF8)
     fun profile(
-        @RestQuery hydrate: List<AuthenticationProfileServiceHydration>,
-    ): Uni<RestResponse<AuthenticationProfile>> = authenticationProfileService.profile(hydrate)
+        @RestQuery hydrate: Set<AuthenticationProfileServiceHydration>,
+    ): Uni<RestResponse<AuthenticationProfile>> = authenticationProfileService.get(hydrate)
         .onItem().transform { data ->
             RestResponse.ok(data)
         }
@@ -162,7 +148,7 @@ class AuthenticationResource @Inject constructor(
     @Path("/profile/organisations")
     @Produces(APPLICATION_JSON_UTF8)
     fun profileOrganisations(): Uni<RestResponse<List<AuthenticationProfileOrganisation>>> =
-        authenticationProfileService.profile(listOf(AuthenticationProfileServiceHydration.ORGANISATIONS))
+        authenticationProfileService.get(setOf(AuthenticationProfileServiceHydration.ORGANISATIONS))
             .onItem().transform { data ->
                 RestResponse.ok(data.organisations)
             }

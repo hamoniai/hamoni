@@ -18,16 +18,37 @@
       },
       {
         "key": "includeDefaultAuthenticationMethods",
-        "value": "true"
+        "value": "false"
+      },
+      {
+        "key": "highlightFirstAuthenticationMethod",
+        "value": "false"
       }
     ],
     "identityProviders": [
       {
-        "name": "Local Keycloak",
-        "url": "http://localhost",
+        "name": "Microsoft",
+        "url": "https://login.microsoftonline.com/hamoni.ai/v2.0/",
         "clientId": "quarkus-app",
         "clientSecret": "secret",
-        "enabled": true
+        "enabled": true,
+        "order": 0
+      },
+      {
+        "name": "Google",
+        "url": "https://accounts.google.com/",
+        "clientId": "quarkus-app",
+        "clientSecret": "secret",
+        "enabled": true,
+        "order": 1
+      },
+      {
+        "name": "Apple",
+        "url": "https://appleid.apple.com/",
+        "clientId": "quarkus-app",
+        "clientSecret": "does not work, needs JWT",
+        "enabled": true,
+        "order": 2
       }
     ]
   }
