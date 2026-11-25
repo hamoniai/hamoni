@@ -79,8 +79,10 @@ import java.util.UUID
     ]
 )
 class AuthenticationProfile(
+    /**
+     * The ID is generated when inserting into [IdentityProviderIndex]
+     */
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     @Serializable(with = UUIDSerializer::class)
     var id: UUID? = null,
 
