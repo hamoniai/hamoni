@@ -65,6 +65,16 @@ quarkus {
 }
 
 /**
+ * Configure the kapt tasks to run before the Quarkus code generation
+ */
+tasks.matching { it.name == "kaptGenerateStubsKotlin" }.configureEach {
+    dependsOn("quarkusGenerateCode", "quarkusGenerateCodeDev")
+}
+tasks.matching { it.name == "kaptGenerateStubsTestKotlin" }.configureEach {
+    dependsOn("quarkusGenerateCodeTests")
+}
+
+/**
  * Javadoc needs Jandex to complete first
  */
 tasks.withType(Javadoc::class.java).configureEach {

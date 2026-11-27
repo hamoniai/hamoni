@@ -107,7 +107,9 @@ allOpen {
     annotation("jakarta.ws.rs.Path")
     annotation("jakarta.enterprise.context.ApplicationScoped")
     annotation("jakarta.enterprise.context.RequestScoped")
+    annotation("jakarta.persistence.Embeddable")
     annotation("jakarta.persistence.Entity")
+    annotation("jakarta.persistence.MappedSuperclass")
     annotation("io.quarkus.test.junit.QuarkusTest")
     annotation("io.quarkus.runtime.annotations.Recorder")
 }

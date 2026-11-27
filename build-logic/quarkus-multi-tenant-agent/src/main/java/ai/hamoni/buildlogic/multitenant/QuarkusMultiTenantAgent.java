@@ -34,15 +34,16 @@ import java.security.ProtectionDomain;
  * builds the persistence unit.
  *
  * <p>The Hibernate Reactive deployment processor hardcodes
- * {@code MultiTenancyStrategy.NONE} in {@code producePersistenceUnitFromConfig}.
- * This agent replaces that field access with {@code SCHEMA}. It is a temporary
- * workaround for the upstream Quarkus behaviour and is only effective when the
- * agent is attached to the JVM performing the build.</p>
+ * {@code MultiTenancyStrategy.NONE} in
+ * {@code buildReactivePersistenceUnitFromConfig}. This agent replaces that field
+ * access with {@code SCHEMA}. It is a temporary workaround for the upstream
+ * Quarkus behaviour and is only effective when the agent is attached to the JVM
+ * performing the build.</p>
  *
- * <p>The target class and method names are Quarkus 3.x specific. Quarkus 4
- * changes the deployment method names, so this agent must be updated or removed
- * before upgrading to Quarkus 4. The transform logs a message and leaves the
- * class unchanged when the target instruction is not found.</p>
+ * <p>The target class and method names are specific to the Quarkus version
+ * (currently 4.0.x). Re-check them on every Quarkus upgrade: the transform logs
+ * a message and leaves the class unchanged when the target instruction is not
+ * found, so a rename disables the workaround silently.</p>
  *
  * <p>This is Java rather than Kotlin because the agent is loaded by the system
  * classloader and must be a self-contained jar; Kotlin would require bundling
@@ -52,9 +53,9 @@ public final class QuarkusMultiTenantAgent {
 
     private static final String TARGET_CLASS =
             "io/quarkus/hibernate/reactive/deployment/HibernateReactiveProcessor";
-    // Quarkus 3.x method name. Quarkus 4 changes the deployment method names;
-    // update or remove this agent before upgrading. See the class Javadoc.
-    private static final String TARGET_METHOD = "producePersistenceUnitFromConfig";
+    // Quarkus 4.0.x private static method that hardcodes MultiTenancyStrategy.NONE.
+    // The name is version-specific; re-check it on a Quarkus upgrade. See the class Javadoc.
+    private static final String TARGET_METHOD = "buildReactivePersistenceUnitFromConfig";
     private static final String STRATEGY_OWNER =
             "io/quarkus/hibernate/orm/runtime/migration/MultiTenancyStrategy";
     private static final ClassDesc STRATEGY_TYPE =
