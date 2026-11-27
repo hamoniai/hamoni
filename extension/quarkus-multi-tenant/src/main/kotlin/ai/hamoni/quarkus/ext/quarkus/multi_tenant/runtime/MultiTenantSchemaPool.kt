@@ -20,10 +20,7 @@
 
 package ai.hamoni.quarkus.ext.quarkus.multi_tenant.runtime
 
-import io.vertx.core.AsyncResult
-import io.vertx.core.Context
 import io.vertx.core.Future
-import io.vertx.core.Handler
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.PrepareOptions
 import io.vertx.sqlclient.PreparedQuery
@@ -31,7 +28,6 @@ import io.vertx.sqlclient.Query
 import io.vertx.sqlclient.Row
 import io.vertx.sqlclient.RowSet
 import io.vertx.sqlclient.SqlConnection
-import java.util.function.Function
 
 /**
  * This is a simple delegate handler for the standard pool that binds every
@@ -51,26 +47,6 @@ open class MultiTenantSchemaPool(
 ): Pool {
     override fun close(): Future<Void?>? =
         delegate.close()
-
-    override fun close(handler: Handler<AsyncResult<Void?>?>?) =
-        delegate.close(handler)
-
-    @Deprecated("Deprecated in Java")
-    override fun connectHandler(handler: Handler<SqlConnection?>?): Pool? =
-        throw UnsupportedOperationException("This operation is not supported")
-
-    @Deprecated("Deprecated in Java")
-    override fun connectionProvider(provider: Function<Context?, Future<SqlConnection?>?>?): Pool? =
-        throw UnsupportedOperationException("This operation is not supported")
-
-    /**
-     * Acquire a connection whose SQL is bound to this pool's tenant.
-     */
-    override fun getConnection(handler: Handler<AsyncResult<SqlConnection>>?) {
-        if (null != handler) {
-            getConnection().onComplete(handler)
-        }
-    }
 
     /**
      * Acquire a connection whose SQL is bound to this pool's tenant.

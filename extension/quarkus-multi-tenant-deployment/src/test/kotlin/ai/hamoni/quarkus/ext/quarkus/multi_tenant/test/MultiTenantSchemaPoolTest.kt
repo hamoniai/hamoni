@@ -23,7 +23,6 @@ import ai.hamoni.quarkus.ext.quarkus.multi_tenant.runtime.TenantSqlConnection
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.vertx.core.AsyncResult
 import io.vertx.core.Future
 import io.vertx.sqlclient.Pool
 import io.vertx.sqlclient.PreparedQuery
@@ -53,22 +52,6 @@ class MultiTenantSchemaPoolTest {
 
         // Then
         assertThat(acquired).isInstanceOf(TenantSqlConnection::class.java)
-    }
-
-    @Test
-    fun `the handler form returns a connection bound to the tenant`() {
-        // Given
-        val delegate = mockk<Pool>(relaxed = true)
-        val connection = mockk<SqlConnection>(relaxed = true)
-        every { delegate.getConnection() } returns Future.succeededFuture(connection)
-        val pool = MultiTenantSchemaPool(delegate, TENANT_ID)
-        var result: AsyncResult<SqlConnection>? = null
-
-        // When
-        pool.getConnection { acquired -> result = acquired }
-
-        // Then
-        assertThat(result?.result()).isInstanceOf(TenantSqlConnection::class.java)
     }
 
     @Test

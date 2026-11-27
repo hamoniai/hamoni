@@ -19,8 +19,6 @@
 @file:Suppress("unused")
 package ai.hamoni.quarkus.ext.quarkus.multi_tenant.deployment
 
-import ai.hamoni.quarkus.ext.quarkus.multi_tenant.Config
-import ai.hamoni.quarkus.ext.quarkus.multi_tenant.ConstantsSettingRecorder
 import io.quarkus.deployment.annotations.BuildProducer
 import io.quarkus.deployment.annotations.BuildStep
 import io.quarkus.deployment.builditem.BytecodeTransformerBuildItem
@@ -66,17 +64,29 @@ internal class QuarkusMultiTenantProcessor {
     }
 
     /**
-     * Set the placeholder value at build time.
-     * Related issue: https://github.com/quarkusio/quarkus/issues/58349
+     * Set the tenant schema placeholder at static init.
      *
-     * Effectively disabled for now because the recorder has the same classloader issue.
+     * This is the ServiceRegistrar replacement for the deprecated `@Recorder`. The
+     * resolved placeholder is captured as a String so only a plain value crosses
+     * into the generated static-init action.
+     *
+     * Left disabled: enabling it still triggers quarkusio/quarkus#58349, where the
+     * `@ConfigMapping` class is loaded by a different classloader in a Gradle
+     * extension subproject (SRCFG00027). It is expected to be fixed in Quarkus 4.1;
+     * re-enable and verify then.
      */
-    //@BuildStep
-    //@Record(ExecutionTime.STATIC_INIT)
-    fun setupConstants(
-        constantsSettingRecorder: ConstantsSettingRecorder,
-        config: Config
-    ) {
-        constantsSettingRecorder.setTenantPlaceholder(config.placeholder())
-    }
+//    @BuildStep
+//    fun setupConstants(
+//        serviceRegistrar: io.quarkus.core.deployment.service.ServiceRegistrar,
+//        config: ai.hamoni.quarkus.ext.quarkus.multi_tenant.Config
+//    ) {
+//        val placeholder = config.placeholder()
+//        serviceRegistrar
+//            .forService("ai.hamoni.quarkus.multi-tenant.tenant-schema-placeholder")
+//            .atPhase(io.quarkus.core.Phase.STATIC_INIT)
+//            .onStart { _ ->
+//                ai.hamoni.quarkus.ext.quarkus.multi_tenant.runtime.TenantSqlConnection
+//                    .TENANT_SCHEMA_PLACEHOLDER = placeholder
+//            }
+//    }
 }

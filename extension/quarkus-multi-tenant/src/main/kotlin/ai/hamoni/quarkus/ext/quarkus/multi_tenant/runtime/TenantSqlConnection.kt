@@ -18,7 +18,6 @@
 
 package ai.hamoni.quarkus.ext.quarkus.multi_tenant.runtime
 
-import io.vertx.core.AsyncResult
 import io.vertx.core.Future
 import io.vertx.core.Handler
 import io.vertx.sqlclient.PrepareOptions
@@ -144,29 +143,6 @@ class TenantSqlConnection(
      */
     override fun prepare(sql: String, options: PrepareOptions): Future<PreparedStatement> =
         delegate.prepare(rewrite(sql, tenantId), options)
-
-    /**
-     * Prepare a statement with the tenant schema applied, returning this wrapper for chaining.
-     */
-    override fun prepare(
-        sql: String,
-        handler: Handler<AsyncResult<PreparedStatement>>?
-    ): SqlConnection {
-        delegate.prepare(rewrite(sql, tenantId), handler)
-        return this
-    }
-
-    /**
-     * Prepare a statement with the tenant schema applied, returning this wrapper for chaining.
-     */
-    override fun prepare(
-        sql: String,
-        options: PrepareOptions,
-        handler: Handler<AsyncResult<PreparedStatement>>?
-    ): SqlConnection {
-        delegate.prepare(rewrite(sql, tenantId), options, handler)
-        return this
-    }
 
     /**
      * Prepare a simple query with the tenant schema applied.
