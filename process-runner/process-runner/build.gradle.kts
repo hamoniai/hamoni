@@ -32,7 +32,6 @@ dependencies {
     // Main runtime (Quarkus components to include)
     implementation("io.quarkus:quarkus-flyway") // includes the h2 module
     implementation("io.quarkus:quarkus-flyway-mysql")
-    implementation("io.quarkus:quarkus-hibernate-reactive-panache-kotlin")
     implementation("io.quarkus:quarkus-hibernate-validator")
     implementation("io.quarkus:quarkus-jdbc-mysql")
     implementation("io.quarkus:quarkus-oidc")

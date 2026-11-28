@@ -20,7 +20,6 @@ package ai.hamoni.control_room
 import io.quarkus.arc.profile.IfBuildProfile
 import io.quarkus.oidc.OidcRequestContext
 import io.quarkus.oidc.OidcTenantConfig
-import io.quarkus.oidc.TenantConfigResolver
 import io.quarkus.runtime.StartupEvent
 import io.smallrye.mutiny.Uni
 import io.vertx.ext.web.RoutingContext

@@ -25,6 +25,9 @@ val jsonSchemaExportDir = project.layout.buildDirectory.dir("generated/json")
 val sqlSchemaExportDir = project.layout.buildDirectory.dir("generated/schema")
 
 dependencies {
+    // Extra annotation processors
+    kapt("io.quarkus:quarkus-data-processor")
+
     // For frontend development
     implementation(libs.platform.quarkus.ext.quinoa)
 
@@ -36,9 +39,12 @@ dependencies {
     implementation(project(":extension:quarkus-multi-tenant"))
 
     // Main runtime (Quarkus components to include)
+    implementation("io.quarkus:quarkus-data-hibernate")
     implementation("io.quarkus:quarkus-flyway") // includes the h2 module
     implementation("io.quarkus:quarkus-flyway-mysql")
-    implementation("io.quarkus:quarkus-hibernate-reactive-panache-kotlin")
+    implementation("io.quarkus:quarkus-hibernate-reactive")
+    // required as the data annotation processor emits imports in the panache dependency.
+    implementation("io.quarkus:quarkus-hibernate-reactive-panache-common")
     implementation("io.quarkus:quarkus-hibernate-validator")
     implementation("io.quarkus:quarkus-jdbc-mysql")
     implementation("io.quarkus:quarkus-oidc")
@@ -58,15 +64,19 @@ dependencies {
     implementation("io.quarkus:quarkus-container-image-docker")
 
     // Quarkus dependencies for dev mode
-    compileOnly(libs.platform.quarkus.ext.h2db) // Need this to compile the devMode beans, which are later excluded.
+    compileOnly("io.quarkus:quarkus-jdbc-h2") // Need this to compile the devMode beans, which are later excluded.
     quarkusDev("io.quarkus:quarkus-jdbc-h2")
     quarkusDev("io.quarkus:quarkus-smallrye-openapi")
-    quarkusDev(libs.platform.quarkus.ext.h2db)
+    quarkusDev(libs.platform.quarkus.ext.h2db) // FIXME: replace with something supported
 
     // Test dependencies
     testImplementation(project(":common:common-test"))
     testImplementation("io.rest-assured:rest-assured")
     testImplementation("io.rest-assured:kotlin-extensions")
+
+    // temp while no H2 for 4.x
+    testImplementation("io.quarkus:quarkus-jdbc-mariadb")
+    testImplementation("io.quarkus:quarkus-reactive-mysql-client")
 }
 
 /**

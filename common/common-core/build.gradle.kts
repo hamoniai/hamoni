@@ -24,7 +24,7 @@ description = "Core concepts that are used across the all Hamoni components."
 
 dependencies {
     implementation("io.smallrye.reactive:mutiny-kotlin")
-    implementation("io.quarkus:quarkus-hibernate-reactive-panache-kotlin")
+    implementation("io.quarkus:quarkus-hibernate-reactive")
     implementation("io.quarkus:quarkus-hibernate-validator")
     implementation("io.quarkus:quarkus-reactive-transactions")
     implementation("io.quarkus:quarkus-scheduler")

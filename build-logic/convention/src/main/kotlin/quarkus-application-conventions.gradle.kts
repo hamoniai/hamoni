@@ -99,10 +99,13 @@ tasks.withType<QuarkusDev>().configureEach {
 if (project.projectDir.name != project.projectDir.parentFile.name) {
     val quarkusDisabledTasks =
         listOf(
+            "quarkusAppPartsBuild",
             "quarkusBuild",
             "quarkusBuildAppModel",
-            "quarkusAppPartsBuild",
-            "quarkusDependenciesBuild"
+            "quarkusDependenciesBuild",
+            "quarkusGenerateCode",
+            "quarkusGenerateCodeDev",
+            "quarkusGenerateCodeTests"
         )
     tasks.named { it in quarkusDisabledTasks }.configureEach {
         enabled = false
