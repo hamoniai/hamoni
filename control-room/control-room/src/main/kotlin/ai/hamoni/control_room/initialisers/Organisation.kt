@@ -28,12 +28,12 @@ import io.quarkus.arc.properties.IfBuildProperty
 import io.quarkus.runtime.StartupEvent
 import io.quarkus.vertx.VertxContextSupport
 import io.smallrye.mutiny.Uni
+import io.vertx.core.buffer.Buffer
 import io.vertx.core.json.JsonObject
 import io.vertx.json.schema.Draft
 import io.vertx.json.schema.JsonSchemaOptions
 import io.vertx.json.schema.OutputUnit
 import io.vertx.mutiny.core.Vertx
-import io.vertx.mutiny.core.buffer.Buffer
 import io.vertx.mutiny.json.schema.JsonSchema
 import io.vertx.mutiny.json.schema.Validator
 import jakarta.annotation.Priority
@@ -52,7 +52,7 @@ import java.nio.charset.StandardCharsets
 
 /**
  * Validates an organisation initialisation document against the generated JSON
- * Schema, then deserialises the object into an actual [Organisation].
+ * Schema, then deserializes the object into an actual [Organisation].
  */
 internal class OrganisationLoader(private val json: Json, private val validator: Validator) {
     companion object {
@@ -136,28 +136,17 @@ constructor(
      * Get the contents of the organisation loader
      */
     private fun getContent(): Uni<Buffer> = platformConfig
-        .defaultOrganisation()
-        .config()
-        .orElse(null)
-        .takeIf { !it.isNullOrBlank() }
-        ?.let { path ->
-            vertx
-                .fileSystem()
-                .exists(path)
-                .onItem()
-                .transformToUni {
+        .defaultOrganisation().config().orElse(null).takeIf { !it.isNullOrBlank() }?.let { path ->
+            vertx.fileSystem().exists(path)
+                .onItem().transformToUni {
                     if (it == true) {
-                        vertx.fileSystem()
-                            .readFile(path)
+                        vertx.fileSystem().readFile(path)
                     } else {
-                        Uni.createFrom()
-                            .failure { FileNotFoundException("organisation defaults '$path' not found") }
+                        Uni.createFrom().failure { FileNotFoundException("organisation defaults '$path' not found") }
                     }
                 }
         }
-        ?: Uni
-            .createFrom()
-            .failure { FileNotFoundException("no organisation defaults specified") }
+        ?: Uni.createFrom().failure { FileNotFoundException("no organisation defaults specified") }
 
     /**
      * Initialise the default organisation. To initialise, we need to load both the defaults file and the
