@@ -30,7 +30,6 @@ dependencies {
     implementation("io.quarkus:quarkus-flyway")
     implementation("io.quarkus:quarkus-jdbc-h2")
     implementation("io.quarkus:quarkus-junit")
-    implementation("io.quarkus:quarkus-test-hibernate-reactive-panache")
-    implementation(libs.platform.quarkus.ext.mockk)
     implementation(libs.platform.quarkus.ext.h2db)
+    implementation(libs.platform.quarkus.ext.mockk)
 }

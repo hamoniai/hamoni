@@ -67,16 +67,12 @@ dependencies {
     compileOnly("io.quarkus:quarkus-jdbc-h2") // Need this to compile the devMode beans, which are later excluded.
     quarkusDev("io.quarkus:quarkus-jdbc-h2")
     quarkusDev("io.quarkus:quarkus-smallrye-openapi")
-    quarkusDev(libs.platform.quarkus.ext.h2db) // FIXME: replace with something supported
+    quarkusDev(libs.platform.quarkus.ext.h2db)
 
     // Test dependencies
     testImplementation(project(":common:common-test"))
     testImplementation("io.rest-assured:rest-assured")
     testImplementation("io.rest-assured:kotlin-extensions")
-
-    // temp while no H2 for 4.x
-    testImplementation("io.quarkus:quarkus-jdbc-mariadb")
-    testImplementation("io.quarkus:quarkus-reactive-mysql-client")
 }
 
 /**
