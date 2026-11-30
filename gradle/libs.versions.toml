@@ -10,7 +10,7 @@ platform-quarkus-ext-h2db = "0.8.0"
 platform-quarkus-ext-mockk = "latest.release"
 platform-quarkus-ext-multitenant = "0.2.0"
 quality-detekt = "2.0.0-alpha.6"
-quality-spotless = "8.11.0"
+quality-spotless = "8.12.0"
 test-assertj = "3.27.7"
 util-jandex = "2.3.0"
 
