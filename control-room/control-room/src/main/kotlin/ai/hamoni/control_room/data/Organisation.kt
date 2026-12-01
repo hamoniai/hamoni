@@ -120,6 +120,8 @@ class Organisation (
      */
     internal interface Repo : RecordRepository.Reactive.CustomId<Organisation, UUID> {
         /**
+         * Do not use. Only invoke through [getOrganisationState]
+         *
          * Check if an organisation schema exists. Need to pass the organisation identifier here because it works
          * outside of the SQL replacement, and even if it did not, the value would not be quoted.
          *
@@ -144,6 +146,9 @@ class Organisation (
         fun checkOrganisationSchemaExists(id: UUID): Uni<Boolean>
 
         /**
+         *
+         * Do not use. Only invoke through [getOrganisationState]
+         *
          * Get the state of the organisation in the **current tenant** schema.
          *
          * This is deliberately not filtered by an organisation identifier. The tenant schema is the
