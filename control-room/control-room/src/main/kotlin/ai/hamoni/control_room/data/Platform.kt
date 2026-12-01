@@ -140,7 +140,7 @@ class AuthenticationProfile(
     /**
      * The entity repository
      */
-    interface Repo : RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID>
+    internal interface Repo : RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID>
 
     override fun hashCode(): Int = Objects.hash(issuer, issuerSubject)
 
@@ -245,7 +245,7 @@ class IdentityProviderIndex(
     /**
      * The entity repository
      */
-    interface Repo : RecordRepository.Reactive.CustomId<IdentityProviderIndex, UUID> {
+    internal interface Repo : RecordRepository.Reactive.CustomId<IdentityProviderIndex, UUID> {
         /**
          * Find an identity provider within the scope of one or more organisations.
          */

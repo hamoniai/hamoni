@@ -73,7 +73,7 @@ class AuthenticationService @Inject constructor(private val oidcSession: OidcSes
 @ApplicationScoped
 @Authenticated
 @RegisterForReflection
-class AuthenticationProfileService @Inject constructor(
+class AuthenticationProfileService @Inject internal constructor(
     private val authenticationProfileRepository: AuthenticationProfile.Repo,
     private val platformAuthoriser: PlatformAuthoriser
 ) {
@@ -195,7 +195,7 @@ class ConfigurationService @Inject constructor(
  */
 @ApplicationScoped
 @RegisterForReflection
-class IdentityProviderIndexService @Inject constructor(
+class IdentityProviderIndexService @Inject internal constructor(
     private val identityProviderIndexRepository: IdentityProviderIndex.Repo
 ) {
     /**

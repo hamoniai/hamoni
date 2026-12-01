@@ -328,7 +328,7 @@ class OrganisationIdentityProvider(
     /**
      * The entity repository
      */
-    interface Repo : RecordRepository.Reactive.CustomId<OrganisationIdentityProvider, UUID> {
+    internal interface Repo : RecordRepository.Reactive.CustomId<OrganisationIdentityProvider, UUID> {
     }
 
     override fun hashCode(): Int = Objects.hash(id)

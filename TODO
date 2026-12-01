@@ -14,3 +14,5 @@
 * Check that the 'default' value for the identityProviders response when accessing the defaul torganisation is false.
 * Single identity provider auto redirects
 * Make sure that when adding an identity provider, it does not pretend to be an existing issuer... How to do this? Need to store and vlaidate the issuer?
+* Review ARCHITECTURE-DECISIONS.md and CODING-STANDARDS.md after the authorisation and Quarkus 4 updates: many business rules have accumulated that do not rise to the level of architecture or universal standard, and should be filtered out and moved to the appropriate place. Deferred; needs a dedicated review pass.
+* Remove the hand-written permission/attribute tables from the standards and the feature 0001 spec once the `@PermissionScope`/`@AttributeScope` annotations (common-core `annotation/Security.kt`) are applied to the entities and the documentor generates the state of play. Part of the full documentation review.
