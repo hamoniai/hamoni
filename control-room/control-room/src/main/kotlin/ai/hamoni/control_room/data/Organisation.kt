@@ -19,12 +19,16 @@
 
 package ai.hamoni.control_room.data
 
+import ai.hamoni.common.core.annotation.PermissionScope
 import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.core.data.SettingsEntity
 import ai.hamoni.common.core.data.SettingsHolderEntity
 import ai.hamoni.common.core.shared.SettingKey
 import ai.hamoni.common.platform.serialization.UUIDSerializer
 import ai.hamoni.control_room.service.OrganisationService
+import io.quarkus.data.hibernate.RecordRepository
+import io.smallrye.mutiny.Uni
+import jakarta.data.repository.Query
 import jakarta.persistence.AttributeConverter
 import jakarta.persistence.CascadeType
 import jakarta.persistence.CollectionTable
@@ -35,17 +39,11 @@ import jakarta.persistence.ElementCollection
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Entity
 import jakarta.persistence.ForeignKey
-import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
-import jakarta.persistence.NamedNativeQueries
-import jakarta.persistence.NamedNativeQuery
-import jakarta.persistence.NamedQueries
-import jakarta.persistence.NamedQuery
 import jakarta.persistence.OneToMany
-import jakarta.persistence.QueryHint
 import jakarta.persistence.Table
 import jakarta.persistence.Transient
-import jakarta.persistence.Tuple
+import jakarta.persistence.query.NativeQuery
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
@@ -55,16 +53,13 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonTransformingSerializer
-import kotlinx.serialization.json.jsonObject
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
 import java.time.Instant
-import java.util.*
+import java.util.Objects
+import java.util.UUID
 
 /*
  * All frontend specific entities and data types (including any projections) for the organisation specific schema go in
@@ -83,109 +78,23 @@ import java.util.*
  *
  */
 @Entity
-@NamedNativeQueries(
-    value = [
-        NamedNativeQuery(
-            name = "Organisation.checkOrganisationExists",
-            hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
-            query = """
-            SELECT
-                COUNT(*) > 0
-            FROM
-                INFORMATION_SCHEMA.TABLES
-            WHERE
-                (LOWER(TABLE_CATALOG) = :schema OR LOWER(TABLE_SCHEMA) = :schema) AND LOWER(TABLE_NAME) = 'organisation'
-        """,
-            resultClass = Boolean::class
-        )
-    ]
-)
-@NamedQueries(
-    value = [
-        NamedQuery(
-            name = "Organisation.isOrganisationInitialised",
-            hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
-            query = """
-                SELECT
-                    CASE
-                        WHEN COUNT(*) = 0 THEN ai.hamoni.control_room.data.OrganisationState.NOT_INITIALISED
-                        WHEN COUNT(*) = 1 AND o.enabled = TRUE THEN ai.hamoni.control_room.data.OrganisationState.ACTIVE
-                        WHEN COUNT(*) = 1 AND o.enabled = FALSE THEN ai.hamoni.control_room.data.OrganisationState.DISABLED
-                        ELSE ai.hamoni.control_room.data.OrganisationState.ERROR
-                    END as organisationState
-                FROM
-                    Organisation o
-            """,
-            resultClass = OrganisationState::class
-        ),
-        NamedQuery(
-            name = "Organisation.getSetting",
-            hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
-            query = """
-                SELECT
-                    s.value
-                FROM
-                    Organisation o
-                    JOIN o.settings s ON s.key = :key
-            """,
-            resultClass = String::class
-        ),
-        NamedQuery(
-            name = "Organisation.getSettingsMap",
-            hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
-            query = """
-                SELECT
-                    s.key,
-                    s.value
-                FROM
-                    Organisation o
-                    JOIN o.settings s ON s.key IN (:keys)
-            """
-        ),
-        NamedQuery(
-            name = "Organisation.getSettings",
-            hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
-            query = """
-                SELECT
-                    s
-                FROM
-                    Organisation o
-                    JOIN o.settings s
-            """,
-            resultClass = Tuple::class
-        )
-    ]
-)
-@Serializable
+@KeepGeneratedSerializer
+@Serializable(with = OrganisationSerializer::class)
 @Table(name = "organisation", comment = "Organisations")
 class Organisation (
-    @Id
-    @Serializable(with = UUIDSerializer::class)
-    @param:Schema(readOnly = true)
-    var id: UUID? = null,
-
+    /**
+     * The organisation name
+     */
     @Column(name = "name", nullable = false, updatable = true, comment = "Organisation name")
     var name: String,
 
     /**
      * This is non-updatable so that general queries will not update it. There's a specific set of provisioning APIs
-     * that will effect this. For general use, an organisation is enabled all the time it exists, but can be deleted.
+     * that will affect this. For general use, an organisation is enabled all the time it exists, but can be deleted.
      */
     @Column(name = "enabled", nullable = false, updatable = false, unique = false, comment = "Enabled status")
     var enabled: Boolean,
-
-    @kotlinx.serialization.Transient
-    @param:Schema(readOnly = true)
-    @Column(name = "created", nullable = false, updatable = false, comment = "Date the account was created (UTC)")
-    @CreationTimestamp
-    var created: Instant? = null,
-
-    @kotlinx.serialization.Transient
-    @param:Schema(readOnly = true)
-    @Column(name = "updated", nullable = false, updatable = true, comment = "Date the account was last updated (UTC)")
-    @UpdateTimestamp
-    var updated: Instant? = null,
-) : PermissibleEntity, SettingsEntity<OrganisationSetting> {
+) : KeyedEntity(), PermissibleEntity, SettingsEntity<OrganisationSetting> {
     /**
      * The organisation's settings, populated when the `settings`
      * hydration option is requested.
@@ -207,6 +116,112 @@ class Organisation (
     var identityProviders: MutableList<OrganisationIdentityProvider> = mutableListOf()
 
     /**
+     * The entity repository
+     */
+    internal interface Repo : RecordRepository.Reactive.CustomId<Organisation, UUID> {
+        /**
+         * Check if an organisation schema exists. Need to pass the organisation identifier here because it works
+         * outside of the SQL replacement, and even if it did not, the value would not be quoted.
+         *
+         * The following code isn't strictly true, it could be possible for schema/catalog to exist but having no
+         * tables, in which case, the query would return false. It's not possible to solve this with a native query
+         * because of the INFORMATION_SCHEMA differences between databases. However, the only place that cares about
+         * the difference it the organisation initialiser, which will just use Flyway to create an already existing
+         * schema.
+         */
+        @NativeQuery("""
+            SELECT
+                CASE
+                    WHEN COUNT(*) > 0 THEN TRUE
+                    ELSE FALSE
+                END AS status
+            FROM
+                INFORMATION_SCHEMA.TABLES
+            WHERE
+                (LOWER(TABLE_CATALOG) = CAST(:id AS VARCHAR(50)) OR LOWER(TABLE_SCHEMA) = CAST(:id AS VARCHAR(50))) AND
+                LOWER(TABLE_NAME) = 'organisation'
+        """)
+        fun checkOrganisationSchemaExists(id: UUID): Uni<Boolean>
+
+        /**
+         * Get the state of the organisation in the **current tenant** schema.
+         *
+         * This is deliberately not filtered by an organisation identifier. The tenant schema is the
+         * isolation boundary and must hold exactly one `organisation` row: no row is
+         * [OrganisationState.NOT_INITIALISED], one row is [OrganisationState.ACTIVE] or
+         * [OrganisationState.DISABLED] according to `enabled`, and more than one row is
+         * [OrganisationState.ERROR]. A filter would select one row and hide that corruption, so it must
+         * not be added (ADR-0083).
+         */
+        @Query("""
+            SELECT
+                CASE
+                    WHEN COUNT(*) = 0 THEN ai.hamoni.control_room.data.OrganisationState.NOT_INITIALISED
+                    WHEN COUNT(*) = 1 AND o.enabled = TRUE THEN ai.hamoni.control_room.data.OrganisationState.ACTIVE
+                    WHEN COUNT(*) = 1 AND o.enabled = FALSE THEN ai.hamoni.control_room.data.OrganisationState.DISABLED
+                    ELSE ai.hamoni.control_room.data.OrganisationState.ERROR
+                END as organisationState
+            FROM
+                Organisation o
+        """)
+        fun getExistingOrganisationState(): Uni<OrganisationState>
+
+        /**
+         * The consolidated state for [id].
+         *
+         * [id] is used only as a value for the schema-existence probe; the state row is read from the
+         * current tenant, so [id] must be the current tenant. The organisation identifier is never used
+         * as a schema or an SQL identifier (ADR-0083).
+         */
+        fun getOrganisationState(id: UUID): Uni<OrganisationState> =
+            checkOrganisationSchemaExists(id)
+                .onItem().transformToUni { result ->
+                    if (result) {
+                        getExistingOrganisationState()
+                    } else {
+                        Uni.createFrom().item(OrganisationState.NOT_CREATED)
+                    }
+                }
+
+//        /**
+//         * Get a specific setting (always returned as a string from here)
+//         */
+//        @Query("""
+//            SELECT
+//                s.value
+//            FROM
+//                Organisation o
+//                JOIN o.settings s ON s.key = :key
+//        """)
+//        fun getSetting(key: OrganisationSettingKey<*>): Uni<String?>
+//
+//        /**
+//         * Get a set of settings
+//         */
+//        @Query("""
+//            SELECT
+//                s.key,
+//                s.value
+//            FROM
+//                Organisation o
+//                JOIN o.settings s ON s.key IN (:keys)
+//        """)
+//        fun getSettings(keys: Set<OrganisationSettingKey<*>>): Uni<List<Tuple>>
+
+        /**
+         * Get all settings
+         */
+        @Query("""
+            SELECT
+                s
+            FROM
+                Organisation o
+                JOIN o.settings s
+        """)
+        fun getSettings(): Uni<List<OrganisationSetting>>
+    }
+
+    /**
      * Compare organisations by their technical identifier, never by the display
      * name (CODING-STANDARDS §9).
      */
@@ -219,13 +234,20 @@ class Organisation (
 }
 
 /**
+ * Custom serializer to filter out read-only/write-only fields.
+ */
+object OrganisationSerializer : FilteringSerializer<Organisation>(
+    Organisation.generatedSerializer(),
+    setOf("id", "created", "updated")
+)
+
+/**
  * A projection of [Organisation] for a list.
  *
  * The header is the identity of an organisation only; it grows into a genuine
  * projection as the organisation gains fields a list does not need.
  */
 @Serializable
-@JvmRecord
 data class OrganisationHeader(
     @Serializable(with = UUIDSerializer::class)
     val id: UUID,
@@ -251,25 +273,17 @@ enum class OrganisationHydration {
 /**
  * The identity providers an organisation has enabled for sign-in.
  *
- * This is an empty placeholder until the authentication configuration is
- * modelled.
+ * This is a separate entity, but managed under the organisation scope. It requires full read and update permission.
  *
- * scope: schema
+ * scope: platform
  *
  */
 @Entity
 @KeepGeneratedSerializer
+@PermissionScope(Organisation::class)
 @Serializable(with = OrganisationIdentityProviderSerializer::class)
 @Table(name = "organisation_identity_provider", comment = "Organisation identify providers (OIDC)")
 class OrganisationIdentityProvider(
-    /**
-     * This is not generated as the actual generated value is in the platform organisation identity provider index.
-     */
-    @Id
-    @Serializable(with = UUIDSerializer::class)
-    @param:Schema(readOnly = true)
-    var id: UUID? = null,
-
     /**
      * Security note: the name appears on the login page, do not choose names that are identifying. It will be shown as
      * "continue with <name>".
@@ -309,32 +323,27 @@ class OrganisationIdentityProvider(
      */
     @Column(name = "order", nullable = false, updatable = true, unique = true, comment = "Display order")
     var order: Int,
+) : KeyedEntity() {
 
-    @CreationTimestamp
-    @Column(name = "created", nullable = false, updatable = false, comment = "Date the account was created (UTC)")
-    @param:Schema(readOnly = true)
-    @kotlinx.serialization.Transient
-    var created: Instant? = null,
+    /**
+     * The entity repository
+     */
+    interface Repo : RecordRepository.Reactive.CustomId<OrganisationIdentityProvider, UUID> {
+    }
 
-    @Column(name = "updated", nullable = false, updatable = true, comment = "Date the account was last updated (UTC)")
-    @param:Schema(readOnly = true)
-    @kotlinx.serialization.Transient
-    @UpdateTimestamp
-    var updated: Instant? = null,
-) {
     override fun hashCode(): Int = Objects.hash(id)
 
     override fun equals(other: Any?): Boolean = other is OrganisationIdentityProvider && id == other.id
 }
 
 /**
- * Custom serializer to filter out write-only fields.
+ * Custom serializer to filter out read-only/write-only fields.
  */
-object OrganisationIdentityProviderSerializer :
-    JsonTransformingSerializer<OrganisationIdentityProvider>(OrganisationIdentityProvider.generatedSerializer()) {
-    override fun transformSerialize(element: JsonElement): JsonElement =
-        JsonObject(element.jsonObject.filterKeys { it != "clientSecret" })
-}
+object OrganisationIdentityProviderSerializer : FilteringSerializer<OrganisationIdentityProvider>(
+    OrganisationIdentityProvider.generatedSerializer(),
+    setOf("id", "created", "updated"),
+    writeOnlyFields = setOf("clientSecret")
+)
 
 /**
  * A projection of [OrganisationIdentityProvider] for a list.
@@ -345,7 +354,6 @@ object OrganisationIdentityProviderSerializer :
  * WARNING: this object is available unauthenticated.
  */
 @Serializable
-@JvmRecord
 data class OrganisationIdentityProviderHeader(
     @Serializable(with = UUIDSerializer::class)
     val id: UUID,
@@ -362,7 +370,6 @@ data class OrganisationIdentityProviderHeader(
  * WARNING: this object is available unauthenticated.
  */
 @Serializable
-@JvmRecord
 data class OrganisationIdentityProviderHeaderWithDisplayPreference(
     @Serializable(with = UUIDSerializer::class)
     val id: UUID,

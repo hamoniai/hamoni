@@ -18,35 +18,41 @@
 package ai.hamoni.control_room.initialisers
 
 import ai.hamoni.common.platform.PlatformConfig
+import ai.hamoni.control_room.ControlRoomTest
 import ai.hamoni.control_room.OrganisationTenantResolverProducer
+import ai.hamoni.control_room.SecurityHelpers
 import ai.hamoni.control_room.data.Organisation
 import ai.hamoni.control_room.data.OrganisationState
-import ai.hamoni.control_room.service.OrganisationService
+import ai.hamoni.control_room.exception.OrganisationInitialisationException
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
-import io.quarkus.arc.Arc
 import io.quarkus.runtime.StartupEvent
+import io.quarkus.security.identity.SecurityIdentity
 import io.quarkus.test.junit.QuarkusTest
 import io.smallrye.mutiny.Uni
 import io.vertx.mutiny.core.Vertx
 import jakarta.inject.Inject
 import kotlinx.serialization.json.Json
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.hibernate.reactive.mutiny.Mutiny
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.Principal
 import java.util.Optional
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
+import java.util.function.Function
 
 /**
  * Behaviour of the default-organisation initialiser.
  */
 @QuarkusTest
-class OrganisationInitialiserTest {
+class OrganisationInitialiserTest : ControlRoomTest() {
 
     @Inject
     lateinit var vertx: Vertx
@@ -71,84 +77,132 @@ class OrganisationInitialiserTest {
     }
 
     @Test
-    fun `a not-initialised organisation is created inside the request scope`() {
+    fun `a not-initialised organisation is created`() {
         // Given
-        val service = mockk<OrganisationService>()
+        val repository = mockk<Organisation.Repo>()
+        val securityHelpers = mockk<SecurityHelpers>()
         val producer = mockk<OrganisationTenantResolverProducer>(relaxed = true)
-        val created = AtomicReference<Organisation>()
-        var requestScopeWasActive = false
+        val created = slot<Organisation>()
 
-        every { service.state() } returns Uni.createFrom().item(OrganisationState.NOT_INITIALISED)
-        every { service.create(any()) } answers {
-            requestScopeWasActive = Arc.container().requestContext().isActive
-            created.set(firstArg())
-            Uni.createFrom().item(firstArg())
+        every { repository.getOrganisationState(organisationId) } returns
+            Uni.createFrom().item(OrganisationState.NOT_INITIALISED)
+        every { securityHelpers.createOrganisation(capture(created)) } answers {
+            Uni.createFrom().item(created.captured)
         }
 
         // When
-        initialiser(service, producer).onStart(mockk<StartupEvent>())
+        initialiser(repository, securityHelpers, producer).onStart(mockk<StartupEvent>())
 
         // Then
-        assertThat(requestScopeWasActive).isTrue()
-        val organisation = checkNotNull(created.get())
-        assertThat(organisation.name).isEqualTo("Example Organisation")
+        assertThat(created.captured.id).isEqualTo(organisationId)
+        assertThat(created.captured.name).isEqualTo("Example Organisation")
         verify { producer.tenantFallback = organisationId.toString() }
+    }
+
+    @Test
+    fun `a not-created organisation is created`() {
+        // Given
+        val repository = mockk<Organisation.Repo>()
+        val securityHelpers = mockk<SecurityHelpers>()
+        val producer = mockk<OrganisationTenantResolverProducer>(relaxed = true)
+        val created = slot<Organisation>()
+
+        every { repository.getOrganisationState(organisationId) } returns
+            Uni.createFrom().item(OrganisationState.NOT_CREATED)
+        every { securityHelpers.createOrganisation(capture(created)) } answers {
+            Uni.createFrom().item(created.captured)
+        }
+
+        // When
+        initialiser(repository, securityHelpers, producer).onStart(mockk<StartupEvent>())
+
+        // Then
+        assertThat(created.captured.id).isEqualTo(organisationId)
     }
 
     @Test
     fun `an active organisation is not initialised again`() {
         // Given
-        val service = mockk<OrganisationService>()
+        val repository = mockk<Organisation.Repo>()
+        val securityHelpers = mockk<SecurityHelpers>()
         val producer = mockk<OrganisationTenantResolverProducer>(relaxed = true)
-        every { service.state() } returns Uni.createFrom().item(OrganisationState.ACTIVE)
+        every { repository.getOrganisationState(organisationId) } returns
+            Uni.createFrom().item(OrganisationState.ACTIVE)
 
         // When
-        initialiser(service, producer).onStart(mockk<StartupEvent>())
+        initialiser(repository, securityHelpers, producer).onStart(mockk<StartupEvent>())
 
         // Then
-        verify(exactly = 0) { service.create(any()) }
+        verify(exactly = 0) { securityHelpers.createOrganisation(any()) }
     }
 
     @Test
     fun `a disabled organisation is not initialised`() {
         // Given
-        val service = mockk<OrganisationService>()
+        val repository = mockk<Organisation.Repo>()
+        val securityHelpers = mockk<SecurityHelpers>()
         val producer = mockk<OrganisationTenantResolverProducer>(relaxed = true)
-        every { service.state() } returns Uni.createFrom().item(OrganisationState.DISABLED)
+        every { repository.getOrganisationState(organisationId) } returns
+            Uni.createFrom().item(OrganisationState.DISABLED)
 
-        // When
-        initialiser(service, producer).onStart(mockk<StartupEvent>())
-
-        // Then
-        verify(exactly = 0) { service.create(any()) }
+        // When / Then
+        assertThatThrownBy {
+            initialiser(repository, securityHelpers, producer).onStart(mockk<StartupEvent>())
+        }
+            .isInstanceOf(OrganisationInitialisationException::class.java)
+            .hasMessageContaining("disabled")
+        verify(exactly = 0) { securityHelpers.createOrganisation(any()) }
     }
 
     @Test
     fun `a missing schema prevents the organisation being created`() {
         // Given
         schemaPath = tempDir.resolve("missing-schema.json")
-        val service = mockk<OrganisationService>()
+        val repository = mockk<Organisation.Repo>()
+        val securityHelpers = mockk<SecurityHelpers>()
         val producer = mockk<OrganisationTenantResolverProducer>(relaxed = true)
-        every { service.state() } returns Uni.createFrom().item(OrganisationState.NOT_INITIALISED)
+        every { repository.getOrganisationState(organisationId) } returns
+            Uni.createFrom().item(OrganisationState.NOT_INITIALISED)
 
-        // When
-        initialiser(service, producer).onStart(mockk<StartupEvent>())
-
-        // Then
-        verify(exactly = 0) { service.create(any()) }
+        // When / Then
+        assertThatThrownBy {
+            initialiser(repository, securityHelpers, producer).onStart(mockk<StartupEvent>())
+        }
+            .isInstanceOf(OrganisationInitialisationException::class.java)
+            .hasMessageContaining("Unable to load import schema")
+        verify(exactly = 0) { securityHelpers.createOrganisation(any()) }
     }
 
     private fun initialiser(
-        service: OrganisationService,
+        repository: Organisation.Repo,
+        securityHelpers: SecurityHelpers,
         producer: OrganisationTenantResolverProducer,
-    ): OrganisationInitialiser = OrganisationInitialiser(
-        service,
-        producer,
-        platformConfig(),
-        vertx,
-        schemaPath.toString(),
-        json,
-    )
+    ): OrganisationInitialiser {
+        // The initialiser resolves the identity first; a mock with a principal is enough here.
+        val securityIdentity = mockk<SecurityIdentity>(relaxed = true)
+        every { securityIdentity.principal } returns Principal { "test" }
+
+        // Run the work against a mocked stateless session, so no tenant resolution is involved.
+        val sessionFactory = mockk<Mutiny.SessionFactory>()
+        every {
+            sessionFactory.withStatelessTransaction(any<Function<Mutiny.StatelessSession, Uni<OrganisationState>>>())
+        } answers {
+            firstArg<Function<Mutiny.StatelessSession, Uni<OrganisationState>>>()
+                .apply(mockk<Mutiny.StatelessSession>(relaxed = true))
+        }
+
+        return OrganisationInitialiser(
+            repository,
+            sessionFactory,
+            securityHelpers,
+            producer,
+            platformConfig(),
+            vertx,
+            schemaPath.toString(),
+            json,
+            securityIdentity,
+        )
+    }
 
     private fun platformConfig(): PlatformConfig {
         val organisationConfig = mockk<PlatformConfig.DefaultOrganisationConfig>()
@@ -164,11 +218,13 @@ class OrganisationInitialiserTest {
         """
         {
           "schemaVersion": "test-version",
-          "defaultOrganisation": {
-            "name": "Example Organisation",
-            "enabled": true,
-            "settings": [],
-            "identityProviders": []
+          "default": {
+            "organisation": {
+              "name": "Example Organisation",
+              "enabled": true,
+              "settings": [],
+              "identityProviders": []
+            }
           }
         }
         """.trimIndent()
@@ -180,13 +236,31 @@ class OrganisationInitialiserTest {
           "${'$'}id": "https://hamoni.ai/schema/organisation-init/test",
           "type": "object",
           "additionalProperties": false,
-          "required": ["schemaVersion", "defaultOrganisation"],
+          "required": ["schemaVersion", "default"],
           "properties": {
             "schemaVersion": {
               "const": "test-version"
             },
-            "defaultOrganisation": {
-              "type": "object"
+            "default": {
+              "${'$'}ref": "#/${'$'}defs/InitialisationSection"
+            },
+            "others": {
+              "type": "array",
+              "items": {
+                "${'$'}ref": "#/${'$'}defs/InitialisationSection"
+              }
+            }
+          },
+          "${'$'}defs": {
+            "InitialisationSection": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["organisation"],
+              "properties": {
+                "organisation": {
+                  "type": "object"
+                }
+              }
             }
           }
         }

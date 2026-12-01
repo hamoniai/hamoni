@@ -44,12 +44,12 @@ import io.quarkus.arc.Arc
 import io.quarkus.arc.Unremovable
 import io.quarkus.hibernate.orm.PersistenceUnitExtension
 import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
-import io.quarkus.hibernate.reactive.panache.kotlin.Panache
 import io.quarkus.oidc.IdToken
 import io.quarkus.oidc.JavaScriptRequestChecker
 import io.quarkus.oidc.OidcRequestContext
 import io.quarkus.oidc.OidcTenantConfig
 import io.quarkus.oidc.TenantConfigResolver
+import io.quarkus.security.Authenticated
 import io.quarkus.security.identity.AuthenticationRequestContext
 import io.quarkus.security.identity.CurrentIdentityAssociation
 import io.quarkus.security.identity.SecurityIdentity
@@ -70,8 +70,9 @@ import org.eclipse.microprofile.jwt.JsonWebToken
 import org.hibernate.boot.model.naming.Identifier
 import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment
+import org.hibernate.reactive.mutiny.Mutiny
 import org.jboss.resteasy.reactive.RestResponse
-import java.util.*
+import java.util.UUID
 import java.util.function.Supplier
 import kotlin.jvm.optionals.getOrNull
 import kotlin.reflect.KClass
@@ -116,6 +117,7 @@ import ai.hamoni.quarkus.ext.quarkus.multi_tenant.Config as MultiTenantConfig
  * Need to enable the cache so that the responses are cached, because they are heavy. These need to be invalidated when
  * the object is changed, because we won't know if the underluing object team assignments/owners have changed.
  */
+@Authenticated
 @ApplicationScoped
 class PlatformAuthoriser
 @Inject
@@ -132,24 +134,24 @@ constructor(
         CREATE,
 
         /**
-         * Allow full read of the object
+         * Allow a full read of the object including sensitive properties.
+         */
+        READ_FULL,
+
+        /**
+         * Allow read of the object.
          */
         READ,
 
         /**
-         * Allow a partial read of the object (specific attributes defined by the service)
+         * Allow a full update of the object including sensitive properties.
          */
-        READ_LIMITED,
+        UPDATE_FULL,
 
         /**
-         * Allow a full update of the object
+         * Allow an update of the object
          */
         UPDATE,
-
-        /**
-         * Allow a partial update of the object (specific attributes defined by the service)
-         */
-        UPDATE_LIMITED,
 
         /**
          * Allow deletion of the object (may not physically delete)
@@ -158,18 +160,39 @@ constructor(
     }
 
     /**
-     * Verify that the current user (security identity) is authenticated. No checks to the organisation etc. It can
-     * be a system or non-system account. It says nothing about any role being held by the [SecurityIdentity]
+     * Relationship to an object
      */
-    fun checkAuthenticated(): Uni<Unit> =
-        if (checkAuthenticatedUser()) {
-            Uni.createFrom().item(Unit)
-        } else {
-            Uni.createFrom().failure(NotAuthorisedException(::checkAuthenticated, "not authenticated"))
-        }
+    enum class Relationship {
+        /**
+         * The current user is the overall keeper of the object.
+         */
+        STEWARD,
+
+        /**
+         * The current user is the owner of the object, either directly or through a delegate team assignment.
+         * The object is subordinate to the current user.
+         */
+        OWNER,
+
+        /**
+         * 1) The current user has an owned relationship with the object, i.e. the object encapsulates the current user.
+         *    For example, the current user is a member of a team, the current user is assigned work in a process
+         *    instance etc. The current user is subordinate to the object.
+         * 2) The user is peer with the object, for example when one person in an organisation needs profile
+         *    information from another, they are peers.
+         * 3) People in the same organisation.
+         */
+        AFFILIATED,
+
+        /**
+         * The current user has no relation to the object.
+         */
+        NONE
+    }
 
     /**
-     * Common check for a valid user.
+     * Common check for a valid user. Proactive authentication disabled, so need to use this to avoid blocking
+     * the thread on resolution.
      */
     private fun checkAuthenticatedUser(): Boolean =
         !securityIdentity.isAnonymous &&
@@ -182,6 +205,8 @@ constructor(
      * Access is evaluated dynamically. Permissions are not hierarchical. I.e. having update permission does not
      * imply read permission. The two *_LIMITED permissions are parent-child. I.e. having READ implies having
      * READ_LIMITED, however the vice versa is not true.
+     *
+     * This is the main entry point for access control checks.
      */
     fun checkObjectPermission(
         permission: Permission,
@@ -190,33 +215,69 @@ constructor(
     ): Uni<Unit> =
         if (id == null && permission != Permission.CREATE) {
             Uni.createFrom().failure(IllegalArgumentException("id is required for permission $permission"))
-        } else if (!checkAuthenticatedUser()) {
-            Uni.createFrom().failure(NotAuthorisedException(::checkAuthenticated, "not authenticated"))
         } else {
-            // TODO - cal getEffectivePermissions and then determine
-            Uni.createFrom().item(Unit)
+            if (!checkAuthenticatedUser()) {
+                Uni.createFrom().failure(NotAuthorisedException(::checkObjectPermission, "not authenticated"))
+            } else {
+                when(clazz) {
+                    Organisation::class -> checkObjectPermissionOrganisation(permission, id)
+                    else -> Uni.createFrom().item(Unit)
+                }
+            }
         }
+
+    /**
+     * Permissions check for Organisation objects
+     */
+    private fun checkObjectPermissionOrganisation(permission: Permission, id: UUID?): Uni<Unit> {
+        // Some catch-all checks
+        if (null == id) {
+            return Uni.createFrom().failure(
+                ServiceException(::checkObjectPermission, "id is required for all Organisation access")
+            )
+        } else if (id.toString() != tenantResolver.resolveTenantId()) {
+            return Uni.createFrom().failure(
+                SecurityException(::checkObjectPermission, "request access organisation outside of scope")
+            )
+        }
+
+        val relationship = if (securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString())) {
+            Relationship.STEWARD
+        } else {
+            Relationship.NONE
+        }
+
+        // TODO: the owner may have delete in a multi-organisation with self-provisioning. also a person might have
+        // create in the same situation. Figure how to map these. Refactor this check into a common function.
+        val ownerPermissions = setOf(Permission.READ, Permission.READ_FULL, Permission.UPDATE)
+        return when (relationship) {
+            Relationship.STEWARD -> Uni.createFrom().item(Unit)
+            Relationship.OWNER -> permissionOrFail(permission, ownerPermissions, Organisation::class, relationship)
+            else -> permissionOrFail(permission, emptySet(), Organisation::class, relationship)
+        }
+    }
+
+    /**
+     * This is a special method, to check access to the organisation. It basically checks that the user
+     * is authenticated and has a valid User Profile entry in the organisation. It does not check for any specific
+     * permissions.
+     */
+    fun checkOrganisationAccess(): Uni<Unit> {
+        // TODO check the user profile.
+        return Uni.createFrom().item(Unit)
+    }
 
     /**
      * Get the current Authentication Profile id from the SecurityIdentity.
      */
     fun getAuthenticationProfileId(): UUID? =
-        securityIdentity.attributes[ID_ATTRIBUTE_ID] as? UUID
+        securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] as UUID?
 
     /**
-     * Evaluate all permissions for a given object. Permissions are evaluated within the current organisation scope.
-     * The result of this call should be cached in the authorisations cache. The check object permissions calls do
-     * not need to be cached as they are simple evaluates.
-     *
-     * TODO: handle create with a null ID or a separate function for each call.
-     * TODO: this needs to link in the UserProfile table. The AuthenticationProfile.organisations effectively
-     *       caches that to provide a lookup without eval of each organisation. Check there first... maybe?
+     * Evaluate the relationship of the current user to the object.
      */
-    private fun getEffectivePermissions(clazz: KClass<out PermissibleEntity>, id: UUID): Set<Permission> {
-        when (clazz) {
-            is Organisation -> TODO()
-            else -> TODO()
-        }
+    private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Relationship> {
+        TODO()
     }
 
     /**
@@ -225,17 +286,50 @@ constructor(
      * For example, a role of "team admin" means that the person is evaluated to be a team manager of one or more teams
      * so the frontend will show the teams screens.
      */
-    fun getRoles(): Uni<Set<String>> {
+    fun getRoles(): Uni<Set<Role>> {
         // This returns organisation_user at a minimum. Result should be directly cached.
-        return Uni.createFrom().item(setOf(ROLE_ORGANISATION_USER, ROLE_ORGANISATION_OWNER)) // FIXME
+        // This checks for the static roles, and dynamic, i.e. if the person is an organisation owner
+        // or if they are a team manager etc.
+        return Uni.createFrom().item(setOf(Role.ORG_ORGANISATION_USER, Role.ORG_ORGANISATION_OWNER)) // FIXME
     }
+
+    /**
+     * Check if a permission is in a given permission
+     */
+    private fun permissionOrFail(
+        permission: Permission,
+        allowedPermissions: Set<Permission>,
+        type: KClass<out PermissibleEntity>,
+        relationship: Relationship,
+    ): Uni<Unit> =
+        if (permission in allowedPermissions) {
+            Uni.createFrom().item(Unit)
+        } else {
+            Uni.createFrom().failure {
+                SecurityException(
+                    ::checkObjectPermission,
+                    "permission $permission is not allowed on ${type::class.simpleName} by $relationship"
+                )
+            }
+        }
+
 }
 
 /**
  * Create permission helper for PlatformAuthoriser.checkObjectPermission. If the id is pre-assigned, pass it.
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectCreate(id: UUID? = null): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.CREATE, T::class, null)
+    checkObjectPermission(PlatformAuthoriser.Permission.CREATE, T::class, id)
+
+/**
+ * Create permission helper for PlatformAuthoriser.checkObjectPermission. For uses when the ID is known.
+ */
+inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectCreate(obj: T): Uni<Unit> =
+    checkObjectPermission(
+        PlatformAuthoriser.Permission.CREATE,
+        T::class,
+        obj.id ?: throw IllegalArgumentException("id is required")
+    )
 
 /**
  * Delete permission helper for PlatformAuthoriser.checkObjectPermission
@@ -244,7 +338,33 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectDelete(
     checkObjectPermission(PlatformAuthoriser.Permission.DELETE, T::class, null)
 
 /**
+ * Delete permission helper for PlatformAuthoriser.checkObjectPermission
+ */
+inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectDelete(obj: T): Uni<Unit> =
+    checkObjectPermission(
+        PlatformAuthoriser.Permission.DELETE,
+        T::class,
+        obj.id ?: throw IllegalArgumentException("id is required")
+    )
+
+/**
  * Read permission helper for PlatformAuthoriser.checkObjectPermission
+ */
+inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectReadFull(id: UUID): Uni<Unit> =
+    checkObjectPermission(PlatformAuthoriser.Permission.READ_FULL, T::class, id)
+
+/**
+ * Read permission helper for PlatformAuthoriser.checkObjectPermission
+ */
+inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectReadFull(obj: T): Uni<Unit> =
+    checkObjectPermission(
+        PlatformAuthoriser.Permission.READ_FULL,
+        T::class,
+        obj.id ?: throw IllegalArgumentException("id is required")
+    )
+
+/**
+ * Read limited permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectRead(id: UUID): Uni<Unit> =
     checkObjectPermission(PlatformAuthoriser.Permission.READ, T::class, id)
@@ -252,11 +372,31 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectRead(id
 /**
  * Read limited permission helper for PlatformAuthoriser.checkObjectPermission
  */
-inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectReadLimited(id: UUID): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.READ_LIMITED, T::class, id)
+inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectRead(obj: T): Uni<Unit> =
+    checkObjectPermission(
+        PlatformAuthoriser.Permission.READ,
+        T::class,
+        obj.id ?: throw IllegalArgumentException("id is required")
+    )
 
 /**
  * Update permission helper for PlatformAuthoriser.checkObjectPermission
+ */
+inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdateFull(id: UUID): Uni<Unit> =
+    checkObjectPermission(PlatformAuthoriser.Permission.UPDATE_FULL, T::class, id)
+
+/**
+ * Update permission helper for PlatformAuthoriser.checkObjectPermission
+ */
+inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdateFull(obj: T): Uni<Unit> =
+    checkObjectPermission(
+        PlatformAuthoriser.Permission.UPDATE_FULL,
+        T::class,
+        obj.id ?: throw IllegalArgumentException("id is required")
+    )
+
+/**
+ * Update limited permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdate(id: UUID): Uni<Unit> =
     checkObjectPermission(PlatformAuthoriser.Permission.UPDATE, T::class, id)
@@ -264,8 +404,13 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdate(
 /**
  * Update limited permission helper for PlatformAuthoriser.checkObjectPermission
  */
-inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdateLimited(id: UUID): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.UPDATE_LIMITED, T::class, id)
+inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdate(obj: T): Uni<Unit> =
+    checkObjectPermission(
+        PlatformAuthoriser.Permission.UPDATE,
+        T::class,
+        obj.id ?: throw IllegalArgumentException("id is required")
+    )
+
 
 /**
  * In the usual case, we want to have tenant resolver that directs queries based on the organisation header.
@@ -464,14 +609,21 @@ class PlatformSecurityIdentityAugmentor : SecurityIdentityAugmentor {
         identity: SecurityIdentity,
         context: AuthenticationRequestContext?
     ): Uni<SecurityIdentity> =
-        (identity.principal as? JsonWebToken)?.let { p ->
-            QuarkusSecurityIdentity.builder(identity)
-                .addAttribute(ID_ATTRIBUTE_ID, UUID_NAMESPACE_DOMAIN_AND_NAME.v5("${p.issuer}|${p.subject}"))
-                .build()
-                .let {
-                    Uni.createFrom().item(it)
-                }
-        } ?: Uni.createFrom().item(identity)
+        if (identity.isAnonymous) {
+            Uni.createFrom().item(identity)
+        } else {
+            (identity.principal as? JsonWebToken)?.let { p ->
+                QuarkusSecurityIdentity.builder(identity)
+                    .addAttribute(
+                        ID_ATTRIBUTE_ID,
+                        UUID_NAMESPACE_DOMAIN_AND_NAME.v5("${p.issuer}|${p.subject}")
+                    )
+                    .build()
+                    .let {
+                        Uni.createFrom().item(it)
+                    }
+            } ?: Uni.createFrom().item(identity)
+        }
 }
 
 /**
@@ -525,6 +677,7 @@ class SecurityHelpers @Inject constructor(
     private val identityProviderIndexService: IdentityProviderIndexService,
     private val organisationService: OrganisationService,
     private val organisationTenantResolverProducer: OrganisationTenantResolverProducer,
+    private val sessionFactory: Mutiny.SessionFactory,
 
     /**
      * Special use - get the identity token when performing a login sync. May be invalid at other times.
@@ -544,9 +697,34 @@ class SecurityHelpers @Inject constructor(
     private val tenantResolver: TenantResolver,
 ) {
     /**
+     * Create an organisation. Used for provisioning. This is special because when creating an organisation, iy
+     * must be done with a request context of that organisation (due to the multi-tenant configuration). Therefore,
+     * we need to start a new request in that scope otherwise the creation will fail. It will fail if the organisation
+     * is in any other state than 'not exists'.
+     *
+     * There is a problem validating the caller, so this only performs a specific action, under specific circumstances.
+     * It is all-or-nothing, not a partial correction.
+     */
+    internal fun createOrganisation(organisation: Organisation): Uni<Organisation> =
+        executePrivilegedRequestForOrganisation(
+            organisation.id.toString(),
+            Role.PFM_ORGANISATION_PROVISIONING
+        ) {
+            organisationService.state()
+                .onItem().transformToUni { state ->
+                    if (state == OrganisationState.NOT_CREATED || state == OrganisationState.NOT_INITIALISED) {
+                        organisationService.create(organisation)
+                    } else {
+                        Uni.createFrom()
+                            .failure(ServiceException(::createOrganisation, "Organisation already exists"))
+                    }
+                }
+        }
+
+    /**
      * Gets the authentication profile for the current user, and sync's it back. This is done as a security helper
-     * to centralise the check for updates, rather than leave it in the resource layer. Also, this has a tricky part
-     * in check if the subject & issuer that needs to be guaranteed.
+     * to centralise the check for updates, rather than leave it in the resource layer. This does not require an
+     * escalation, but does require specific security checks, so placed here.
      *
      * No negative caching needed, this should always return a result.
      *
@@ -554,9 +732,10 @@ class SecurityHelpers @Inject constructor(
      * frontend. The exception to this is the display name, and that is down to presentation. A name should normally
      * be presented in the consumer's locale. I.e. even if a western name, but displayed in a Japanese locale, would
      * switch the name ordering. The user's display name might override this???
+     *
      */
-    fun getAndSyncAuthenticationProfile(): Uni<AuthenticationProfile> =
-        Panache.withSession { // start a session, we will definitely hit the database.
+    internal fun getAndSyncAuthenticationProfile(): Uni<AuthenticationProfile> =
+        sessionFactory.withStatelessSession { _ ->
             authenticationProfileService.get()
                 .onItem().transformToUni { profile ->
                     // Have an item already. Check to see if the issuer matches.
@@ -593,25 +772,21 @@ class SecurityHelpers @Inject constructor(
                     } else {
                         // No real rules and checks for names, they just need to exist,
                         // other than that, it's just display. If the email doesn't validate, it will be dropped.
-                        executeSystemRequestForOrganisation(
-                            tenantResolver.resolveTenantId(),
-                            ROLE_PROVISIONING
-                        ) {
-                            // In the settings below, the names
-                            authenticationProfileService.create(
-                                AuthenticationProfile(
-                                    id = securityIdentity.attributes[ID_ATTRIBUTE_ID] as UUID,
-                                    issuer = idToken.issuer,
-                                    issuerSubject = idToken.subject,
-                                    familyName = idToken.claim<String>(Claims.family_name).getOrNull(),
-                                    givenName = idToken.claim<String>(Claims.given_name).getOrNull(),
-                                    name = idToken.claim<String>("name").getOrNull(),
-                                    email = idToken.claim<String>(Claims.email).getOrNull()
-                                        ?.takeIf { it.isValidEmail() },
-                                    enabled = true,
-                                )
-                            )
-                        }
+                        // In the settings below, the names
+                        authenticationProfileService.create(
+                            AuthenticationProfile(
+                                issuer = idToken.issuer,
+                                issuerSubject = idToken.subject,
+                                familyName = idToken.claim<String>(Claims.family_name).getOrNull(),
+                                givenName = idToken.claim<String>(Claims.given_name).getOrNull(),
+                                name = idToken.claim<String>("name").getOrNull(),
+                                email = idToken.claim<String>(Claims.email).getOrNull()
+                                    ?.takeIf { it.isValidEmail() },
+                                enabled = true,
+                            ).apply {
+                                id = securityIdentity.attributes[ID_ATTRIBUTE_ID] as UUID
+                            }
+                        )
                     }
                 }
         }
@@ -623,7 +798,7 @@ class SecurityHelpers @Inject constructor(
      * 3. The full object needs to be returned, including the client secret, and this will generally be called
      *    to create the login link.
      */
-    fun getIdentityProviderById(id: UUID): Uni<OrganisationIdentityProvider> {
+    internal fun getIdentityProviderById(id: UUID): Uni<OrganisationIdentityProvider> {
         val organisationScope = runCatching { UUID.fromString(tenantResolver.resolveTenantId()) }.fold(
             { setOf(configurationService.defaultOrganisationId, it) },
             { setOf(configurationService.defaultOrganisationId) }
@@ -632,13 +807,13 @@ class SecurityHelpers @Inject constructor(
         // Query the index using the current scope, no security issue, it's just a list of IDs, but we need
         // a system context to get past the authorisation.
         return identityProviderIndexService.get(id, organisationScope)
-            .onItem().transformToUni {
-                if (null != it) {
-                    executeSystemRequestForOrganisation(
-                        it.organisationId.toString(),
-                        ROLE_PROVISIONING
+            .onItem().transformToUni { idx ->
+                if (null != idx) {
+                    executePrivilegedRequestForOrganisation(
+                        idx.organisationId.toString(),
+                        Role.PFM_ORGANISATION_PROVISIONING // FIXME: should aval to org admin
                     ) {
-                        organisationService.getIdentityProvider(it.identityProviderId!!, true)
+                        organisationService.getIdentityProvider(idx.id!!, true)
                     }
                 } else {
                     Uni.createFrom().failure {
@@ -661,13 +836,13 @@ class SecurityHelpers @Inject constructor(
      * Design choice is to chain sequentally rather than parallel because this result should be cached, and we don't
      * want the complexity of parallel runs.
      */
-    fun listIdentityProviders(): Uni<List<OrganisationIdentityProviderHeaderWithDisplayPreference>> {
+    internal fun listIdentityProviders(): Uni<List<OrganisationIdentityProviderHeaderWithDisplayPreference>> {
         val defaultOrganisationId = configurationService.defaultOrganisationId.toString()
         val currentOrganisationId = tenantResolver.resolveTenantId()
 
         // No need to check if the default organisation is enabled, it should always be the case.
         val defaultOrganisationIdps =
-            executeSystemRequestForOrganisation(defaultOrganisationId) {
+            executePrivilegedRequestForOrganisation(defaultOrganisationId) {
                 organisationService.getIdentityProviders(true)
                     .onItem().transform { idps ->
                         idps.map { idp ->
@@ -711,8 +886,8 @@ class SecurityHelpers @Inject constructor(
                 EntityNotFoundException(::listIdentityProviders, "No identity providers available")
             )
         } else {
-            // Need to query the non default organisation.
-            executeSystemRequestForOrganisation(currentOrganisationId) {
+            // Need to query the non default organisation. Requires READ on organisation.
+            executePrivilegedRequestForOrganisation(currentOrganisationId) {
                 organisationService.state()
                     .onItem().transformToUni { state ->
                         if (state == OrganisationState.ACTIVE) {
@@ -769,21 +944,27 @@ class SecurityHelpers @Inject constructor(
      * Establish a new system request context for a request. Though we have a system identity, the role should be
      * checked, and not relying on the system identity.
      */
-    private fun <T> executeSystemRequestForOrganisation(
+    private fun <T> executePrivilegedRequestForOrganisation(
+        /**
+         * String because the most frequent operation is [listIdentityProviders], then [getIdentityProviderById]
+         * so we don't want to keep converting back and forth.
+         */
         organisationId: String,
-        vararg roles: String,
+        vararg roles: Role,
         uniSupplier: Supplier<Uni<T>>
     ): Uni<T> =
         Uni.createFrom().deferred {
             // Capture the request context to restore after the end of the Uni, and create a new context.
             val requestContext = Arc.container().requestContext()
             val previousState = requestContext.stateIfActive
+            val previousPrincipal = securityIdentity.principal
             requestContext.activate()
 
             val systemIdentity = QuarkusSecurityIdentity.builder()
                 .setPrincipal { ID_ATTRIBUTE_SYSTEM } // set to identify, but not relied upon
-                .addRoles(roles.toSet())
+                .addRoles(roles.map { it.toString() }.toSet())
                 .addAttribute(ID_ATTRIBUTE_SYSTEM, true)
+                .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, previousPrincipal)
                 .setAnonymous(false)
                 .build()
 

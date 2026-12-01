@@ -49,7 +49,7 @@ interface PlatformConfig {
         fun id(): UUID
 
         /**
-         * Initial config. Used if the organisation is not configured.
+         * File holding the initial configuration. Used if the organisation is not configured.
          */
         fun config(): Optional<String>
     }

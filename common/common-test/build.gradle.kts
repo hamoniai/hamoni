@@ -25,6 +25,7 @@ description = "Provides test support for all other projects"
 dependencies {
     // These dependencies need to be exposed due to annotations
     api("io.quarkus:quarkus-test-security")
+    api("io.quarkus:quarkus-test-vertx")
 
     // These only need to be available
     implementation("io.quarkus:quarkus-flyway")

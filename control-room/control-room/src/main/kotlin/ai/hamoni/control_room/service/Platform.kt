@@ -23,27 +23,23 @@ import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.common.platform.MultiOrganisationConfig
 import ai.hamoni.common.platform.PlatformConfig
 import ai.hamoni.control_room.PlatformAuthoriser
-import ai.hamoni.control_room.ROLE_PROVISIONING
-import ai.hamoni.control_room.ID_ATTRIBUTE_ID
 import ai.hamoni.control_room.checkObjectCreate
 import ai.hamoni.control_room.checkObjectRead
-import ai.hamoni.control_room.checkObjectReadLimited
-import ai.hamoni.control_room.checkObjectUpdateLimited
+import ai.hamoni.control_room.checkObjectUpdate
 import ai.hamoni.control_room.data.AuthenticationProfile
 import ai.hamoni.control_room.data.IdentityProviderIndex
-import ai.hamoni.control_room.repository.AuthenticationProfileRepository
-import ai.hamoni.control_room.repository.IdentityProviderIndexRepository
-import io.quarkus.hibernate.reactive.panache.kotlin.Panache
+import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.oidc.OidcSession
 import io.quarkus.runtime.annotations.RegisterForReflection
 import io.quarkus.security.Authenticated
 import io.quarkus.security.identity.SecurityIdentity
 import io.smallrye.mutiny.Uni
+import jakarta.data.exceptions.EmptyResultException
+import jakarta.persistence.NoResultException
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import org.hibernate.jpa.HibernateHints
 import java.util.*
 
 /*
@@ -78,9 +74,8 @@ class AuthenticationService @Inject constructor(private val oidcSession: OidcSes
 @Authenticated
 @RegisterForReflection
 class AuthenticationProfileService @Inject constructor(
-    private val authenticationProfileRepository: AuthenticationProfileRepository,
-    private val platformAuthoriser: PlatformAuthoriser,
-    private val securityIdentity: SecurityIdentity,
+    private val authenticationProfileRepository: AuthenticationProfile.Repo,
+    private val platformAuthoriser: PlatformAuthoriser
 ) {
     /**
      * Create a new authentication profile.
@@ -104,34 +99,29 @@ class AuthenticationProfileService @Inject constructor(
                 ServiceException(::create, "Incomplete id information in authentication profile")
             )
         } else {
-            Panache.withTransaction {
-                platformAuthoriser.checkObjectCreate<AuthenticationProfile>(authenticationProfile.id)
+            SessionOperations.withStatelessTransaction { ->
+                platformAuthoriser.checkObjectCreate(authenticationProfile)
                     .onItem().transformToUni {
-                        authenticationProfileRepository.persistAndFlush(authenticationProfile)
-                    }
-                    .onItem().transformToUni { profile ->
-                        Panache.getSession()
-                            .onItem().transform { session ->
-                                session.setReadOnly(profile, true)
-                                profile
-                            }
+                        authenticationProfileRepository.insert(authenticationProfile)
+                    }.onItem().transform {
+                        authenticationProfile
                     }
             }
         }
 
     /**
-     * Get the current logged-in authentication profile.
+     * Get the current logged-in authentication profile. Use the limited get to get just the parts relevant to
+     * screen display of users.
      *
      * Does not require access to any organisation. Whole profile is safe to read by the user themselves.
      */
     fun get(hydrate: Set<AuthenticationProfileServiceHydration> = emptySet()): Uni<AuthenticationProfile> =
         platformAuthoriser.getAuthenticationProfileId()?.let { apId ->
-            Panache.withSession {
+            SessionOperations.withStatelessTransaction { ->
                 platformAuthoriser.checkObjectRead<AuthenticationProfile>(apId)
                     .onItem().transformToUni {
-                        authenticationProfileRepository.find("id", apId)
-                            .withHint(HibernateHints.HINT_READ_ONLY, true)
-                            .firstResult()
+                        // TODO: use a EntityGraph to specify which items to return.
+                        authenticationProfileRepository.findById(apId)
                     }
                     .onItem().transformToUni { item ->
                         if (null == item) {
@@ -148,16 +138,20 @@ class AuthenticationProfileService @Inject constructor(
     /**
      * Update the personal information of the current user. While we take an [AuthenticationProfile] for convenience,
      * and that is returned, only specific information is updated. You will see that we always set this object to
-     * read only as we do not want unauthorised updates to teh state and other values.
+     * read only as we do not want unauthorised updates to the state and other values.
+     *
+     * Safe to do a direct update, sensitive fields are not updatable with the default update.
      */
     fun updatePersonalInformation(profile: AuthenticationProfile): Uni<AuthenticationProfile> =
-        platformAuthoriser.getAuthenticationProfileId()?.let { apId ->
-            Panache.withTransaction {
-                platformAuthoriser.checkObjectUpdateLimited<AuthenticationProfile>(apId)
-                    .onItem().transform {
-                        TODO()
-                    }
-            }
+        SessionOperations.withStatelessTransaction { ->
+            // To get update, the current identity needs to be the owner
+            platformAuthoriser.checkObjectUpdate(profile)
+                .onItem().transformToUni {
+                    authenticationProfileRepository.update(profile)
+                }
+                .onItem().transform {
+                    profile
+                }
         } ?: Uni.createFrom().failure(SecurityException(::get, "authentication profile id not found"))
 }
 
@@ -202,21 +196,16 @@ class ConfigurationService @Inject constructor(
 @ApplicationScoped
 @RegisterForReflection
 class IdentityProviderIndexService @Inject constructor(
-    private val identityProviderIndexRepository: IdentityProviderIndexRepository,
+    private val identityProviderIndexRepository: IdentityProviderIndex.Repo
 ) {
     /**
      * Get an index entry, within a specific scope.
      */
     fun get(providerIdentifier: UUID, organisationIdentifiers: Set<UUID>): Uni<IdentityProviderIndex> =
-        Panache.withSession {
-            identityProviderIndexRepository
-                .find(
-                    "#IdentityProviderIndex.findInScope",
-                    mapOf(
-                        "id" to providerIdentifier,
-                        "scope" to organisationIdentifiers
-                    )
-                )
-                .firstResult()
+        SessionOperations.withStatelessSession { _ ->
+            identityProviderIndexRepository.findInScope(providerIdentifier, organisationIdentifiers)
+                .onFailure { it is NoResultException || it is EmptyResultException }.transform {
+                    EntityNotFoundException(::get, "identity provider with id '$providerIdentifier' not found")
+                }
         }
 }

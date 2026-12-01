@@ -71,16 +71,16 @@ class JsonSchemaExportServiceTest {
         val properties = schema["properties"]?.jsonObject
         val definitions = schema["\$defs"]?.jsonObject
 
-        assertThat(required).containsExactly("schemaVersion", "defaultOrganisation")
-        assertThat(properties).containsKeys("schemaVersion", "defaultOrganisation", "organisations")
-        assertThat(properties?.get("organisations")?.jsonObject?.get("type")?.jsonPrimitive?.content)
+        assertThat(required).containsExactly("schemaVersion", "default")
+        assertThat(properties).containsKeys("schemaVersion", "default", "others")
+        assertThat(properties?.get("others")?.jsonObject?.get("type")?.jsonPrimitive?.content)
             .isEqualTo("array")
 
-        val additional = definitions?.get("OrganisationWithIdentifier")?.jsonObject
+        val additional = definitions?.get("InitialisationOrganisation")?.jsonObject
         val additionalRequired = additional?.get("required")?.jsonArray?.map { it.jsonPrimitive.content }
         val additionalProperties = additional?.get("properties")?.jsonObject
 
-        assertThat(additionalRequired).contains("id")
+        assertThat(additionalRequired).doesNotContain("id")
         assertThat(additionalProperties?.get("id")?.jsonObject?.get("format")?.jsonPrimitive?.content)
             .isEqualTo("uuid")
     }

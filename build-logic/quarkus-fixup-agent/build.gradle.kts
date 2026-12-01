@@ -26,16 +26,27 @@ java {
     }
 }
 
+dependencies {
+    testImplementation(platform(libs.platform.quarkus.bom))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation(libs.test.assertj.core)
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
 /**
  * Configure the JAR build to enable the Java Agent
  */
 tasks.withType<Jar> {
-    archiveBaseName.set("quarkus-multi-tenant-agent")
+    archiveBaseName.set("quarkus-fixup-agent")
     archiveVersion.set("")
     manifest {
         attributes(
             mapOf(
-                "Premain-Class" to "ai.hamoni.buildlogic.multitenant.QuarkusMultiTenantAgent",
+                "Premain-Class" to "ai.hamoni.buildlogic.fixup.QuarkusFixupAgent",
                 "Can-Redefine-Classes" to "true",
                 "Can-Retransform-Classes" to "true",
             )

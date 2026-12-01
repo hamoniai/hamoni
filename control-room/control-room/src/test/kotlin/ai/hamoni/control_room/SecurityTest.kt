@@ -39,7 +39,6 @@ import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
 import io.quarkus.oidc.OidcRequestContext
 import io.quarkus.oidc.OidcTenantConfig
 import io.quarkus.security.identity.CurrentIdentityAssociation
-import io.quarkus.security.identity.SecurityIdentity
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.security.TestSecurity
 import io.quarkus.test.vertx.RunOnVertxContext
@@ -62,7 +61,7 @@ import java.util.stream.Stream
  * Behaviour of the OIDC tenant configuration resolver.
  */
 @QuarkusTest
-class OidcTenantConfigResolverTest {
+class OidcTenantConfigResolverTest : ControlRoomTest() {
 
     private val securityHelpers = mockk<SecurityHelpers>()
     private val resolver = OidcTenantConfigResolver(securityHelpers)
@@ -75,7 +74,7 @@ class OidcTenantConfigResolverTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: login without provider is rejected")
     fun resolveUnauthorisedLoginWithoutProvider(asserter: UniAsserter) {
@@ -90,7 +89,7 @@ class OidcTenantConfigResolverTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: invalid provider identifier is rejected")
     fun resolveUnauthorisedInvalidProvider(asserter: UniAsserter) {
@@ -105,7 +104,7 @@ class OidcTenantConfigResolverTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: unknown provider is rejected")
     fun resolveUnauthorisedUnknownProvider(asserter: UniAsserter) {
@@ -124,7 +123,7 @@ class OidcTenantConfigResolverTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: known provider resolves configuration")
     fun resolveUnauthorisedKnownProvider(asserter: UniAsserter) {
@@ -149,7 +148,7 @@ class OidcTenantConfigResolverTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: non-login path resolves no tenant")
     fun resolveUnauthorisedNonLoginPath(asserter: UniAsserter) {
@@ -164,13 +163,13 @@ class OidcTenantConfigResolverTest {
     }
 
     private fun provider(): OrganisationIdentityProvider = OrganisationIdentityProvider(
-        id = providerId,
         name = "Test provider",
         url = "https://www.example.com",
         clientId = "client-id",
+        clientSecret = "secret-ref",
         enabled = true,
         order = 0,
-    ).apply { clientSecret = "secret-ref" }
+    ).apply { id = providerId }
 
     private fun requestContext(): OidcRequestContext<OidcTenantConfig> = mockk<OidcRequestContext<OidcTenantConfig>>()
 
@@ -369,7 +368,7 @@ class RestAuthenticationChallengeTest {
  * identity providers with the current organisation's providers.
  */
 @QuarkusTest
-class SecurityHelpersTest {
+class SecurityHelpersTest : ControlRoomTest() {
 
     private val defaultOrganisationId =
         UUID.fromString("11111111-1111-1111-1111-111111111111")
@@ -411,8 +410,10 @@ class SecurityHelpersTest {
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
-                tenantResolver,
                 mockk(relaxed = true),
+                mockk(relaxed = true),
+                mockk(relaxed = true),
+                tenantResolver,
             )
 
         every { organisationService.getIdentityProviders(true) } answers {
@@ -532,13 +533,12 @@ class SecurityHelpersTest {
 
     private fun provider(id: UUID, name: String, order: Int): OrganisationIdentityProvider =
         OrganisationIdentityProvider(
-            id = id,
             name = name,
             url = "https://${name.lowercase().replace(' ', '-')}.example.com",
             clientId = "client-$id",
             enabled = true,
             order = order,
-        )
+        ).apply { this.id = id }
 
     data class OrgConfig(
         val providers: List<OrganisationIdentityProvider>,
@@ -917,7 +917,7 @@ class SecurityHelpersTest {
  * Behaviour of [SecurityHelpers.getIdentityProviderById].
  */
 @QuarkusTest
-class SecurityHelpersIdentityProviderTest {
+class SecurityHelpersIdentityProviderTest : ControlRoomTest() {
 
     private val defaultOrganisationId =
         UUID.fromString("11111111-1111-1111-1111-111111111111")
@@ -962,8 +962,10 @@ class SecurityHelpersIdentityProviderTest {
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
-                tenantResolver,
                 mockk(relaxed = true),
+                mockk(relaxed = true),
+                mockk(relaxed = true),
+                tenantResolver,
             )
 
         providerCalls.clear()
@@ -1071,19 +1073,17 @@ class SecurityHelpersIdentityProviderTest {
             indexScopes.add(secondArg())
             Uni.createFrom().item(
                 IdentityProviderIndex(
-                    identityProviderId = providerId,
                     organisationId = organisationId,
-                ),
+                ).apply { id = providerId },
             )
         }
     }
 
     private fun provider(name: String): OrganisationIdentityProvider = OrganisationIdentityProvider(
-        id = providerId,
         name = name,
         url = "https://$name.example.com",
         clientId = "client-$providerId",
         enabled = true,
         order = 0,
-    )
+    ).apply { id = providerId }
 }

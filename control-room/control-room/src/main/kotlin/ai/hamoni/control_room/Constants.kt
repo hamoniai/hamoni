@@ -17,6 +17,8 @@
  */
 package ai.hamoni.control_room
 
+import kotlinx.serialization.SerialName
+
 /*
  * Control room specific constants
  */
@@ -31,78 +33,110 @@ const val LANDING_PATH = "/"
  * However, there are a few standard roles that override those access permissions
  */
 
-/**
- * Obtained by manual configuration of the platform startup. This is usually a service account credential,
- * though there is nothing stopping this being assigned to any user. However, be exceptionally careful about
- * assigning this in a multi-organisation mode, it allows the configuration of the authentication underlying all
- * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime environment.
- *
- * Allows configuration of the authentication profiles, including enabling/disabling users. Should not be required
- * often as this area of the platform is self-administered.
- *
- * Platform scoped role, but assigned in the default organisation (or at startup).
- */
-const val ROLE_AUTHENTICATION_ADMIN = "authentication_admin"
+enum class Role {
+    /**
+     * Obtained by being the organisation owner, by being a member of a team nominated to be the organisation admins.
+     * The role is organisation specific, so being an organisation admin of one organisation does not enable the
+     * permission on other organisations. It does not dictate which organisation, but as there can only be one
+     * organisation, that is implied.
+     *
+     * This role is evaluated for each call, so the effect will be immediate and does not require logout.
+     *
+     * Allows configuration of the organisation (as a member of that organisation).
+     *
+     * Scope: organisation
+     */
+    @SerialName("organisation_owner")
+    ORG_ORGANISATION_OWNER,
+
+    /**
+     * Obtained by being a member of an organisation. This provides general access to an organisation. It is obtained
+     * by having an active "user profile" in the organisation. This is a precursor role, so if the identity does not
+     * have it role, it cannot have any higher roles in the organisation.
+     *
+     * This role is evaluated for each call, so the effect will be immediate and does not require logout.
+     *
+     * Scope: organisation
+     */
+    @SerialName("organisation_user")
+    ORG_ORGANISATION_USER,
+
+    /**
+     * This is a dynamic role obtained by being the owner of one or more processes. It does not dictate process access,
+     * only that this person owns one or more processes.
+     *
+     * This role is evaluated for each call, so the effect will be immediate and does not require logout.
+     *
+     * Scope: organisation
+     */
+    @SerialName("process_owner")
+    ORG_PROCESS_OWNER,
+
+    /**
+     * This is a dynamic role obtained by being the owner of one or more projects. It does not dictate project
+     * access, only that this person owns one or more projects.
+     *
+     * Scope: organisation
+     */
+    @SerialName("project_owner")
+    ORG_PROJECT_OWNER,
+
+    /**
+     * This is a dynamic role obtained by being the owner of one or more teams. It does not dictate project
+     * access, only that this person owns one or more teams.
+     *
+     * Scope: organisation
+     */
+    @SerialName("team_manager")
+    ORG_TEAM_MANAGER,
+
+    /**
+     * Obtained by manual configuration of the platform startup. This is usually a service account credential,
+     * though there is nothing stopping this being assigned to any user. However, be exceptionally careful about
+     * assigning this in a multi-organisation mode, it allows the configuration of the authentication underlying all
+     * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime environment.
+     *
+     * Allows configuration of the authentication profiles, including enabling/disabling users. Should not be required
+     * often as this area of the platform is self-administered.
+     *
+     * Scope: platform
+     */
+    @SerialName("authentication_profile_admin")
+    PFM_AUTHENTICATION_PROFILE_ADMIN,
+
+    /**
+     * Obtained by manual configuration of the platform startup. This is usually a service account credential,
+     * though there is nothing stopping this being assigned to any user. However, be exceptionally careful about
+     * assigning this in a multi-organisation mode, it allows the configuration of the platform underlying all
+     * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime environment.
+     *
+     * Allows configuration of the environments, runners etc. It does not allow across organisation access.
+     *
+     * Scope: platform
+     */
+    @SerialName("platform_admin")
+    PFM_PLATFORM_ADMIN,
+
+    /**
+     * Permission to perform organisation provisioning. Granted by static assignment.
+     *
+     * Scope: platform
+     */
+    @SerialName("organisation_provisioning")
+    PFM_ORGANISATION_PROVISIONING
+}
 
 /**
- * Obtained by being the organisation owner, by being a member of a team nominated to be the organisation admins.
- * The role is organisation specific, so being an organisation admin of one organisation does not enable the
- * permission on other organisations. It does not dictate which organisation, but as there can only be one
- * organisation, that is implied.
- *
- * This role is evaluated for each call, so the effect will be immediate and does not require logout.
- *
- * Allows configuration of the organisation (as a member of that organisation).
+ * The attribute ID in the security identity that contains the authentication profile identifier. This is used
+ * by the identities created by [SecurityHelpers].
  */
-const val ROLE_ORGANISATION_OWNER = "organisation_owner"
+const val ID_ATTRIBUTE_ID = "id"
 
 /**
- * Obtained by being a member of an organisation. This provides general access to an organisation. It is obtained
- * by having an active "user profile" in the organisation. This is a precursor role, so if the identity does not
- * have it role, it cannot have any higher roles in the organisation.
- *
- * This role is evaluated for each call, so the effect will be immediate and does not require logout.
- *
- * Allows configuration of the organisation (as a member of that organisation).
+ * Stores a reference to an original principal that this [io.quarkus.security.identity.SecurityIdentity] or
+ * [java.security.Principal] is acting on behalf of.
  */
-const val ROLE_ORGANISATION_USER = "organisation_user"
-
-/**
- * Obtained by manual configuration of the platform startup. This is usually a service account credential,
- * though there is nothing stopping this being assigned to any user. However, be exceptionally careful about
- * assigning this in a multi-organisation mode, it allows the configuration of the platform underlying all
- * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime environment.
- *
- * Allows configuration of the environments, runners etc. It does not allow across organisation access.
- *
- * Platform scoped role, but assigned in the default organisation (or at startup).
- */
-const val ROLE_PLATFORM_ADMIN = "platform_admin"
-
-/**
- * This is a dynamic role obtained by being the owner of one or more processes. It does not dictate process access,
- * only that this person owns one or more processes.
- *
- * This role is evaluated for each call, so the effect will be immediate and does not require logout.
- *
- * Allows configuration of the organisation (as a member of that organisation).
- */
-const val ROLE_PROCESS_OWNER = "process_owner"
-
-/**
- * This is a dynamic role obtained by being the owner of one or more projects. It does not dictate project
- * access, only that this person owns one or more projects.
- *
- * This role is evaluated for each call, so the effect will be immediate and does not require logout.
- *
- * Allows configuration of the organisation (as a member of that organisation).
- */
-const val ROLE_PROJECT_OWNER = "project_owner"
-
-/**
- * Permission to the provisioning APIs (organisation scoped)
- */
-const val ROLE_PROVISIONING = "provisioning"
+const val ID_ATTRIBUTE_ON_BEHALF_OF = "onBehalfOf"
 
 /**
  * Role to identify the system credential. We do not rely on the name of the credential being this value because
@@ -110,8 +144,3 @@ const val ROLE_PROVISIONING = "provisioning"
  */
 const val ID_ATTRIBUTE_SYSTEM = "system"
 
-/**
- * The attribute ID in the security identity that contains the authentication profile identifier. This is used
- * by the identities created by [SecurityHelpers].
- */
-const val ID_ATTRIBUTE_ID = "id"

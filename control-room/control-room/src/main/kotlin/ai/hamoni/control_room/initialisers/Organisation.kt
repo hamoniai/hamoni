@@ -20,14 +20,17 @@ package ai.hamoni.control_room.initialisers
 import ai.hamoni.common.platform.PlatformConfig
 import ai.hamoni.control_room.OrganisationTenantResolverProducer
 import ai.hamoni.control_room.ResourceLogger
+import ai.hamoni.control_room.SecurityHelpers
 import ai.hamoni.control_room.data.Organisation
 import ai.hamoni.control_room.data.OrganisationState
 import ai.hamoni.control_room.exception.OrganisationInitialisationException
-import ai.hamoni.control_room.service.OrganisationService
 import io.quarkus.arc.properties.IfBuildProperty
 import io.quarkus.runtime.StartupEvent
+import io.quarkus.security.identity.SecurityIdentity
 import io.quarkus.vertx.VertxContextSupport
+import io.smallrye.mutiny.Multi
 import io.smallrye.mutiny.Uni
+import io.smallrye.mutiny.infrastructure.Infrastructure
 import io.vertx.core.buffer.Buffer
 import io.vertx.core.json.JsonObject
 import io.vertx.json.schema.Draft
@@ -41,25 +44,48 @@ import jakarta.enterprise.context.ApplicationScoped
 import jakarta.enterprise.event.Observes
 import jakarta.inject.Inject
 import jakarta.interceptor.Interceptor
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.eclipse.microprofile.config.inject.ConfigProperty
+import org.hibernate.reactive.mutiny.Mutiny
 import java.io.FileNotFoundException
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 
 /*
  * Default initialisers for the organisation.
  */
 
 /**
- * Validates an organisation initialisation document against the generated JSON
- * Schema, then deserializes the object into an actual [Organisation].
+ * The top-level initialisation document. It describes the default organisation and any other
+ * organisations to create. The organisation id is optional and is resolved by the initialiser.
  */
-internal class OrganisationLoader(private val json: Json, private val validator: Validator) {
+@Serializable
+internal data class InitialisationDocument(
+    val schemaVersion: String,
+    val default: InitialisationSection,
+    val others: List<InitialisationSection>? = null,
+)
+
+/**
+ * One organisation and the initialisation data that belongs with it. It currently carries only the
+ * organisation; users and other bootstrap data are added here later.
+ */
+@Serializable
+internal data class InitialisationSection(
+    val organisation: Organisation,
+)
+
+/**
+ * Validates an initialisation document against the generated JSON Schema and returns the organisation
+ * sections it describes, the default organisation first.
+ */
+internal class InitialisationLoader(private val json: Json, private val validator: Validator) {
     companion object {
         /**
          * Load the schema, and contents and return the initialised object.
          */
-        fun createLoader(json: Json, schema: String) = OrganisationLoader(
+        fun createLoader(json: Json, schema: String) = InitialisationLoader(
             json,
             Validator.create(
                 JsonSchema.of(JsonObject(schema)),
@@ -89,22 +115,29 @@ internal class OrganisationLoader(private val json: Json, private val validator:
             unit.errors.orEmpty().filterNotNull().flatMap { flatten(it) }
 
     /**
-     * Validate a content string, and the load the organisation. Even though the schema validator is reactive, all
-     * the refences are loaded into memory so that validation and extraction can happen without blocking.
+     * Validate the content against the schema and return the organisation sections it describes.
      */
-    fun loadOrganisation(content: String): Organisation = with(JsonObject(content)) {
-        validator.validate(this).takeIf { !it.valid }?.let { result ->
-            throw OrganisationInitialisationException(
-                "Unable to validate the organisation initialiser JSON: ${errors(result)}",
-            )
-        }
+    fun readInitialisation(content: String, defaultOrganisationId: UUID): List<InitialisationSection> =
+        with(JsonObject(content)) {
+            validator.validate(this).takeIf { !it.valid }?.let { result ->
+                throw OrganisationInitialisationException(
+                    "Unable to validate the organisation initialiser JSON: ${errors(result)}",
+                )
+            }
 
-        this.getJsonObject("defaultOrganisation")?.let { obj ->
-            json.decodeFromString<Organisation>(obj.encode())
-        } ?: throw OrganisationInitialisationException(
-            "Organisation initialiser JSON does not contain a default organisation"
-        )
-    }
+            val document = json.decodeFromString<InitialisationDocument>(content)
+            buildList {
+                add(document.default.apply { this.organisation.id = defaultOrganisationId })
+                addAll(
+                    document.others?.map {
+                        if (null == it.organisation.id) {
+                            it.organisation.id = UUID.randomUUID() // FIXME: time ordered from the default for indexes.
+                        }
+                        it
+                    } ?: emptyList()
+                )
+            }
+        }
 }
 
 /**
@@ -121,15 +154,20 @@ internal class OrganisationLoader(private val json: Json, private val validator:
  */
 @ApplicationScoped
 @IfBuildProperty(name = "quarkus.flyway.enabled", stringValue = "true", enableIfMissing = true)
-class OrganisationInitialiser
-@Inject
-constructor(
-    private val organisationService: OrganisationService,
+class OrganisationInitialiser @Inject internal constructor(
+    private val organisationRepository: Organisation.Repo,
+    private val sessionFactory: Mutiny.SessionFactory,
+    private val securityHelpers: SecurityHelpers,
     private val organisationTenantResolverProducer: OrganisationTenantResolverProducer,
     private val platformConfig: PlatformConfig,
     private val vertx: Vertx,
     @param:ConfigProperty(name = "hamoni.initialiser.organisation.schema") private val schemaPath: String,
     private val json: Json,
+
+    /**
+     * Need to resolve before calling the application code.
+     */
+    private val securityIdentity: SecurityIdentity
 ) {
 
     /**
@@ -149,10 +187,9 @@ constructor(
         ?: Uni.createFrom().failure { FileNotFoundException("no organisation defaults specified") }
 
     /**
-     * Initialise the default organisation. To initialise, we need to load both the defaults file and the
-     * schema to pass to the validator.
+     * Load and validate the initialisation document, returning the organisation sections it describes.
      */
-    private fun initialise(): Uni<Boolean> {
+    private fun loadInitialisation(): Multi<InitialisationSection> {
         val schema =
             vertx
                 .fileSystem()
@@ -170,18 +207,16 @@ constructor(
                     }
             )
             .with { schemaBuffer, contentBuffer ->
-                val loader = OrganisationLoader.createLoader(
+                val loader = InitialisationLoader.createLoader(
                     json,
                     schemaBuffer.toString(StandardCharsets.UTF_8)
                 )
-                loader.loadOrganisation(contentBuffer.toString(StandardCharsets.UTF_8))
+                loader.readInitialisation(
+                    contentBuffer.toString(StandardCharsets.UTF_8),
+                    platformConfig.defaultOrganisation().id()
+                )
             }
-            .onItem().transformToUni {
-                organisationService.create(it)
-            }
-            .onItem().transform {
-                true
-            }
+            .onItem().transformToMulti { Multi.createFrom().iterable(it) }
     }
 
     /**
@@ -200,49 +235,66 @@ constructor(
 
         // Initialise the default organisation if required.
         VertxContextSupport.subscribeAndAwait {
+            // Capture the context we need to fall back to
+            val eventLoopContext = Vertx.currentContext()
             // We have a new request scope here, needs initialising.
             organisationTenantResolverProducer.tenantFallback = defaultOrganisationId.toString()
 
-            organisationService.state()
-                .onItem().transformToUni { state ->
-                    when (state) {
-                        // Skip if already initialised
-                        OrganisationState.ACTIVE -> {
-                            ResourceLogger.LOGGER.organisationInitialisationUpdate(
-                                defaultOrganisationId,
-                                "already initialised",
-                            )
-                            Uni.createFrom().item(false)
-                        }
+            // Make sure we resolve the security identity (anonymous) first
+            Uni.createFrom()
+                .item {
+                    securityIdentity.principal
+                }
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
+                .onItem().transformToUni {
+                    sessionFactory.withStatelessTransaction { _ ->
+                        organisationRepository.getOrganisationState(defaultOrganisationId)
+                            .onItem().transformToUni { state ->
+                                when (state) {
+                                    // Skip if already initialised
+                                    OrganisationState.ACTIVE -> {
+                                        ResourceLogger.LOGGER.organisationInitialisationUpdate(
+                                            defaultOrganisationId,
+                                            "already initialised",
+                                        )
+                                        Uni.createFrom().item(false)
+                                    }
 
-                        // Disabled - should be rare
-                        OrganisationState.DISABLED -> {
-                            Uni.createFrom().failure {
-                                OrganisationInitialisationException("default organisation is disabled")
+                                    // Disabled - should be rare
+                                    OrganisationState.DISABLED -> {
+                                        Uni.createFrom().failure {
+                                            OrganisationInitialisationException("default organisation is disabled")
+                                        }
+                                    }
+
+                                    // Try to initialise, it might fail the Uni.
+                                    OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED -> {
+                                        loadInitialisation()
+                                            .onItem().transformToUniAndConcatenate {
+                                                securityHelpers.createOrganisation(it.organisation)
+                                            }
+                                            .collect().asList()
+                                            .onItem().transform { true }
+                                    }
+
+                                    // Some error, do not boot.
+                                    else -> {
+                                        Uni.createFrom().failure {
+                                            OrganisationInitialisationException("default organisation has an error")
+                                        }
+                                    }
+                                }
                             }
-                        }
-
-                        // Try to initialise, it might fail the Uni.
-                        OrganisationState.NOT_INITIALISED -> {
-                            initialise()
-                        }
-
-                        // Some error, do not boot.
-                        else -> {
-                            Uni.createFrom().failure {
-                                OrganisationInitialisationException("default organisation has an error")
+                            .onFailure().invoke { e ->
+                                ResourceLogger.LOGGER.organisationInitialisationError(
+                                    defaultOrganisationId,
+                                    e.message,
+                                    e,
+                                )
                             }
-                        }
                     }
                 }
-                .onFailure().invoke { e ->
-                    ResourceLogger.LOGGER.organisationInitialisationError(
-                        defaultOrganisationId,
-                        e.message,
-                        e,
-                    )
-                }
-                .onFailure().recoverWithNull()
         }
     }
 }

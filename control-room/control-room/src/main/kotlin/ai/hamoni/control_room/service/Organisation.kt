@@ -17,14 +17,13 @@
  */
 package ai.hamoni.control_room.service
 
+import ai.hamoni.common.core.exception.EntityNotFoundException
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.common.core.service.SettingsService
 import ai.hamoni.control_room.PlatformAuthoriser
-import ai.hamoni.control_room.ROLE_ORGANISATION_OWNER
-import ai.hamoni.control_room.ROLE_PROVISIONING
 import ai.hamoni.control_room.checkObjectCreate
 import ai.hamoni.control_room.checkObjectRead
-import ai.hamoni.control_room.checkObjectReadLimited
+import ai.hamoni.control_room.checkObjectReadFull
 import ai.hamoni.control_room.checkObjectUpdate
 import ai.hamoni.control_room.data.IdentityProviderIndex
 import ai.hamoni.control_room.data.Organisation
@@ -33,18 +32,19 @@ import ai.hamoni.control_room.data.OrganisationIdentityProvider
 import ai.hamoni.control_room.data.OrganisationSetting
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
-import ai.hamoni.control_room.repository.IdentityProviderIndexRepository
-import ai.hamoni.control_room.repository.OrganisationIdentityProviderRepository
-import ai.hamoni.control_room.repository.OrganisationRepository
 import io.quarkus.hibernate.orm.PersistenceUnitExtension
 import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
-import io.quarkus.hibernate.reactive.panache.kotlin.Panache
-import io.quarkus.panache.common.Sort
+import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.runtime.annotations.RegisterForReflection
+import io.quarkus.security.Authenticated
 import io.smallrye.mutiny.Multi
 import io.smallrye.mutiny.Uni
+import jakarta.data.Sort
+import jakarta.data.exceptions.EmptyResultException
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
+import jakarta.persistence.NoResultException
+import jakarta.persistence.Tuple
 import java.time.Instant
 import java.util.UUID
 
@@ -67,12 +67,13 @@ import java.util.UUID
  * routing is done by Hibernate's tenant separation.
  *
  */
+@Authenticated
 @ApplicationScoped
 @RegisterForReflection
-class OrganisationService @Inject constructor(
-    private val organisationRepository: OrganisationRepository,
-    private val organisationIdentityProviderRepository: OrganisationIdentityProviderRepository,
-    private val identityProviderIndexRepository: IdentityProviderIndexRepository,
+class OrganisationService @Inject internal constructor(
+    private val organisationRepository: Organisation.Repo,
+    private val organisationIdentityProviderRepository: OrganisationIdentityProvider.Repo,
+    private val identityProviderIndexRepository: IdentityProviderIndex.Repo,
     private val platformAuthoriser: PlatformAuthoriser,
     @param:PersistenceUnitExtension private val tenantResolver: TenantResolver,
 ) : SettingsService {
@@ -85,17 +86,18 @@ class OrganisationService @Inject constructor(
      * @return the organisation authentication configuration
      */
     fun addIdentityProvider(identityProvider: OrganisationIdentityProvider): Uni<OrganisationIdentityProvider> =
-        Panache.withTransaction {
+        SessionOperations.withStatelessTransaction { ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
             platformAuthoriser.checkObjectUpdate<Organisation>(tenantUuid)
                 .onItem().transformToUni {
-                    identityProviderIndexRepository
-                        .persistAndFlush(IdentityProviderIndex(null, tenantUuid))
+                    val ipi = IdentityProviderIndex(tenantUuid)
+                    identityProviderIndexRepository.insert(ipi)
+                        .onItem().transform { ipi }
                 }
                 .onItem().transformToUni { index ->
                     identityProvider.id =
-                        index.identityProviderId
+                        index.id
                             ?: return@transformToUni Uni.createFrom().failure(
                                 ServiceException(
                                     ::addIdentityProvider,
@@ -103,7 +105,8 @@ class OrganisationService @Inject constructor(
                                 ),
                             )
 
-                    organisationIdentityProviderRepository.persistAndFlush(identityProvider)
+                    organisationIdentityProviderRepository.insert(identityProvider)
+                        .onItem().transform { identityProvider }
                 }
         }
 
@@ -120,13 +123,10 @@ class OrganisationService @Inject constructor(
      * @return A Uni with the updated organisation, i.e. identifiers populated.
      */
     fun create(organisation: Organisation): Uni<Organisation> =
-        Panache.withTransaction {
-            val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
-
-            platformAuthoriser.checkObjectCreate<Organisation>(tenantUuid)
+        SessionOperations.withStatelessTransaction { ->
+            organisation.id = UUID.fromString(tenantResolver.resolveTenantId())
+            platformAuthoriser.checkObjectCreate(organisation) // will check the tenant against the id.
                 .onItem().transformToUni {
-                    organisation.id = tenantUuid
-
                     // Hibernate's timestamp generation does not run for an
                     // @Embeddable inside an @ElementCollection, so set the
                     // organisation and setting timestamps explicitly.
@@ -147,7 +147,8 @@ class OrganisationService @Inject constructor(
                     }
                 }
                 .onItem().transformToUni {
-                    organisationRepository.persistAndFlush(organisation)
+                    organisationRepository.insert(organisation)
+                        .onItem().transform { organisation }
                 }
         }
 
@@ -159,12 +160,12 @@ class OrganisationService @Inject constructor(
      * @return the organisation with the requested data attached
      */
     fun get(hydrate: List<OrganisationHydration> = emptyList()): Uni<Organisation> =
-        Panache.withSession {
+        SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
             platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
                 .onItem().transform {
-                    TODO()
+                    TODO("since this is a read level, it should hide certain information?")
                 }
         }
 
@@ -174,23 +175,23 @@ class OrganisationService @Inject constructor(
      * @return the organisation's identity providers
      */
     fun getIdentityProviders(enabled: Boolean? = null): Uni<List<OrganisationIdentityProvider>> =
-        Panache.withSession {
+        SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
             platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
                 .onItem().transformToUni {
-                    val sort = Sort.by("order", Sort.Direction.Ascending)
                     if (null != enabled) {
-                        organisationIdentityProviderRepository.find("enabled", sort, enabled)
+                        organisationIdentityProviderRepository.find("enabled", enabled)
                     } else {
-                        organisationIdentityProviderRepository.findAll(sort)
+                        organisationIdentityProviderRepository.findAll()
                     }
+                        .sort(Sort.asc("order"))
                         .list()
                 }
         }
 
     /**
-     * Get single identity provider. This required Organisation Owner because it includes a lot of inforamtion that
+     * Get single identity provider. This required Organisation Owner because it includes a lot of information that
      * is potentially sensitive.
      *
      * @param id The identity provider ID
@@ -198,7 +199,7 @@ class OrganisationService @Inject constructor(
      * @return a specific identity provider
      */
     fun getIdentityProvider(id: UUID, enabled: Boolean? = null): Uni<OrganisationIdentityProvider> =
-        Panache.withSession {
+        SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
             platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
@@ -211,20 +212,14 @@ class OrganisationService @Inject constructor(
                         )
                     } else {
                         organisationIdentityProviderRepository.find(
-                            "id ?1",
+                            "id = ?1",
                             id
                         )
                     }
-                        .firstResult()
+                        .singleResult()
                 }
-                .onItem().transformToUni {
-                    if (null != it) {
-                        Uni.createFrom().item(it)
-                    } else {
-                        Uni.createFrom().failure(
-                            ServiceException(::getIdentityProvider, "identity provider not found")
-                        )
-                    }
+                .onFailure { it is NoResultException || it is EmptyResultException }.transform {
+                    EntityNotFoundException(::getIdentityProvider, "identity provider not found")
                 }
         }
 
@@ -235,16 +230,15 @@ class OrganisationService @Inject constructor(
      * @return the setting value, or the key's default if it was not specified.
      */
     fun <T : Any> getSetting(key: OrganisationSettingKey<T>): Uni<T> =
-        Panache.withSession {
+        SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
-            platformAuthoriser.checkObjectReadLimited<Organisation>(tenantUuid)
+            platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
                 .onItem().transformToUni {
-                    organisationRepository
-                        .find("#Organisation.getSetting", mapOf("key" to key))
-                        .project(String::class.java)
-                        .firstResult()
+                    //organisationRepository.getSetting(key.code)
+                    Uni.createFrom().item(null as String?) // FIXME
                 }
+                .onFailure(EmptyResultException::class.java).recoverWithNull()
                 .onItem().transform {
                     it?.let(key::decode) ?: key.default
                 }
@@ -256,18 +250,13 @@ class OrganisationService @Inject constructor(
      * @return A map of the settings, or the default.
      */
     fun <T : Any> getSettings(vararg keys: OrganisationSettingKey<T>): Uni<Map<OrganisationSettingKey<T>, T>> =
-        Panache.withSession {
+        SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
-            platformAuthoriser.checkObjectReadLimited<Organisation>(tenantUuid)
+            platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
                 .onItem().transformToUni {
-                    organisationRepository
-                        .find(
-                            "#Organisation.getSettingsMap",
-                            mapOf("keys" to keys.map { it.code }.toSet())
-                        )
-                        .project(jakarta.persistence.Tuple::class.java)
-                        .list()
+                    //organisationRepository.getSettings(keys.map { it.code }.toSet())
+                    Uni.createFrom().item(emptyList<Tuple>()) // FIXME
                 }
                 .onItem().transform { tuples ->
                     val values = tuples.associate {t ->
@@ -285,17 +274,15 @@ class OrganisationService @Inject constructor(
      *
      * @return the organisation settings
      */
-    fun getSettings(): Uni<List<OrganisationSetting>> = Panache.withSession {
-        val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
+    fun getSettings(): Uni<List<OrganisationSetting>> =
+        SessionOperations.withStatelessSession { _ ->
+            val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
-        platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
-            .onItem().transformToUni {
-                organisationRepository
-                    .find("#Organisation.getSettings")
-                    .project(OrganisationSetting::class.java)
-                    .list()
-            }
-    }
+            platformAuthoriser.checkObjectReadFull<Organisation>(tenantUuid)
+                .onItem().transformToUni {
+                    organisationRepository.getSettings()
+                }
+        }
 
     /**
      * Get the organisation state.
@@ -311,26 +298,12 @@ class OrganisationService @Inject constructor(
     fun state(): Uni<OrganisationState> =
         // To do this properly, and safely, we need to chain two queries. The first checks the organisation schema
         // exists, and the second checks the data state.
-        Panache.withSession {
+        SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
-            platformAuthoriser.checkObjectReadLimited<Organisation>(tenantUuid)
-
-            platformAuthoriser.checkRole(ROLE_ORGANISATION_OWNER) // FIXME: organisation may not exist, so how to check role without throwing errors??? Maybe use provisioning? SHould the admin have access?
-                .onItem().transformToUni { Panache.getSession() }
-                .onItem().transformToUni { session ->
-                    session.createNamedQuery<Boolean>("Organisation.checkOrganisationExists")
-                        .setParameter("schema", tenantResolver.resolveTenantId())
-                        .singleResult
-                }
-                .onItem().transformToUni { result ->
-                    if (result) {
-                        organisationRepository.find("#Organisation.isOrganisationInitialised")
-                            .project(OrganisationState::class.java)
-                            .singleResult()
-                    } else {
-                        Uni.createFrom().item(OrganisationState.NOT_CREATED)
-                    }
+            platformAuthoriser.checkObjectReadFull<Organisation>(tenantUuid)
+                .onItem().transformToUni { _ ->
+                    organisationRepository.getOrganisationState(tenantUuid)
                 }
                 .onFailure().transform { throwable ->
                     ServiceException(::state, "Unable to determine organisation state", throwable)

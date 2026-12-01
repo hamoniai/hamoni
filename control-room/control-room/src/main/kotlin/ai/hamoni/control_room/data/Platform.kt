@@ -15,35 +15,35 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package ai.hamoni.control_room.data
 
 import ai.hamoni.common.core.PLATFORM_SCHEMA
+import ai.hamoni.common.core.annotation.AccessScope
+import ai.hamoni.common.core.annotation.AttributeScope
 import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.platform.serialization.UUIDSerializer
+import io.quarkus.data.hibernate.RecordRepository
+import io.smallrye.mutiny.Uni
+import jakarta.data.repository.First
+import jakarta.data.repository.Query
+import jakarta.persistence.AttributeOverride
 import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
 import jakarta.persistence.ElementCollection
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Entity
 import jakarta.persistence.ForeignKey
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
-import jakarta.persistence.Id
 import jakarta.persistence.Index
 import jakarta.persistence.JoinColumn
-import jakarta.persistence.NamedQueries
-import jakarta.persistence.NamedQuery
-import jakarta.persistence.QueryHint
 import jakarta.persistence.Table
 import jakarta.persistence.Transient
 import jakarta.persistence.UniqueConstraint
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.Serializable
-import org.eclipse.microprofile.openapi.annotations.media.Schema
-import org.hibernate.annotations.CreationTimestamp
-import org.hibernate.annotations.UpdateTimestamp
-import java.time.Instant
-import java.util.Objects
-import java.util.UUID
+import java.util.*
 
 /*
  * All frontend specific entities and data types (including any projections) for the platform schema go in here.
@@ -63,8 +63,8 @@ import java.util.UUID
  * scope: global
  */
 @Entity
-@NamedQueries()
-@Serializable
+@KeepGeneratedSerializer
+@Serializable(with = AuthenticationProfileSerializer::class)
 @Table(
     name = "authnprofile",
     comment = "Authentication profile",
@@ -79,13 +79,6 @@ import java.util.UUID
     ]
 )
 class AuthenticationProfile(
-    /**
-     * The ID is generated when inserting into [IdentityProviderIndex]
-     */
-    @Id
-    @Serializable(with = UUIDSerializer::class)
-    var id: UUID? = null,
-
     @Column(name = "family_name", nullable = true, updatable = true, comment = "Family name")
     var familyName: String?,
 
@@ -101,12 +94,15 @@ class AuthenticationProfile(
      * address. If we see problems, then we won't send email until we verify the email ourselves (or maybe trust
      * a few particular providers).
      */
+    @field:AttributeScope(read = AccessScope.FULL)
     @Column(name = "email", nullable = true, updatable = true, unique = false, comment = "Email address")
     var email: String?,
 
+    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NONE)
     @Column(name = "issuer", nullable = false, updatable = false, unique = false, comment = "OIDC issuer")
     var issuer: String,
 
+    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NONE)
     @Column(
         name = "issuerSubject",
         nullable = false,
@@ -116,27 +112,22 @@ class AuthenticationProfile(
     )
     var issuerSubject: String,
 
+    /**
+     * Not directly updatable so that an update of the object does not overwrite this value. Requires
+     * full update permission to modify.
+     */
+    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.FULL)
     @Column(
         name = "enabled",
         nullable = false,
-        updatable = true,
+        updatable = false,
         unique = false,
         comment = "Enabled status (for banning users)"
     )
     var enabled: Boolean,
 
-    @CreationTimestamp
-    @Column(name = "created", nullable = false, updatable = false, comment = "Date the account was created (UTC)")
-    @param:Schema(readOnly = true)
-    @kotlinx.serialization.Transient
-    var created: Instant? = null,
-
-    @Column(name = "updated", nullable = false, updatable = true, comment = "Date the account was last updated (UTC)")
-    @param:Schema(readOnly = true)
-    @kotlinx.serialization.Transient
-    @UpdateTimestamp
-    var updated: Instant? = null,
-) : PermissibleEntity {
+) : KeyedEntity(), PermissibleEntity {
+    @field:AttributeScope(read = AccessScope.FULL)
     @ElementCollection
     @CollectionTable(
         name = "authnprofile_organisations",
@@ -146,6 +137,11 @@ class AuthenticationProfile(
     )
     var organisations: List<AuthenticationProfileOrganisation>? = null
 
+    /**
+     * The entity repository
+     */
+    interface Repo : RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID>
+
     override fun hashCode(): Int = Objects.hash(issuer, issuerSubject)
 
     override fun equals(other: Any?): Boolean =
@@ -153,11 +149,18 @@ class AuthenticationProfile(
 }
 
 /**
+ * Custom serializer to filter out read-only/write-only fields.
+ */
+object AuthenticationProfileSerializer : FilteringSerializer<AuthenticationProfile>(
+    AuthenticationProfile.generatedSerializer(),
+    setOf("id", "created", "updated")
+)
+
+/**
  * Projection of authentication profile.
  *
  */
 @Serializable
-@JvmRecord
 data class AuthenticationProfileHeader(
     @Serializable(with = UUIDSerializer::class) val id: UUID,
     val name: String?,
@@ -196,9 +199,26 @@ class AuthenticationProfileOrganisation(
  * The organisation identity provider index. This is because we need to backtrack from an identity provider
  * identifier to the organisation identity providers for full configuration. This has a by-product of making
  * identity provider ids unique across all organisations.
+ *
+ * This is a very special entity as it is a global index. Access to the index is managed under the Organisation
+ * scope to updates (in sequence with the identity provider). There is no access for read because it is needed
+ * in an unauthenticated request.
+ *
+ * TODO - decide on this statement. It is organisation scope, or it's own scope that needs an escalation?
  */
-@Serializable
+@AttributeOverride(
+    name = "id",
+    column = Column(
+        name = "identity_provider_id",
+        updatable = false,
+        nullable = false,
+        unique = true,
+        comment = "Identity Provider identifier"
+    )
+)
 @Entity
+@KeepGeneratedSerializer
+@Serializable(with = IdentityProviderIndexSerializer::class)
 @Table(
     name = "idpindex",
     comment = "Organisation Identity Provider index.",
@@ -211,40 +231,7 @@ class AuthenticationProfileOrganisation(
         )
     ]
 )
-@NamedQueries(
-    value = [
-        NamedQuery(
-            name = "IdentityProviderIndex.findInScope",
-            hints = [QueryHint(name = "org.hibernate.readOnly", value = "true")],
-            query = """
-            SELECT
-                i
-            FROM
-                IdentityProviderIndex i
-            WHERE
-                i.identityProviderId = :id
-                AND i.organisationId in (:scope)
-        """,
-            resultClass = OrganisationState::class
-        ),
-    ]
-)
 class IdentityProviderIndex(
-    /**
-     * This will become the organisation identity provider id.
-     */
-    @Id
-    @Column(
-        name = "identity_provider_id",
-        updatable = false,
-        nullable = false,
-        unique = true,
-        comment = "Identity Provider identifier"
-    )
-    @GeneratedValue(strategy = GenerationType.UUID)
-    @Serializable(with = UUIDSerializer::class)
-    var identityProviderId: UUID? = null,
-
     @Column(
         name = "organisation_id",
         nullable = false,
@@ -254,9 +241,37 @@ class IdentityProviderIndex(
     )
     @Serializable(with = UUIDSerializer::class)
     var organisationId: UUID,
-) {
-    override fun hashCode(): Int = Objects.hash(identityProviderId)
+) : AutoKeyedEntity() {
+    /**
+     * The entity repository
+     */
+    interface Repo : RecordRepository.Reactive.CustomId<IdentityProviderIndex, UUID> {
+        /**
+         * Find an identity provider within the scope of one or more organisations.
+         */
+        @First
+        @Query("""
+            SELECT
+                i
+            FROM
+                IdentityProviderIndex i
+            WHERE
+                i.id = :id
+                AND i.organisationId in (:scope)
+        """)
+        fun findInScope(id: UUID, scope: Set<UUID>): Uni<IdentityProviderIndex>
+    }
+
+    override fun hashCode(): Int = Objects.hash(id)
 
     override fun equals(other: Any?): Boolean =
-        other is IdentityProviderIndex && identityProviderId == other.identityProviderId
+        other is IdentityProviderIndex && id == other.id
 }
+
+/**
+ * Custom serializer to filter out read-only/write-only fields.
+ */
+object IdentityProviderIndexSerializer : FilteringSerializer<IdentityProviderIndex>(
+    IdentityProviderIndex.generatedSerializer(),
+    setOf("id", "created", "updated")
+)

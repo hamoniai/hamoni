@@ -54,13 +54,13 @@ dependencies {
 }
 
 /**
- * Very special handling because of a problem in the Quarkus multi-tenant setup. Have to transform some classes
- * before they will allow multi-tenant hibernate.
+ * Temporary fixups for Quarkus defects. The agent rewrites deployment classes before Quarkus builds the
+ * persistence units; see build-logic/quarkus-fixup-agent.
  */
-val agentJar = rootProject.layout.projectDirectory.dir("build-logic/libs").file("quarkus-multi-tenant-agent.jar")
+val fixupAgentJar = rootProject.layout.projectDirectory.dir("build-logic/libs").file("quarkus-fixup-agent.jar")
 quarkus {
     buildForkOptions {
-        jvmArgs.add("-javaagent:$agentJar")
+        jvmArgs.add("-javaagent:$fixupAgentJar")
     }
 }
 
@@ -82,13 +82,20 @@ tasks.withType(Javadoc::class.java).configureEach {
 }
 
 /**
+ * The fixup agent must also transform the deployment classes during test augmentation.
+ */
+tasks.withType<Test>().configureEach {
+    jvmArgs("-javaagent:$fixupAgentJar")
+}
+
+/**
  * Configure Quarkus dev to use the correct AWS SSO profiles
  */
 tasks.withType<QuarkusDev>().configureEach {
     //getOverridableProperty("aws.default.profile")?.let {
     //    jvmArgs = listOf("-Daws.profile=$it")
     //}
-    jvmArguments.add("-javaagent:$agentJar")
+    jvmArguments.add("-javaagent:$fixupAgentJar")
     notCompatibleWithConfigurationCache("Plugin not compatible")
 }
 

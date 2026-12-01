@@ -21,6 +21,7 @@ package ai.hamoni.common.core.data
 import ai.hamoni.common.core.shared.SettingKey
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.util.UUID
 
 /*
  * Objects and entities that are global. This also contains associated enums if they are used in the API.
@@ -30,7 +31,7 @@ import kotlinx.serialization.Serializable
  * Interface that an entity that is access controlled must implement
  */
 interface PermissibleEntity {
-
+    val id: UUID?
 }
 
 /**

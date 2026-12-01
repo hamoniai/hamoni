@@ -23,7 +23,25 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import java.util.UUID
+
+/**
+ * Serializes an Instant to a ISO8601 time/date string.
+ */
+object InstantIso8601Serializer : KSerializer<Instant> {
+    private val formatter = DateTimeFormatter.ISO_INSTANT
+    override val descriptor = PrimitiveSerialDescriptor("java.time.Instant", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: Instant) {
+        encoder.encodeString(formatter.format(value))
+    }
+
+    override fun deserialize(decoder: Decoder): Instant {
+        return formatter.parse(decoder.decodeString(), Instant::from)
+    }
+}
 
 /**
  * Serialises a [UUID] as its standard string representation.

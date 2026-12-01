@@ -18,6 +18,8 @@
 package ai.hamoni.control_room.resource
 
 import ai.hamoni.control_room.API_PATH
+import ai.hamoni.control_room.ControlRoomTest
+import ai.hamoni.control_room.ID_ATTRIBUTE_SYSTEM
 import ai.hamoni.control_room.LANDING_PATH
 import ai.hamoni.control_room.LOGIN_PATH
 import ai.hamoni.control_room.OidcTenantConfigResolver
@@ -44,7 +46,7 @@ import java.util.UUID
  * Behaviour of the authentication entry points.
  */
 @QuarkusTest
-class AuthResourcesTest {
+class AuthResourcesTest : ControlRoomTest() {
     @InjectMock
     lateinit var authenticationService: AuthenticationService
 
@@ -58,7 +60,7 @@ class AuthResourcesTest {
     private val providerId = UUID.fromString("22222222-2222-2222-2222-222222222222")
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     fun `a login without a return url redirects to the landing path`() {
         // Given
         givenKnownProvider()
@@ -77,7 +79,7 @@ class AuthResourcesTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     fun `a local return url redirects to that path`() {
         // Given
         givenKnownProvider()
@@ -98,7 +100,7 @@ class AuthResourcesTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     fun `a non-local return url is rejected`() {
         // Given
         givenKnownProvider()
@@ -116,7 +118,7 @@ class AuthResourcesTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     fun `a protocol-relative return url is rejected`() {
         // Given
         givenKnownProvider()
@@ -188,7 +190,7 @@ class AuthResourcesTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     fun `the current profile is returned`() {
         // Given
         every { authenticationProfileService.get(emptySet()) } returns
@@ -206,7 +208,7 @@ class AuthResourcesTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     fun `the current profile organisations are returned`() {
         // Given
         val profile =
@@ -237,7 +239,7 @@ class AuthResourcesTest {
     }
 
     @Test
-    @TestSecurity(user = "test")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     fun `logout clears the local session`() {
         // Given
         every { authenticationService.logout() } returns Uni.createFrom().voidItem()
@@ -261,13 +263,13 @@ class AuthResourcesTest {
     }
 
     private fun identityProvider(): OrganisationIdentityProvider = OrganisationIdentityProvider(
-        id = providerId,
         name = "Example provider",
         url = "https://issuer.example.com",
         clientId = "client-id",
+        clientSecret = "secret-ref",
         enabled = true,
         order = 0,
-    ).apply { clientSecret = "secret-ref" }
+    ).apply { id = providerId }
 
     private fun providerHeader(
         default: Boolean,
@@ -281,7 +283,6 @@ class AuthResourcesTest {
         )
 
     private fun profile(): AuthenticationProfile = AuthenticationProfile(
-        id = UUID.fromString("33333333-3333-3333-3333-333333333333"),
         familyName = "Doe",
         givenName = "Jane",
         name = "Jane Doe",
@@ -289,5 +290,5 @@ class AuthResourcesTest {
         issuer = "https://issuer.example.com",
         issuerSubject = "subject",
         enabled = true
-    )
+    ).apply { id = UUID.fromString("33333333-3333-3333-3333-333333333333") }
 }

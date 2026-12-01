@@ -106,7 +106,8 @@ constructor(
     companion object {
         private const val REF_PREFIX = "#/components/schemas/"
         private const val ROOT_SCHEMA = "Organisation"
-        private const val ORGANISATION_WITH_IDENTIFIER = "OrganisationWithIdentifier"
+        private const val INITIALISATION_ORGANISATION = "InitialisationOrganisation"
+        private const val INITIALISATION_SECTION = "InitialisationSection"
     }
 
     private val json = Json { prettyPrint = true }
@@ -125,7 +126,8 @@ constructor(
 
         val definitions = linkedMapOf<String, JsonObject>()
         collectSchema(ROOT_SCHEMA, schemas, definitions)
-        definitions[ORGANISATION_WITH_IDENTIFIER] = organisationWithIdentifier(definitions.getValue(ROOT_SCHEMA))
+        definitions[INITIALISATION_ORGANISATION] = withOptionalIdentifier(definitions.getValue(ROOT_SCHEMA))
+        definitions[INITIALISATION_SECTION] = initialisationSection()
 
         val schema =
             buildJsonObject {
@@ -137,7 +139,7 @@ constructor(
                     "required",
                     buildJsonArray {
                         add(JsonPrimitive("schemaVersion"))
-                        add(JsonPrimitive("defaultOrganisation"))
+                        add(JsonPrimitive("default"))
                     }
                 )
                 put(
@@ -145,19 +147,19 @@ constructor(
                     buildJsonObject {
                         put("schemaVersion", buildJsonObject { put("const", JsonPrimitive(schemaVersion)) })
                         put(
-                            "defaultOrganisation",
+                            "default",
                             buildJsonObject {
-                                put("\$ref", JsonPrimitive("#/\$defs/$ROOT_SCHEMA"))
+                                put("\$ref", JsonPrimitive("#/\$defs/$INITIALISATION_SECTION"))
                             }
                         )
                         put(
-                            "organisations",
+                            "others",
                             buildJsonObject {
                                 put("type", JsonPrimitive("array"))
                                 put(
                                     "items",
                                     buildJsonObject {
-                                        put("\$ref", JsonPrimitive("#/\$defs/$ORGANISATION_WITH_IDENTIFIER"))
+                                        put("\$ref", JsonPrimitive("#/\$defs/$INITIALISATION_SECTION"))
                                     }
                                 )
                             }
@@ -176,13 +178,14 @@ constructor(
     /**
      * Add the identifier required by a non-default organisation.
      */
-    private fun organisationWithIdentifier(organisation: JsonObject): JsonObject {
+    /**
+     * The organisation schema with an optional, caller-supplied identifier. The API schema strips
+     * read-only fields (including the id), so the initialisation variant is a static definition.
+     * The id is intentionally not added to `required`.
+     */
+    private fun withOptionalIdentifier(organisation: JsonObject): JsonObject {
         val properties = organisation["properties"]?.jsonObject
             ?: throw IllegalStateException("Organisation schema has no properties")
-        val required =
-            organisation["required"]?.jsonArray
-                ?.map { it.jsonPrimitive.content }
-                .orEmpty()
 
         return JsonObject(
             organisation.toMutableMap().apply {
@@ -197,13 +200,31 @@ constructor(
                             )
                     )
                 )
-                put(
-                    "required",
-                    JsonArray((required + "id").distinct().map { JsonPrimitive(it) })
-                )
             }
         )
     }
+
+    /**
+     * The container for one organisation's initialisation data. It is a static definition because
+     * it is not part of the API schema; the initialisation tests assert it matches the document model.
+     */
+    private fun initialisationSection(): JsonObject =
+        buildJsonObject {
+            put("type", JsonPrimitive("object"))
+            put("additionalProperties", JsonPrimitive(false))
+            put("required", buildJsonArray { add(JsonPrimitive("organisation")) })
+            put(
+                "properties",
+                buildJsonObject {
+                    put(
+                        "organisation",
+                        buildJsonObject {
+                            put("\$ref", JsonPrimitive("$REF_PREFIX$INITIALISATION_ORGANISATION"))
+                        }
+                    )
+                }
+            )
+        }
 
     /**
      * Collect [name] and every schema it references, removing read-only
