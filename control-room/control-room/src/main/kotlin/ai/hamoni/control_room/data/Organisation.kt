@@ -156,7 +156,7 @@ class Organisation (
          * [OrganisationState.NOT_INITIALISED], one row is [OrganisationState.ACTIVE] or
          * [OrganisationState.DISABLED] according to `enabled`, and more than one row is
          * [OrganisationState.ERROR]. A filter would select one row and hide that corruption, so it must
-         * not be added (ADR-0083).
+         * not be added.
          */
         @Query("""
             SELECT
@@ -176,7 +176,7 @@ class Organisation (
          *
          * [id] is used only as a value for the schema-existence probe; the state row is read from the
          * current tenant, so [id] must be the current tenant. The organisation identifier is never used
-         * as a schema or an SQL identifier (ADR-0083).
+         * as a schema or an SQL identifier.
          */
         fun getOrganisationState(id: UUID): Uni<OrganisationState> =
             checkOrganisationSchemaExists(id)
