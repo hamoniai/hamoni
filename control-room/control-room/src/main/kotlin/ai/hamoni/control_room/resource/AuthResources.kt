@@ -21,10 +21,10 @@ import ai.hamoni.common.core.APPLICATION_JSON_UTF8
 import ai.hamoni.control_room.LANDING_PATH
 import ai.hamoni.control_room.SecurityHelpers
 import ai.hamoni.control_room.data.AuthenticationProfile
+import ai.hamoni.control_room.data.AuthenticationProfileHydration
 import ai.hamoni.control_room.data.AuthenticationProfileOrganisation
 import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.service.AuthenticationProfileService
-import ai.hamoni.control_room.service.AuthenticationProfileServiceHydration
 import ai.hamoni.control_room.service.AuthenticationService
 import io.quarkus.oidc.IdToken
 import io.quarkus.security.Authenticated
@@ -135,9 +135,7 @@ class AuthenticationResource @Inject constructor(
     @GET
     @Path("/profile")
     @Produces(APPLICATION_JSON_UTF8)
-    fun profile(
-        @RestQuery hydrate: Set<AuthenticationProfileServiceHydration>,
-    ): Uni<RestResponse<AuthenticationProfile>> =
+    fun profile(@RestQuery hydrate: Set<AuthenticationProfileHydration>): Uni<RestResponse<AuthenticationProfile>> =
         authenticationProfileService.get(hydrate)
             .onItem().transform { data ->
                 RestResponse.ok(data)
@@ -150,7 +148,7 @@ class AuthenticationResource @Inject constructor(
     @Path("/profile/organisations")
     @Produces(APPLICATION_JSON_UTF8)
     fun profileOrganisations(): Uni<RestResponse<List<AuthenticationProfileOrganisation>>> =
-        authenticationProfileService.get(setOf(AuthenticationProfileServiceHydration.ORGANISATIONS))
+        authenticationProfileService.get(setOf(AuthenticationProfileHydration.ORGANISATIONS))
             .onItem().transform { data ->
                 RestResponse.ok(data.organisations)
             }

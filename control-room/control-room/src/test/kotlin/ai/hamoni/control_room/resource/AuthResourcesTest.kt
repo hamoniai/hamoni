@@ -25,11 +25,11 @@ import ai.hamoni.control_room.LOGIN_PATH
 import ai.hamoni.control_room.OidcTenantConfigResolver
 import ai.hamoni.control_room.SecurityHelpers
 import ai.hamoni.control_room.data.AuthenticationProfile
+import ai.hamoni.control_room.data.AuthenticationProfileHydration
 import ai.hamoni.control_room.data.AuthenticationProfileOrganisation
 import ai.hamoni.control_room.data.OrganisationIdentityProvider
 import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.service.AuthenticationProfileService
-import ai.hamoni.control_room.service.AuthenticationProfileServiceHydration
 import ai.hamoni.control_room.service.AuthenticationService
 import io.mockk.every
 import io.mockk.verify
@@ -223,7 +223,7 @@ class AuthResourcesTest : ControlRoomTest() {
             }
         every {
             authenticationProfileService.get(
-                setOf(AuthenticationProfileServiceHydration.ORGANISATIONS)
+                setOf(AuthenticationProfileHydration.ORGANISATIONS)
             )
         } returns Uni.createFrom().item(profile)
 
