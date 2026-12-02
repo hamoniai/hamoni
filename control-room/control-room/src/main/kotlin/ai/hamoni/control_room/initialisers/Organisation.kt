@@ -72,9 +72,7 @@ internal data class InitialisationDocument(
  * organisation; users and other bootstrap data are added here later.
  */
 @Serializable
-internal data class InitialisationSection(
-    val organisation: Organisation,
-)
+internal data class InitialisationSection(val organisation: Organisation)
 
 /**
  * Validates an initialisation document against the generated JSON Schema and returns the organisation
@@ -85,27 +83,29 @@ internal class InitialisationLoader(private val json: Json, private val validato
         /**
          * Load the schema, and contents and return the initialised object.
          */
-        fun createLoader(json: Json, schema: String) = InitialisationLoader(
-            json,
-            Validator.create(
-                JsonSchema.of(JsonObject(schema)),
-                JsonSchemaOptions()
-                    .setDraft(Draft.DRAFT202012)
-                    .setBaseUri("https://hamoni.ai/schema/organisation-init/")
+        fun createLoader(json: Json, schema: String) =
+            InitialisationLoader(
+                json,
+                Validator.create(
+                    JsonSchema.of(JsonObject(schema)),
+                    JsonSchemaOptions()
+                        .setDraft(Draft.DRAFT202012)
+                        .setBaseUri("https://hamoni.ai/schema/organisation-init/")
+                )
             )
-        )
     }
 
     /**
      * Flatten the validation output into readable error messages.
      */
-    private fun errors(result: OutputUnit): String = result.errors
-        ?.filterNotNull()
-        ?.flatMap { flatten(it) }
-        ?.joinToString("; ")
-        ?.ifBlank { result.error ?: "unknown validation error" }
-        ?: result.error
-        ?: "unknown validation error"
+    private fun errors(result: OutputUnit): String =
+        result.errors
+            ?.filterNotNull()
+            ?.flatMap { flatten(it) }
+            ?.joinToString("; ")
+            ?.ifBlank { result.error ?: "unknown validation error" }
+            ?: result.error
+            ?: "unknown validation error"
 
     /**
      * Flatten one validation output and its children.
@@ -168,23 +168,26 @@ class OrganisationInitialiser @Inject internal constructor(
     /**
      * Need to resolve before calling the application code.
      */
-    private val securityIdentity: SecurityIdentity
+    private val securityIdentity: SecurityIdentity,
 ) {
 
     /**
      * Get the contents of the organisation loader
      */
-    private fun getContent(): Uni<Buffer> = platformConfig
-        .defaultOrganisation().config().orElse(null).takeIf { !it.isNullOrBlank() }?.let { path ->
-            vertx.fileSystem().exists(path)
-                .onItem().transformToUni {
-                    if (it == true) {
-                        vertx.fileSystem().readFile(path)
-                    } else {
-                        Uni.createFrom().failure { FileNotFoundException("organisation defaults '$path' not found") }
+    private fun getContent(): Uni<Buffer> =
+        platformConfig
+            .defaultOrganisation().config().orElse(null).takeIf { !it.isNullOrBlank() }?.let { path ->
+                vertx.fileSystem().exists(path)
+                    .onItem().transformToUni {
+                        if (it == true) {
+                            vertx.fileSystem().readFile(path)
+                        } else {
+                            Uni.createFrom().failure {
+                                FileNotFoundException("organisation defaults '$path' not found")
+                            }
+                        }
                     }
-                }
-        } ?: Uni.createFrom().failure { FileNotFoundException("no organisation defaults specified") }
+            } ?: Uni.createFrom().failure { FileNotFoundException("no organisation defaults specified") }
 
     /**
      * Load and validate the initialisation document, returning the organisation sections it describes.
