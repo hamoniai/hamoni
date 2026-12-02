@@ -82,7 +82,7 @@ import java.util.UUID
 @KeepGeneratedSerializer
 @Serializable(with = OrganisationSerializer::class)
 @Table(name = "organisation", comment = "Organisations")
-class Organisation (
+class Organisation(
     /**
      * The organisation name
      */
@@ -95,7 +95,9 @@ class Organisation (
      */
     @Column(name = "enabled", nullable = false, updatable = false, unique = false, comment = "Enabled status")
     var enabled: Boolean,
-) : KeyedEntity(), PermissibleEntity, SettingsEntity<OrganisationSetting> {
+) : KeyedEntity(),
+    PermissibleEntity,
+    SettingsEntity<OrganisationSetting> {
     /**
      * The organisation's settings, populated when the `settings`
      * hydration option is requested.
@@ -132,7 +134,8 @@ class Organisation (
          * the difference it the organisation initialiser, which will just use Flyway to create an already existing
          * schema.
          */
-        @NativeQuery("""
+        @NativeQuery(
+            """
             SELECT
                 CASE
                     WHEN COUNT(*) > 0 THEN TRUE
@@ -143,7 +146,8 @@ class Organisation (
             WHERE
                 (LOWER(TABLE_CATALOG) = CAST(:id AS VARCHAR(50)) OR LOWER(TABLE_SCHEMA) = CAST(:id AS VARCHAR(50))) AND
                 LOWER(TABLE_NAME) = 'organisation'
-        """)
+        """
+        )
         fun checkOrganisationSchemaExists(id: UUID): Uni<Boolean>
 
         /**
@@ -177,7 +181,8 @@ class Organisation (
          * [OrganisationState.ERROR]. A filter would select one row and hide that corruption, so it must
          * not be added.
          */
-        @Query("""
+        @Query(
+            """
             SELECT
                 CASE
                     WHEN COUNT(*) = 0 THEN ai.hamoni.control_room.data.OrganisationState.NOT_INITIALISED
@@ -187,7 +192,8 @@ class Organisation (
                 END as organisationState
             FROM
                 Organisation o
-        """)
+        """
+        )
         fun getExistingOrganisationState(): Uni<OrganisationState>
 
         /**
@@ -235,13 +241,15 @@ class Organisation (
         /**
          * Get all settings
          */
-        @Query("""
+        @Query(
+            """
             SELECT
                 s
             FROM
                 Organisation o
                 JOIN o.settings s
-        """)
+        """
+        )
         fun getSettings(): Uni<List<OrganisationSetting>>
     }
 
@@ -423,7 +431,7 @@ data class OrganisationIdentityProviderHeaderWithDisplayPreference(
  */
 @Serializable
 @Embeddable
-class OrganisationSetting (
+class OrganisationSetting(
     /**
      * The key for the key/value pair.
      */
@@ -535,14 +543,15 @@ sealed class OrganisationSettingKey<T : Any>(override val code: String, override
         /**
          * Resolve a persisted key code.
          */
-        fun fromCode(code: String): OrganisationSettingKey<*> = when (code) {
-            Country.code -> Country
-            Language.code -> Language
-            Timezone.code -> Timezone
-            IncludeDefaultAuthenticationMethods.code -> IncludeDefaultAuthenticationMethods
-            HighlightFirstAuthenticationMethod.code -> HighlightFirstAuthenticationMethod
-            else -> throw IllegalArgumentException("Unknown organisation setting: $code")
-        }
+        fun fromCode(code: String): OrganisationSettingKey<*> =
+            when (code) {
+                Country.code -> Country
+                Language.code -> Language
+                Timezone.code -> Timezone
+                IncludeDefaultAuthenticationMethods.code -> IncludeDefaultAuthenticationMethods
+                HighlightFirstAuthenticationMethod.code -> HighlightFirstAuthenticationMethod
+                else -> throw IllegalArgumentException("Unknown organisation setting: $code")
+            }
     }
 }
 

@@ -156,7 +156,7 @@ constructor(
         /**
          * Allow deletion of the object (may not physically delete)
          */
-        DELETE
+        DELETE,
     }
 
     /**
@@ -187,7 +187,7 @@ constructor(
         /**
          * The current user has no relation to the object.
          */
-        NONE
+        NONE,
     }
 
     /**
@@ -233,15 +233,14 @@ constructor(
      * FIXME: on create, need to make sure the UUID does not already exist, or make sure to pass null as the
      * organisation.
      */
-    fun checkObjectPermission(
-        permission: Permission,
-        clazz: KClass<out PermissibleEntity>,
-        id: UUID?,
-    ): Uni<Unit> =
+    fun checkObjectPermission(permission: Permission, clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Unit> =
         // Make sure we have an authenticated user
         if (securityIdentity.isAnonymous ||
-                !(securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] == true ||
-                        securityIdentity.attributes[ID_ATTRIBUTE_ID] is UUID)) {
+            !(
+                securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] == true ||
+                    securityIdentity.attributes[ID_ATTRIBUTE_ID] is UUID
+                )
+        ) {
             Uni.createFrom().failure(NotAuthorisedException(::checkObjectPermission, "not authenticated"))
         } else if (id == null && permission != Permission.CREATE) {
             // And that IDs are always specified
@@ -274,7 +273,7 @@ constructor(
      */
     private fun getEffectivePermissionsForRelationshipToType(
         clazz: KClass<out PermissibleEntity>,
-        relationship: Relationship
+        relationship: Relationship,
     ): Uni<Set<Permission>> =
         relationshipToPermissionMapping[clazz]?.let {
             when (clazz) {
@@ -303,8 +302,7 @@ constructor(
     /**
      * Get the current Authentication Profile id from the SecurityIdentity.
      */
-    fun getAuthenticationProfileId(): UUID? =
-        securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] as UUID?
+    fun getAuthenticationProfileId(): UUID? = securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] as UUID?
 
     /**
      * Evaluate the relationship of the current user to the object.
@@ -317,8 +315,9 @@ constructor(
      *
      */
     private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Relationship> =
-        when(clazz) {
+        when (clazz) {
             is Organisation -> getObjectRelationshipOrganisation(id)
+
             else -> Uni.createFrom().failure {
                 ServiceException(
                     ::getObjectRelationship,
@@ -335,15 +334,18 @@ constructor(
             id == null -> Uni.createFrom().failure(
                 ServiceException(::checkObjectPermission, "id is required for all Organisation access")
             )
+
             // Create with self-provisioning may be a problem with this check because the created organisation
             // will have a different it. However, let's see, it might need a specific security helper anyway due to
             // the insert permissions.
             id.toString() != tenantResolver.resolveTenantId() -> Uni.createFrom().failure(
                 SecurityException(::checkObjectPermission, "request access organisation outside of scope")
             )
+
             // Provisioning API
             securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString()) ->
                 Uni.createFrom().item(Relationship.STEWARD)
+
             // Other conditions
             else -> Uni.createFrom().failure(NotImplementedError("TODO"))
         }
@@ -457,7 +459,6 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdate(
         T::class,
         obj.id ?: throw IllegalArgumentException("id is required")
     )
-
 
 /**
  * In the usual case, we want to have tenant resolver that directs queries based on the organisation header.
@@ -652,10 +653,7 @@ class PlatformSecurityIdentityAugmentor : SecurityIdentityAugmentor {
     /**
      * Add the UUID of the Authentication Profile.
      */
-    override fun augment(
-        identity: SecurityIdentity,
-        context: AuthenticationRequestContext?
-    ): Uni<SecurityIdentity> =
+    override fun augment(identity: SecurityIdentity, context: AuthenticationRequestContext?): Uni<SecurityIdentity> =
         if (identity.isAnonymous) {
             Uni.createFrom().item(identity)
         } else {
@@ -998,7 +996,7 @@ class SecurityHelpers @Inject constructor(
          */
         organisationId: String,
         vararg roles: Role,
-        uniSupplier: Supplier<Uni<T>>
+        uniSupplier: Supplier<Uni<T>>,
     ): Uni<T> =
         Uni.createFrom().deferred {
             // Capture the request context to restore after the end of the Uni, and create a new context.

@@ -262,14 +262,15 @@ class AuthResourcesTest : ControlRoomTest() {
             Uni.createFrom().item(profile())
     }
 
-    private fun identityProvider(): OrganisationIdentityProvider = OrganisationIdentityProvider(
-        name = "Example provider",
-        url = "https://issuer.example.com",
-        clientId = "client-id",
-        clientSecret = "secret-ref",
-        enabled = true,
-        order = 0,
-    ).apply { id = providerId }
+    private fun identityProvider(): OrganisationIdentityProvider =
+        OrganisationIdentityProvider(
+            name = "Example provider",
+            url = "https://issuer.example.com",
+            clientId = "client-id",
+            clientSecret = "secret-ref",
+            enabled = true,
+            order = 0,
+        ).apply { id = providerId }
 
     private fun providerHeader(
         default: Boolean,
@@ -282,13 +283,14 @@ class AuthResourcesTest : ControlRoomTest() {
             highlighted = highlighted,
         )
 
-    private fun profile(): AuthenticationProfile = AuthenticationProfile(
-        familyName = "Doe",
-        givenName = "Jane",
-        name = "Jane Doe",
-        email = "jane@example.com",
-        issuer = "https://issuer.example.com",
-        issuerSubject = "subject",
-        enabled = true
-    ).apply { id = UUID.fromString("33333333-3333-3333-3333-333333333333") }
+    private fun profile(): AuthenticationProfile =
+        AuthenticationProfile(
+            familyName = "Doe",
+            givenName = "Jane",
+            name = "Jane Doe",
+            email = "jane@example.com",
+            issuer = "https://issuer.example.com",
+            issuerSubject = "subject",
+            enabled = true
+        ).apply { id = UUID.fromString("33333333-3333-3333-3333-333333333333") }
 }

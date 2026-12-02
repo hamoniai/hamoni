@@ -247,11 +247,12 @@ class OrganisationServiceTest : ControlRoomTest() {
             updated = created
         }
 
-    private fun provider(): OrganisationIdentityProvider = OrganisationIdentityProvider(
-        name = "Example provider",
-        url = "https://issuer.example.com",
-        clientId = "client-id",
-        enabled = true,
-        order = 0,
-    )
+    private fun provider(): OrganisationIdentityProvider =
+        OrganisationIdentityProvider(
+            name = "Example provider",
+            url = "https://issuer.example.com",
+            clientId = "client-id",
+            enabled = true,
+            order = 0,
+        )
 }

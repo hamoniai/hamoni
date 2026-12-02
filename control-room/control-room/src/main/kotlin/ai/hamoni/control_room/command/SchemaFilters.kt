@@ -33,10 +33,7 @@ import org.hibernate.tool.schema.spi.SchemaFilterProvider
  * @param directoryName the source-tree directory the generated script is copied to
  * @param filterProvider the provider that limits Hibernate's schema export to this scope
  */
-enum class SchemaScope(
-    val directoryName: String,
-    val filterProvider: Class<out SchemaFilterProvider>,
-) {
+enum class SchemaScope(val directoryName: String, val filterProvider: Class<out SchemaFilterProvider>) {
     PLATFORM("platform", PlatformSchemaFilterProvider::class.java),
     ORGANISATION("organisation", OrganisationSchemaFilterProvider::class.java),
 }

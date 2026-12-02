@@ -162,14 +162,15 @@ class OidcTenantConfigResolverTest : ControlRoomTest() {
         asserter.assertNull(result)
     }
 
-    private fun provider(): OrganisationIdentityProvider = OrganisationIdentityProvider(
-        name = "Test provider",
-        url = "https://www.example.com",
-        clientId = "client-id",
-        clientSecret = "secret-ref",
-        enabled = true,
-        order = 0,
-    ).apply { id = providerId }
+    private fun provider(): OrganisationIdentityProvider =
+        OrganisationIdentityProvider(
+            name = "Test provider",
+            url = "https://www.example.com",
+            clientId = "client-id",
+            clientSecret = "secret-ref",
+            enabled = true,
+            order = 0,
+        ).apply { id = providerId }
 
     private fun requestContext(): OidcRequestContext<OidcTenantConfig> = mockk<OidcRequestContext<OidcTenantConfig>>()
 
@@ -515,21 +516,23 @@ class SecurityHelpersTest : ControlRoomTest() {
     private fun identityProviders(): List<OrganisationIdentityProviderHeaderWithDisplayPreference> =
         VertxContextSupport.subscribeAndAwait { helpers.listIdentityProviders() }
 
-    private fun defaultProviders(count: Int): List<OrganisationIdentityProvider> = (0 until count).map { index ->
-        provider(
-            id = UUID(0, index.toLong() + 1),
-            name = "Default $index",
-            order = index,
-        )
-    }
+    private fun defaultProviders(count: Int): List<OrganisationIdentityProvider> =
+        (0 until count).map { index ->
+            provider(
+                id = UUID(0, index.toLong() + 1),
+                name = "Default $index",
+                order = index,
+            )
+        }
 
-    private fun otherProviders(count: Int): List<OrganisationIdentityProvider> = (0 until count).map { index ->
-        provider(
-            id = UUID(1, index.toLong() + 1),
-            name = "Other $index",
-            order = index,
-        )
-    }
+    private fun otherProviders(count: Int): List<OrganisationIdentityProvider> =
+        (0 until count).map { index ->
+            provider(
+                id = UUID(1, index.toLong() + 1),
+                name = "Other $index",
+                order = index,
+            )
+        }
 
     private fun provider(id: UUID, name: String, order: Int): OrganisationIdentityProvider =
         OrganisationIdentityProvider(
@@ -585,19 +588,20 @@ class SecurityHelpersTest : ControlRoomTest() {
     private fun ListExpected.Success.headers(
         defaultProviders: List<OrganisationIdentityProvider>,
         otherProviders: List<OrganisationIdentityProvider>,
-    ): List<OrganisationIdentityProviderHeaderWithDisplayPreference> = providers.map { expected ->
-        val provider = when (expected.origin) {
-            IdpOrigin.DEFAULT -> defaultProviders[expected.index]
-            IdpOrigin.OTHER -> otherProviders[expected.index]
-        }
+    ): List<OrganisationIdentityProviderHeaderWithDisplayPreference> =
+        providers.map { expected ->
+            val provider = when (expected.origin) {
+                IdpOrigin.DEFAULT -> defaultProviders[expected.index]
+                IdpOrigin.OTHER -> otherProviders[expected.index]
+            }
 
-        OrganisationIdentityProviderHeaderWithDisplayPreference(
-            id = provider.id!!,
-            name = provider.name,
-            default = expected.default,
-            highlighted = expected.highlighted,
-        )
-    }
+            OrganisationIdentityProviderHeaderWithDisplayPreference(
+                id = provider.id!!,
+                name = provider.name,
+                default = expected.default,
+                highlighted = expected.highlighted,
+            )
+        }
 
     companion object {
         private fun defaultIdp(index: Int, default: Boolean, highlighted: Boolean): ExpectedIdp =
@@ -607,321 +611,324 @@ class SecurityHelpersTest : ControlRoomTest() {
             ExpectedIdp(IdpOrigin.OTHER, index, default, highlighted)
 
         @JvmStatic
-        private fun singleOrganisationCases(): Stream<ListCase> = Stream.of(
-            ListCase(
-                number = 1,
-                description = "success (no preferred login method)",
-                multi = false,
-                defaultIdpCount = 2,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 0,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Success(
-                    listOf(defaultIdp(0, false, false), defaultIdp(1, false, false))
+        private fun singleOrganisationCases(): Stream<ListCase> =
+            Stream.of(
+                ListCase(
+                    number = 1,
+                    description = "success (no preferred login method)",
+                    multi = false,
+                    defaultIdpCount = 2,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 0,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Success(
+                        listOf(defaultIdp(0, false, false), defaultIdp(1, false, false))
+                    ),
                 ),
-            ),
-            ListCase(
-                number = 2,
-                description = "success (with preferred login method)",
-                multi = false,
-                defaultIdpCount = 2,
-                defaultHighlight = true,
-                defaultIncludeDefault = false,
-                otherIdpCount = 0,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Success(
-                    listOf(defaultIdp(0, false, true), defaultIdp(1, false, false))
+                ListCase(
+                    number = 2,
+                    description = "success (with preferred login method)",
+                    multi = false,
+                    defaultIdpCount = 2,
+                    defaultHighlight = true,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 0,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Success(
+                        listOf(defaultIdp(0, false, true), defaultIdp(1, false, false))
+                    ),
                 ),
-            ),
-            ListCase(
-                number = 3,
-                description = "success (with preferred login method), includeDefault set but not relevant",
-                multi = false,
-                defaultIdpCount = 2,
-                defaultHighlight = true,
-                defaultIncludeDefault = true,
-                otherIdpCount = 0,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Success(
-                    listOf(defaultIdp(0, false, true), defaultIdp(1, false, false))
+                ListCase(
+                    number = 3,
+                    description = "success (with preferred login method), includeDefault set but not relevant",
+                    multi = false,
+                    defaultIdpCount = 2,
+                    defaultHighlight = true,
+                    defaultIncludeDefault = true,
+                    otherIdpCount = 0,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Success(
+                        listOf(defaultIdp(0, false, true), defaultIdp(1, false, false))
+                    ),
                 ),
-            ),
-            ListCase(
-                number = 4,
-                description = "failure - request to non-default organisation in single organisation mode",
-                multi = false,
-                defaultIdpCount = 2,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Failure(EntityNotFoundException::class.java),
-            ),
-            ListCase(
-                number = 5,
-                description = "failure - no providers registered in the default organisation",
-                multi = false,
-                defaultIdpCount = 0,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Failure(ServiceException::class.java),
-            ),
-        )
+                ListCase(
+                    number = 4,
+                    description = "failure - request to non-default organisation in single organisation mode",
+                    multi = false,
+                    defaultIdpCount = 2,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Failure(EntityNotFoundException::class.java),
+                ),
+                ListCase(
+                    number = 5,
+                    description = "failure - no providers registered in the default organisation",
+                    multi = false,
+                    defaultIdpCount = 0,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Failure(ServiceException::class.java),
+                ),
+            )
 
         @JvmStatic
-        private fun multiOrganisationDefaultCases(): Stream<ListCase> = Stream.of(
-            ListCase(
-                number = 6,
-                description = "failure - no providers registered in the default organisation",
-                multi = true,
-                defaultIdpCount = 0,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = true,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Failure(ServiceException::class.java),
-            ),
-            ListCase(
-                number = 7,
-                description = "success (no preferred login method)",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = true,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Success(
-                    listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))
+        private fun multiOrganisationDefaultCases(): Stream<ListCase> =
+            Stream.of(
+                ListCase(
+                    number = 6,
+                    description = "failure - no providers registered in the default organisation",
+                    multi = true,
+                    defaultIdpCount = 0,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Failure(ServiceException::class.java),
                 ),
-            ),
-            ListCase(
-                number = 8,
-                description = "success (with preferred login method)",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = true,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = true,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Success(
-                    listOf(defaultIdp(0, true, true), defaultIdp(1, true, false))
+                ListCase(
+                    number = 7,
+                    description = "success (no preferred login method)",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Success(
+                        listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))
+                    ),
                 ),
-            ),
-            ListCase(
-                number = 9,
-                description = "success (no preferred login method), includeDefault set but not relevant",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = false,
-                defaultIncludeDefault = true,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = true,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Success(
-                    listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))
+                ListCase(
+                    number = 8,
+                    description = "success (with preferred login method)",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = true,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Success(
+                        listOf(defaultIdp(0, true, true), defaultIdp(1, true, false))
+                    ),
                 ),
-            ),
-            ListCase(
-                number = 10,
-                description = "failure - no providers registered in the default organisation",
-                multi = true,
-                defaultIdpCount = 0,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = true,
-                target = RequestTarget.DEFAULT,
-                expected = ListExpected.Failure(ServiceException::class.java),
-            ),
-        )
+                ListCase(
+                    number = 9,
+                    description = "success (no preferred login method), includeDefault set but not relevant",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = true,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Success(
+                        listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))
+                    ),
+                ),
+                ListCase(
+                    number = 10,
+                    description = "failure - no providers registered in the default organisation",
+                    multi = true,
+                    defaultIdpCount = 0,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.DEFAULT,
+                    expected = ListExpected.Failure(ServiceException::class.java),
+                ),
+            )
 
         @JvmStatic
-        private fun multiOrganisationNonDefaultCases(): Stream<ListCase> = Stream.of(
-            ListCase(
-                number = 11,
-                description =
-                "success (no preferred login method), organisation providers first, " +
-                    "then the default organisation's providers",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = true,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Success(
-                    listOf(
-                        otherIdp(0, false, false),
-                        otherIdp(1, false, false),
-                        defaultIdp(0, true, false),
-                        defaultIdp(1, true, false),
-                    )
+        private fun multiOrganisationNonDefaultCases(): Stream<ListCase> =
+            Stream.of(
+                ListCase(
+                    number = 11,
+                    description =
+                    "success (no preferred login method), organisation providers first, " +
+                        "then the default organisation's providers",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Success(
+                        listOf(
+                            otherIdp(0, false, false),
+                            otherIdp(1, false, false),
+                            defaultIdp(0, true, false),
+                            defaultIdp(1, true, false),
+                        )
+                    ),
                 ),
-            ),
-            ListCase(
-                number = 12,
-                description = "success (no preferred login method), organisation providers only",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Success(listOf(otherIdp(0, false, false), otherIdp(1, false, false))),
-            ),
-            ListCase(
-                number = 13,
-                description =
-                "success (with preferred login method), organisation providers first, " +
-                    "then the default organisation's providers",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = true,
-                otherIncludeDefault = true,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Success(
-                    listOf(
-                        otherIdp(0, false, true),
-                        otherIdp(1, false, false),
-                        defaultIdp(0, true, false),
-                        defaultIdp(1, true, false),
-                    )
+                ListCase(
+                    number = 12,
+                    description = "success (no preferred login method), organisation providers only",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Success(listOf(otherIdp(0, false, false), otherIdp(1, false, false))),
                 ),
-            ),
-            ListCase(
-                number = 14,
-                description =
-                "success (with preferred login method), " +
-                    "the default organisation's preference does not apply",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = true,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = true,
-                otherIncludeDefault = true,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Success(
-                    listOf(
-                        otherIdp(0, false, true),
-                        otherIdp(1, false, false),
-                        defaultIdp(0, true, false),
-                        defaultIdp(1, true, false),
-                    )
+                ListCase(
+                    number = 13,
+                    description =
+                    "success (with preferred login method), organisation providers first, " +
+                        "then the default organisation's providers",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = true,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Success(
+                        listOf(
+                            otherIdp(0, false, true),
+                            otherIdp(1, false, false),
+                            defaultIdp(0, true, false),
+                            defaultIdp(1, true, false),
+                        )
+                    ),
                 ),
-            ),
-            ListCase(
-                number = 15,
-                description =
-                "success (no preferred login method), only the default organisation's " +
-                    "providers because the organisation has none",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = true,
-                defaultIncludeDefault = false,
-                otherIdpCount = 0,
-                otherHighlight = true,
-                otherIncludeDefault = true,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Success(listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))),
-            ),
-            ListCase(
-                number = 16,
-                description = "failure - no organisation providers and default providers excluded",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = true,
-                defaultIncludeDefault = false,
-                otherIdpCount = 0,
-                otherHighlight = true,
-                otherIncludeDefault = false,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Failure(ServiceException::class.java),
-            ),
-            ListCase(
-                number = 17,
-                description =
-                "success (no preferred login method), organisation providers only; " +
-                    "the default organisation has none",
-                multi = true,
-                defaultIdpCount = 0,
-                defaultHighlight = true,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Success(listOf(otherIdp(0, false, false), otherIdp(1, false, false))),
-            ),
-            ListCase(
-                number = 18,
-                description = "failure - no providers in the organisation or the default organisation",
-                multi = true,
-                defaultIdpCount = 0,
-                defaultHighlight = true,
-                defaultIncludeDefault = false,
-                otherIdpCount = 0,
-                otherHighlight = false,
-                otherIncludeDefault = true,
-                target = RequestTarget.OTHER,
-                expected = ListExpected.Failure(ServiceException::class.java),
-            ),
-            ListCase(
-                number = 19,
-                description =
-                "success (no preferred login method), unknown organisation falls back " +
-                    "to the default organisation's providers",
-                multi = true,
-                defaultIdpCount = 2,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.MISSING,
-                expected = ListExpected.Success(listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))),
-            ),
-            ListCase(
-                number = 20,
-                description = "failure - unknown organisation and no providers in the default organisation",
-                multi = true,
-                defaultIdpCount = 0,
-                defaultHighlight = false,
-                defaultIncludeDefault = false,
-                otherIdpCount = 2,
-                otherHighlight = false,
-                otherIncludeDefault = false,
-                target = RequestTarget.MISSING,
-                expected = ListExpected.Failure(ServiceException::class.java),
-            ),
-        )
+                ListCase(
+                    number = 14,
+                    description =
+                    "success (with preferred login method), " +
+                        "the default organisation's preference does not apply",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = true,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = true,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Success(
+                        listOf(
+                            otherIdp(0, false, true),
+                            otherIdp(1, false, false),
+                            defaultIdp(0, true, false),
+                            defaultIdp(1, true, false),
+                        )
+                    ),
+                ),
+                ListCase(
+                    number = 15,
+                    description =
+                    "success (no preferred login method), only the default organisation's " +
+                        "providers because the organisation has none",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = true,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 0,
+                    otherHighlight = true,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Success(listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))),
+                ),
+                ListCase(
+                    number = 16,
+                    description = "failure - no organisation providers and default providers excluded",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = true,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 0,
+                    otherHighlight = true,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Failure(ServiceException::class.java),
+                ),
+                ListCase(
+                    number = 17,
+                    description =
+                    "success (no preferred login method), organisation providers only; " +
+                        "the default organisation has none",
+                    multi = true,
+                    defaultIdpCount = 0,
+                    defaultHighlight = true,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Success(listOf(otherIdp(0, false, false), otherIdp(1, false, false))),
+                ),
+                ListCase(
+                    number = 18,
+                    description = "failure - no providers in the organisation or the default organisation",
+                    multi = true,
+                    defaultIdpCount = 0,
+                    defaultHighlight = true,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 0,
+                    otherHighlight = false,
+                    otherIncludeDefault = true,
+                    target = RequestTarget.OTHER,
+                    expected = ListExpected.Failure(ServiceException::class.java),
+                ),
+                ListCase(
+                    number = 19,
+                    description =
+                    "success (no preferred login method), unknown organisation falls back " +
+                        "to the default organisation's providers",
+                    multi = true,
+                    defaultIdpCount = 2,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.MISSING,
+                    expected = ListExpected.Success(listOf(defaultIdp(0, true, false), defaultIdp(1, true, false))),
+                ),
+                ListCase(
+                    number = 20,
+                    description = "failure - unknown organisation and no providers in the default organisation",
+                    multi = true,
+                    defaultIdpCount = 0,
+                    defaultHighlight = false,
+                    defaultIncludeDefault = false,
+                    otherIdpCount = 2,
+                    otherHighlight = false,
+                    otherIncludeDefault = false,
+                    target = RequestTarget.MISSING,
+                    expected = ListExpected.Failure(ServiceException::class.java),
+                ),
+            )
     }
 }
 
@@ -1091,11 +1098,12 @@ class SecurityHelpersIdentityProviderTest : ControlRoomTest() {
         }
     }
 
-    private fun provider(name: String): OrganisationIdentityProvider = OrganisationIdentityProvider(
-        name = name,
-        url = "https://$name.example.com",
-        clientId = "client-$providerId",
-        enabled = true,
-        order = 0,
-    ).apply { id = providerId }
+    private fun provider(name: String): OrganisationIdentityProvider =
+        OrganisationIdentityProvider(
+            name = name,
+            url = "https://$name.example.com",
+            clientId = "client-$providerId",
+            enabled = true,
+            order = 0,
+        ).apply { id = providerId }
 }

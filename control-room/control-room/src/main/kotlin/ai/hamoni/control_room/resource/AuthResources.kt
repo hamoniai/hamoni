@@ -123,10 +123,11 @@ class AuthenticationResource @Inject constructor(
     @GET
     @Path("/logout")
     @Produces(APPLICATION_JSON_UTF8)
-    fun logout(): Uni<RestResponse<Boolean>> = authenticationService.logout()
-        .onItem().transform { _ ->
-            RestResponse.ok(true)
-        }
+    fun logout(): Uni<RestResponse<Boolean>> =
+        authenticationService.logout()
+            .onItem().transform { _ ->
+                RestResponse.ok(true)
+            }
 
     /**
      * Get the current authentication profile
@@ -136,10 +137,11 @@ class AuthenticationResource @Inject constructor(
     @Produces(APPLICATION_JSON_UTF8)
     fun profile(
         @RestQuery hydrate: Set<AuthenticationProfileServiceHydration>,
-    ): Uni<RestResponse<AuthenticationProfile>> = authenticationProfileService.get(hydrate)
-        .onItem().transform { data ->
-            RestResponse.ok(data)
-        }
+    ): Uni<RestResponse<AuthenticationProfile>> =
+        authenticationProfileService.get(hydrate)
+            .onItem().transform { data ->
+                RestResponse.ok(data)
+            }
 
     /**
      * Get the current authentication profile

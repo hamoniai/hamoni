@@ -127,7 +127,8 @@ class AuthenticationProfile(
     )
     var enabled: Boolean,
 
-) : KeyedEntity(), PermissibleEntity {
+) : KeyedEntity(),
+    PermissibleEntity {
     @field:AttributeScope(read = AccessScope.FULL)
     @ElementCollection
     @CollectionTable(
@@ -279,7 +280,8 @@ class IdentityProviderIndex(
          * Find an identity provider within the scope of one or more organisations.
          */
         @First
-        @Query("""
+        @Query(
+            """
             SELECT
                 i
             FROM
@@ -287,14 +289,14 @@ class IdentityProviderIndex(
             WHERE
                 i.id = :id
                 AND i.organisationId in (:scope)
-        """)
+        """
+        )
         fun findInScope(id: UUID, scope: Set<UUID>): Uni<IdentityProviderIndex>
     }
 
     override fun hashCode(): Int = Objects.hash(id)
 
-    override fun equals(other: Any?): Boolean =
-        other is IdentityProviderIndex && id == other.id
+    override fun equals(other: Any?): Boolean = other is IdentityProviderIndex && id == other.id
 }
 
 /**

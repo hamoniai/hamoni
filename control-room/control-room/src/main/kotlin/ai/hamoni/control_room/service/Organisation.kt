@@ -86,7 +86,7 @@ class OrganisationService @Inject internal constructor(
      * @return the organisation authentication configuration
      */
     fun addIdentityProvider(identityProvider: OrganisationIdentityProvider): Uni<OrganisationIdentityProvider> =
-        SessionOperations.withStatelessTransaction { ->
+        SessionOperations.withStatelessTransaction { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
             platformAuthoriser.checkObjectUpdate<Organisation>(tenantUuid)
@@ -123,7 +123,7 @@ class OrganisationService @Inject internal constructor(
      * @return A Uni with the updated organisation, i.e. identifiers populated.
      */
     fun create(organisation: Organisation): Uni<Organisation> =
-        SessionOperations.withStatelessTransaction { ->
+        SessionOperations.withStatelessTransaction { _ ->
             organisation.id = UUID.fromString(tenantResolver.resolveTenantId())
             platformAuthoriser.checkObjectCreate(organisation) // will check the tenant against the id.
                 .onItem().transformToUni {
@@ -238,7 +238,7 @@ class OrganisationService @Inject internal constructor(
 
             platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
                 .onItem().transformToUni {
-                    //organisationRepository.getSetting(key.code)
+                    // organisationRepository.getSetting(key.code)
                     Uni.createFrom().item(null as String?) // FIXME
                 }
                 .onFailure(EmptyResultException::class.java).recoverWithNull()
@@ -258,11 +258,11 @@ class OrganisationService @Inject internal constructor(
 
             platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
                 .onItem().transformToUni {
-                    //organisationRepository.getSettings(keys.map { it.code }.toSet())
+                    // organisationRepository.getSettings(keys.map { it.code }.toSet())
                     Uni.createFrom().item(emptyList<Tuple>()) // FIXME
                 }
                 .onItem().transform { tuples ->
-                    val values = tuples.associate {t ->
+                    val values = tuples.associate { t ->
                         t.get(0, String::class.java) to t.get(1, String::class.java)
                     }
 

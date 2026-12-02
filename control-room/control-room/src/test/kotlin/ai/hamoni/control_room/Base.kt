@@ -181,9 +181,10 @@ object TestTenant {
  * A test profile for a test that needs data
  */
 class WithDatabaseProfile : QuarkusTestProfile {
-    override fun getConfigOverrides(): Map<String, String> = mapOf(
-        "quarkus.flyway.enabled" to "true",
-    )
+    override fun getConfigOverrides(): Map<String, String> =
+        mapOf(
+            "quarkus.flyway.enabled" to "true",
+        )
 
     /**
      * Change from the default to force the CDI container to restart.
@@ -199,11 +200,12 @@ class WithDatabaseProfile : QuarkusTestProfile {
     @Produces
     @RequestScoped
     @Unremovable
-    fun produceTenantResolver(): TenantResolver = object : TenantResolver {
-        override fun getDefaultTenantId(): String = throw IllegalStateException("Default should never be called")
-        override fun resolveTenantId(): String = TestTenant.id
-        override fun isRoot(tenantId: String?): Boolean = tenantId == PLATFORM_SCHEMA
-    }
+    fun produceTenantResolver(): TenantResolver =
+        object : TenantResolver {
+            override fun getDefaultTenantId(): String = throw IllegalStateException("Default should never be called")
+            override fun resolveTenantId(): String = TestTenant.id
+            override fun isRoot(tenantId: String?): Boolean = tenantId == PLATFORM_SCHEMA
+        }
 }
 
 /**

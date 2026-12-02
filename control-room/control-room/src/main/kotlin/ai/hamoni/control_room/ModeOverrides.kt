@@ -71,8 +71,9 @@ class DevOidcTenantConfigResolver @Inject constructor(securityHelpers: SecurityH
     override fun resolve(
         routingContext: RoutingContext,
         requestContext: OidcRequestContext<OidcTenantConfig>,
-    ): Uni<OidcTenantConfig?> = super.resolve(routingContext, requestContext)
-        .onItem().transform { null }
+    ): Uni<OidcTenantConfig?> =
+        super.resolve(routingContext, requestContext)
+            .onItem().transform { null }
 }
 
 /**
