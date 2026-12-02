@@ -346,8 +346,9 @@ constructor(
             securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString()) ->
                 Uni.createFrom().item(Relationship.STEWARD)
 
-            // Other conditions
-            else -> Uni.createFrom().failure(NotImplementedError("TODO"))
+            // Other conditions need completing, will be an SQL query, that defaults to None.
+            // TODO: specific query Default case, no relationship
+            else -> Uni.createFrom().item(Relationship.NONE)
         }
 
     /**
