@@ -44,9 +44,7 @@ import org.jboss.resteasy.reactive.RestResponse
 @Authenticated
 @Extension(name = "x-smallrye-profile-org", value = "")
 @Path("/organisation")
-class OrganisationResource @Inject constructor(
-    private val organisationService: OrganisationService,
-) {
+class OrganisationResource @Inject constructor(private val organisationService: OrganisationService) {
     /**
      * Get an organisation, hydrating the related data named by the caller.
      *
@@ -59,9 +57,7 @@ class OrganisationResource @Inject constructor(
      */
     @GET
     @Produces(APPLICATION_JSON_UTF8)
-    fun get(
-        @RestQuery hydrate: Set<OrganisationHydration>,
-    ): Uni<RestResponse<Organisation>> =
+    fun get(@RestQuery hydrate: Set<OrganisationHydration>): Uni<RestResponse<Organisation>> =
         organisationService.get(hydrate)
             .onItem().transform { data -> RestResponse.ok(data) }
 

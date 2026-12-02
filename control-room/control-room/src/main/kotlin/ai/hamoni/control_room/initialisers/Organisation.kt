@@ -131,7 +131,8 @@ internal class InitialisationLoader(private val json: Json, private val validato
                 addAll(
                     document.others?.map {
                         if (null == it.organisation.id) {
-                            it.organisation.id = UUID.randomUUID() // FIXME: time ordered from the default for indexes.
+                            // FIXME: time ordered from the default for indexes.
+                            it.organisation.id = UUID.randomUUID()
                         }
                         it
                     } ?: emptyList()
@@ -183,8 +184,7 @@ class OrganisationInitialiser @Inject internal constructor(
                         Uni.createFrom().failure { FileNotFoundException("organisation defaults '$path' not found") }
                     }
                 }
-        }
-        ?: Uni.createFrom().failure { FileNotFoundException("no organisation defaults specified") }
+        } ?: Uni.createFrom().failure { FileNotFoundException("no organisation defaults specified") }
 
     /**
      * Load and validate the initialisation document, returning the organisation sections it describes.
