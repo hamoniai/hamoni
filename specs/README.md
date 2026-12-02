@@ -71,11 +71,13 @@ be **complete and reviewed before** the implementation approach is written.
   them, and hands back the **screen summary** for the spec and the approach.
 - **Only the technical planner updates the implementation approach**, and only
   after the screens are complete for a UI feature.
-- The **solution architect** may also update `ARCHITECTURE-DECISIONS.md`,
-  `API-AND-DATABASE.md` and `CODING-STANDARDS.md` when a rule genuinely changes.
-  The coding standards may be updated **independently** — for example, in
-  response to a new pattern. The **Build team** also updates them in a separate
-  workflow, usually on the user's instruction when a pattern they dislike appears.
+- The **solution architect** reviews the spec and records **proposed** changes to
+  `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and `CODING-STANDARDS.md` in
+  the spec's §12. The design **never edits** those documents; the implementation
+  plan carries the approved changes, and they are applied with the build. The
+  coding standards may still be updated **independently** by the Build team in a
+  separate workflow, usually on the user's instruction when a pattern they dislike
+  appears.
 - **The plan team never edits code.**
 
 ## Design references
@@ -126,7 +128,11 @@ Every section of `SPEC-TEMPLATE.md` is filled, or explicitly recorded as a risk:
 11. **testing scenarios** — both positive and negative;
 12. **risks, edge cases and assumptions** — anything that cannot be evaluated now;
 13. **exceptions to the architecture** — accepted deviations, with the reason and
-    the user's decision.
+    the user's decision;
+14. **proposed changes to the governing documents** — the changes this feature
+    proposes to `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and/or
+    `CODING-STANDARDS.md`, recorded as proposals in §12. The design never edits
+    those documents; the implementation plan carries them.
 
 The spec references the standards it obeys: `CODING-STANDARDS.md`,
 `ARCHITECTURE-DECISIONS.md` and `API-AND-DATABASE.md`.

@@ -19,7 +19,19 @@
 
 <One paragraph: what the feature is and why it exists.>
 
-## 2 · Functional description
+## 2 · Scope
+
+**In scope:** <the decisions and behaviour this feature must deliver.>
+
+**Out of scope:** <what this feature deliberately does not cover. This list is the
+guard against verbiage: if it is not needed to build this feature, it is out.>
+
+## 3 · Relevant ADRs
+
+<The existing decisions this feature relies on, by ID. Do not restate them; the
+records are the reference. New or changed decisions are proposed in §14.>
+
+## 4 · Functional description
 
 <What the feature does, in the vocabulary of the product.>
 
@@ -28,32 +40,35 @@ owner — and which of them this is primarily for.>
 
 **Screens:** <Whether the feature is UI-facing and the screens and states it
 needs — or "none: backend only". The plan lead decides; the screens the designer
-produces are recorded in §5.>
+produces are recorded in §7.>
 
-## 3 · Start and end states
+## 5 · Start and end states
 
 - **Start:** <the state of the system and the person before the feature.>
 - **End:** <the state after.>
 
-## 4 · Architectural changes
+## 6 · Architectural changes
 
-### 4.1 Software structure
+### 6.1 Software architecture
 
-<Which projects, files and modules change, and what to do in each.>
+<The software architecture: the beans, their responsibilities and the flow. The
+detailed class and file changes belong in the implementation plan, where they must
+be prescriptive.>
 
-### 4.2 Data models
+### 6.2 Data models
 
-<Tables, fields, keys, relationships — or "none".>
+<The entities and their purpose. Fields, annotations and settings keys belong in
+the implementation plan.>
 
-### 4.3 State flows
+### 6.3 State flows
 
-<Any process, activity or session state that changes — or "none".>
+<Each flow separately; do not mix different flows.>
 
-### 4.4 API contracts
+### 6.4 API contracts
 
-<Resources, methods, payloads, errors — or "none".>
+<New or changed APIs — or "none".>
 
-## 5 · Screens
+## 7 · Screens
 
 <For a UI feature: the screens the UI/UX designer produced, recorded from the
 designer's screen summary. A backend-only feature records "none".>
@@ -65,46 +80,55 @@ designer's screen summary. A backend-only feature records "none".>
 <Any update to the requirements, assumptions, data model, API or architecture that
 became evident during the design, and the decision taken.>
 
-## 6 · Requirements
+## 8 · Requirements
 
 Requirements use **RFC 2119** keywords: **MUST**, **MUST NOT**, **SHOULD**,
 **SHOULD NOT**, **MAY**.
 
-### 6.1 Functional requirements
+### 8.1 Functional requirements
 
 - <The system MUST …>
 - <The system SHOULD …>
 
-### 6.2 Non-functional requirements
+### 8.2 Non-functional requirements
 
 - <Performance / scalability / availability / accessibility / localisation …>
 
-## 7 · Pre- and post-conditions
+## 9 · Pre- and post-conditions
 
 - **Pre-conditions:** <what must be true before.>
 - **Post-conditions:** <what must be true after.>
 
-## 8 · Security
+## 10 · Security
 
-<Which roles may access what, and which actions each may perform. Reference the
-security model and the organisation isolation.>
+<The security model: the general rule and the per-entity matrices, kept here to
+verify the entity annotations. The long-running documentation is generated from
+the annotations. Reference the existing isolation decisions; do not restate them.>
 
-## 9 · Testing scenarios
+## 11 · Testing scenarios
 
-### 9.1 Positive
+### 11.1 Positive
 
 - <A valid path that must succeed.>
 
-### 9.2 Negative
+### 11.2 Negative
 
 - <An invalid or unauthorised path that must fail as specified.>
 
-## 10 · Risks, edge cases and assumptions
+## 12 · Risks, edge cases and assumptions
 
 <Anything that is assumed, cannot be evaluated now, or is a known edge. Each item
 says what would resolve it.>
 
-## 11 · Exceptions to the architecture
+## 13 · Exceptions to the architecture
 
 <Any accepted deviation from a decision, with its reason and the user's decision —
 or "none".>
+
+## 14 · Proposed changes to the governing documents
+
+<Changes this feature proposes to `ARCHITECTURE-DECISIONS.md`,
+`API-AND-DATABASE.md` and/or `CODING-STANDARDS.md`, recorded here as proposals.
+The design **never edits** those documents; the implementation plan carries the
+approved changes, and they are applied with the build. One bullet per proposed
+change, naming the document and the section/record it would add or refine.>

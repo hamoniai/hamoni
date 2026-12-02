@@ -181,9 +181,12 @@ val jsonSchemaExportTask =
     }
 
 /**
- * Regenerate the schema before dev mode starts. Both database variants are generated because the cost is small,
- * and it keeps the generated SQL and the entity model in step.
+ * Regenerate the schema before dev mode or test starts. Both database variants are generated because the cost is
+ * small, and it keeps the generated SQL and the entity model in step.
  */
 tasks.named("quarkusDev") {
+    dependsOn(sqlSchemaExportTask, jsonSchemaExportTask)
+}
+tasks.named("test") {
     dependsOn(sqlSchemaExportTask, jsonSchemaExportTask)
 }
