@@ -48,33 +48,31 @@ import kotlin.io.path.createDirectories
 @QuarkusMain(name = "sql-schema-export")
 @ApplicationScoped
 @IfBuildProfile("sql-schema-export")
-class SchemaExportCommand
-    @Inject
-    constructor(
-        private val schemaExportService: SchemaExportService,
-    ) : QuarkusApplication {
-        private val logger = Logger.getLogger(SchemaExportCommand::class.java)
+class SchemaExportCommand @Inject constructor(
+    private val schemaExportService: SchemaExportService,
+) : QuarkusApplication {
+    private val logger = Logger.getLogger(SchemaExportCommand::class.java)
 
-        companion object {
-            @JvmStatic
-            fun main(args: Array<String>) {
-                // The command runs as a normal application; the dev profile is only used for its datasource config.
-                LaunchMode.set(LaunchMode.NORMAL)
-                Quarkus.run(SchemaExportCommand::class.java, *args)
-                // The application otherwise keeps a thread pool alive and prevents the JVM from exiting.
-                Quarkus.asyncExit()
-            }
-        }
-
-        /**
-         * Run the export, returning zero when both scripts were written.
-         */
-        override fun run(vararg args: String): Int {
-            schemaExportService.export()
-                .forEach { logger.infof("Generated schema migration: %s", it) }
-            return 0
+    companion object {
+        @JvmStatic
+        fun main(args: Array<String>) {
+            // The command runs as a normal application; the dev profile is only used for its datasource config.
+            LaunchMode.set(LaunchMode.NORMAL)
+            Quarkus.run(SchemaExportCommand::class.java, *args)
+            // The application otherwise keeps a thread pool alive and prevents the JVM from exiting.
+            Quarkus.asyncExit()
         }
     }
+
+    /**
+     * Run the export, returning zero when both scripts were written.
+     */
+    override fun run(vararg args: String): Int {
+        schemaExportService.export()
+            .forEach { logger.infof("Generated schema migration: %s", it) }
+        return 0
+    }
+}
 
 /**
  * Generate the platform and organisation schema migration scripts from the JPA
@@ -82,87 +80,85 @@ class SchemaExportCommand
  */
 @ApplicationScoped
 @IfBuildProfile("sql-schema-export")
-class SchemaExportService
-    @Inject
-    constructor(
-        private val sessionFactory: SessionFactory,
-        @param:ConfigProperty(name = "quarkus.application.version")
-        private val applicationVersion: String,
-        @param:ConfigProperty(name = "hamoni.sql-schema-export.db-kind")
-        private val databaseKind: String,
-        @param:ConfigProperty(name = "hamoni.sql-schema-export.output-directory")
-        private val outputDirectory: String,
-    ) {
-        /**
-         * Export both schemas sequentially.
-         *
-         * @return the files that were written, in export order
-         */
-        fun export(): List<Path> {
-            val migrationVersion = flywayVersion(applicationVersion)
-            val outputRoot = Paths.get(outputDirectory).toAbsolutePath().normalize()
+class SchemaExportService @Inject constructor(
+    private val sessionFactory: SessionFactory,
+    @param:ConfigProperty(name = "quarkus.application.version")
+    private val applicationVersion: String,
+    @param:ConfigProperty(name = "hamoni.sql-schema-export.db-kind")
+    private val databaseKind: String,
+    @param:ConfigProperty(name = "hamoni.sql-schema-export.output-directory")
+    private val outputDirectory: String,
+) {
+    /**
+     * Export both schemas sequentially.
+     *
+     * @return the files that were written, in export order
+     */
+    fun export(): List<Path> {
+        val migrationVersion = flywayVersion(applicationVersion)
+        val outputRoot = Paths.get(outputDirectory).toAbsolutePath().normalize()
 
-            // Always export both scopes in one run. Platform first, organisation second.
-            return listOf(SchemaScope.PLATFORM, SchemaScope.ORGANISATION).map { scope ->
-                val path =
-                    outputRoot
-                        .resolve(scope.directoryName)
-                        .resolve(databaseKind)
-                        .resolve("V${migrationVersion}__schema.sql")
+        // Always export both scopes in one run. Platform first, organisation second.
+        return listOf(SchemaScope.PLATFORM, SchemaScope.ORGANISATION).map { scope ->
+            val path =
+                outputRoot
+                    .resolve(scope.directoryName)
+                    .resolve(databaseKind)
+                    .resolve("V${migrationVersion}__schema.sql")
 
-                path.parent.createDirectories()
-                path.bufferedWriter(Charsets.UTF_8).use {
-                    writeHeader(it, scope, migrationVersion)
+            path.parent.createDirectories()
+            path.bufferedWriter(Charsets.UTF_8).use {
+                writeHeader(it, scope, migrationVersion)
 
-                    val properties = sessionFactory.properties
+                val properties = sessionFactory.properties
 
-                    // Set the Jakarta-namespace Hibernate properties on the live session factory for this one-shot
-                    // command. They cannot live in application.properties because Quarkus would run schema generation
-                    // at startup, and the filter and target change for each database and scope.
-                    properties[AvailableSettings.JAKARTA_HBM2DDL_DATABASE_ACTION] = Action.NONE
-                    properties[AvailableSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION] = Action.CREATE_ONLY
-                    properties[AvailableSettings.JAKARTA_HBM2DDL_SCRIPTS_CREATE_TARGET] = it
-                    properties[AvailableSettings.FORMAT_SQL] = true
-                    properties[AvailableSettings.HBM2DDL_FILTER_PROVIDER] = scope.filterProvider.name
+                // Set the Jakarta-namespace Hibernate properties on the live session factory for this one-shot
+                // command. They cannot live in application.properties because Quarkus would run schema generation
+                // at startup, and the filter and target change for each database and scope.
+                properties[AvailableSettings.JAKARTA_HBM2DDL_DATABASE_ACTION] = Action.NONE
+                properties[AvailableSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION] = Action.CREATE_ONLY
+                properties[AvailableSettings.JAKARTA_HBM2DDL_SCRIPTS_CREATE_TARGET] = it
+                properties[AvailableSettings.FORMAT_SQL] = true
+                properties[AvailableSettings.HBM2DDL_FILTER_PROVIDER] = scope.filterProvider.name
 
-                    // `schemaManager.create()` copies the root properties with the database action already set, so
-                    // the contributor-specific actions must match the root actions or the script target is bypassed.
-                    listOf("orm").forEach { contributor ->
-                        properties["${AvailableSettings.JAKARTA_HBM2DDL_DATABASE_ACTION}.$contributor"] = Action.NONE
-                        properties["${AvailableSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION}.$contributor"] =
-                            Action.CREATE_ONLY
-                    }
-
-                    // false: do not create database schemas; Flyway creates the schema and applies the script.
-                    sessionFactory.schemaManager.create(false)
+                // `schemaManager.create()` copies the root properties with the database action already set, so
+                // the contributor-specific actions must match the root actions or the script target is bypassed.
+                listOf("orm").forEach { contributor ->
+                    properties["${AvailableSettings.JAKARTA_HBM2DDL_DATABASE_ACTION}.$contributor"] = Action.NONE
+                    properties["${AvailableSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION}.$contributor"] =
+                        Action.CREATE_ONLY
                 }
-                path
-            }
-        }
 
-        /**
-         * Write the generated-file header before Hibernate appends the DDL.
-         *
-         * The same writer is passed to Hibernate as the script target, so the header
-         * remains at the top of the file.
-         */
-        private fun writeHeader(
-            writer: BufferedWriter,
-            scope: SchemaScope,
-            migrationVersion: String,
-        ) {
-            writer.write(
-                """
-                -- Generated by the Hamoni schema export command from the JPA model.
-                -- Application version: $applicationVersion
-                -- Migration version: $migrationVersion
-                -- Schema: ${scope.directoryName}
-                -- Database: $databaseKind
-                -- Do not edit this file by hand. Regenerate it with the schema export command.
-                """.trimIndent() + "\n"
-            )
+                // false: do not create database schemas; Flyway creates the schema and applies the script.
+                sessionFactory.schemaManager.create(false)
+            }
+            path
         }
     }
+
+    /**
+     * Write the generated-file header before Hibernate appends the DDL.
+     *
+     * The same writer is passed to Hibernate as the script target, so the header
+     * remains at the top of the file.
+     */
+    private fun writeHeader(
+        writer: BufferedWriter,
+        scope: SchemaScope,
+        migrationVersion: String,
+    ) {
+        writer.write(
+            """
+            -- Generated by the Hamoni schema export command from the JPA model.
+            -- Application version: $applicationVersion
+            -- Migration version: $migrationVersion
+            -- Schema: ${scope.directoryName}
+            -- Database: $databaseKind
+            -- Do not edit this file by hand. Regenerate it with the schema export command.
+            """.trimIndent() + "\n"
+        )
+    }
+}
 
 /**
  * Reduce the application version to a version Flyway accepts.
