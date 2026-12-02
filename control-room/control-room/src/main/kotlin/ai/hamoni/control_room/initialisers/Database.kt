@@ -59,119 +59,117 @@ const val COMMON_PATH = "common"
  */
 @ApplicationScoped
 @IfBuildProperty(name = "quarkus.flyway.enabled", stringValue = "true", enableIfMissing = true)
-class DatabaseUpdater
-    @Inject
-    constructor(
-        private val platformConfig: PlatformConfig,
-        private val dataSource: DataSource,
-        private val defaultFlywayContainer: FlywayContainer,
-        @param:ConfigProperty(name = "quarkus.datasource.db-kind")
-        private val dataSourceKind: String,
-    ) {
-        /**
-         * Discover the existing organisation schemas.
-         *
-         * Hibernate does not expose the schema list, and this is very early in the boot cycle, so the blocking
-         * driver is used directly.
-         */
-        private fun discoverOrganisationSchemas(): MutableSet<String> =
-            try {
-                val organisationIds = mutableSetOf<String>()
-                dataSource.connection.use { connection ->
-                    connection.metaData.schemas.use { schemas ->
-                        while (schemas.next()) {
-                            schemas.getString("TABLE_SCHEM")?.takeIf { it.isValidUuid() }?.also {
-                                organisationIds.add(it)
-                            }
+class DatabaseUpdater @Inject constructor(
+    private val platformConfig: PlatformConfig,
+    private val dataSource: DataSource,
+    private val defaultFlywayContainer: FlywayContainer,
+    @param:ConfigProperty(name = "quarkus.datasource.db-kind")
+    private val dataSourceKind: String,
+) {
+    /**
+     * Discover the existing organisation schemas.
+     *
+     * Hibernate does not expose the schema list, and this is very early in the boot cycle, so the blocking
+     * driver is used directly.
+     */
+    private fun discoverOrganisationSchemas(): MutableSet<String> =
+        try {
+            val organisationIds = mutableSetOf<String>()
+            dataSource.connection.use { connection ->
+                connection.metaData.schemas.use { schemas ->
+                    while (schemas.next()) {
+                        schemas.getString("TABLE_SCHEM")?.takeIf { it.isValidUuid() }?.also {
+                            organisationIds.add(it)
                         }
                     }
                 }
-                organisationIds
-            } catch (e: SQLException) {
-                ResourceLogger.LOGGER.schemaQueryError(e)
-                throw e
             }
+            organisationIds
+        } catch (e: SQLException) {
+            ResourceLogger.LOGGER.schemaQueryError(e)
+            throw e
+        }
 
-        /**
-         * Clone the default Flyway configuration for [scope] and bind it to [schema].
-         *
-         * The default configuration already carries a resource provider and a Java migration class provider
-         * built from the configured search paths. When both providers are set Flyway never scans locations, so
-         * the locations are cleared on the clone and the resource provider is narrowed to [scope] instead.
-         */
-        private fun migrate(scope: String, schema: String) {
-            val template = defaultFlywayContainer.flyway.configuration
+    /**
+     * Clone the default Flyway configuration for [scope] and bind it to [schema].
+     *
+     * The default configuration already carries a resource provider and a Java migration class provider
+     * built from the configured search paths. When both providers are set Flyway never scans locations, so
+     * the locations are cleared on the clone and the resource provider is narrowed to [scope] instead.
+     */
+    private fun migrate(scope: String, schema: String) {
+        val template = defaultFlywayContainer.flyway.configuration
 
-            val flyway =
-                Flyway.configure()
-                    .configuration(template)
-                    .dataSource(dataSource)
-                    .defaultSchema(schema)
-                    .schemas(schema)
-                    .locations(*emptyArray<String>())
-                    .resourceProvider(
-                        FilteringResourceProvider(
-                            template.resourceProvider,
-                            scope,
-                            dataSourceKind
-                        )
+        val flyway =
+            Flyway.configure()
+                .configuration(template)
+                .dataSource(dataSource)
+                .defaultSchema(schema)
+                .schemas(schema)
+                .locations(*emptyArray<String>())
+                .resourceProvider(
+                    FilteringResourceProvider(
+                        template.resourceProvider,
+                        scope,
+                        dataSourceKind
                     )
-                    .load()
+                )
+                .load()
 
-            try {
-                flyway.migrate()
-            } catch (e: FlywayException) {
-                ResourceLogger.LOGGER.databaseMigrationError(schema, e)
-                throw e
-            }
-        }
-
-        /**
-         * Bind the migration to the Quarkus startup.
-         */
-        @Suppress("unused")
-        fun onStart(
-            @Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE) @Suppress("UNUSED_PARAMETER") event: StartupEvent,
-        ) {
-            updatePlatform()
-
-            // Create a set of organisations to update.
-            val organisationIds = discoverOrganisationSchemas()
-
-            // Special catch, if the default schema is not already created, and there is no initialiser script, do not
-            // create it. It may be a mistake. The Organisation initialiser will actually report and throw the error.
-            // We check this because if there is an initialiser, then we want to add the schema so that it is
-            // created/upgraded which is essentially a first load scenario.
-            val defaultOrganisationId = platformConfig.defaultOrganisation().id().toString()
-            if (defaultOrganisationId !in organisationIds &&
-                !platformConfig.defaultOrganisation().config().orElse(null).isNullOrBlank()
-            ) {
-                organisationIds.add(defaultOrganisationId)
-            }
-
-            // Enumerate over all the organisation schemas. If there is a failure, then fail all.
-            organisationIds.forEach { updateOrganisation(it) }
-        }
-
-        /**
-         * Create or migrate the schema for [organisationId].
-         *
-         * This is used at startup for every organisation that already has a schema, and by provisioning when a
-         * new organisation is created.
-         *
-         * @param organisationId the organisation whose schema should be created or migrated
-         */
-        fun updateOrganisation(organisationId: String) {
-            migrate(scope = ORGANISATION_SCHEMA, schema = organisationId)
-        }
-
-        /**
-         * Create or migrate the platform schema.
-         */
-        private fun updatePlatform() {
-            migrate(scope = PLATFORM_SCHEMA, schema = PLATFORM_SCHEMA)
+        try {
+            flyway.migrate()
+        } catch (e: FlywayException) {
+            ResourceLogger.LOGGER.databaseMigrationError(schema, e)
+            throw e
         }
     }
+
+    /**
+     * Bind the migration to the Quarkus startup.
+     */
+    @Suppress("unused")
+    fun onStart(
+        @Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE) @Suppress("UNUSED_PARAMETER") event: StartupEvent,
+    ) {
+        updatePlatform()
+
+        // Create a set of organisations to update.
+        val organisationIds = discoverOrganisationSchemas()
+
+        // Special catch, if the default schema is not already created, and there is no initialiser script, do not
+        // create it. It may be a mistake. The Organisation initialiser will actually report and throw the error.
+        // We check this because if there is an initialiser, then we want to add the schema so that it is
+        // created/upgraded which is essentially a first load scenario.
+        val defaultOrganisationId = platformConfig.defaultOrganisation().id().toString()
+        if (defaultOrganisationId !in organisationIds &&
+            !platformConfig.defaultOrganisation().config().orElse(null).isNullOrBlank()
+        ) {
+            organisationIds.add(defaultOrganisationId)
+        }
+
+        // Enumerate over all the organisation schemas. If there is a failure, then fail all.
+        organisationIds.forEach { updateOrganisation(it) }
+    }
+
+    /**
+     * Create or migrate the schema for [organisationId].
+     *
+     * This is used at startup for every organisation that already has a schema, and by provisioning when a
+     * new organisation is created.
+     *
+     * @param organisationId the organisation whose schema should be created or migrated
+     */
+    fun updateOrganisation(organisationId: String) {
+        migrate(scope = ORGANISATION_SCHEMA, schema = organisationId)
+    }
+
+    /**
+     * Create or migrate the platform schema.
+     */
+    private fun updatePlatform() {
+        migrate(scope = PLATFORM_SCHEMA, schema = PLATFORM_SCHEMA)
+    }
+}
 
 /**
  * A filtering resource provider based on the schema and database type.
