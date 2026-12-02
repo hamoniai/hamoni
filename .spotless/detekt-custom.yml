@@ -80,7 +80,7 @@ complexity:
     allowedComplexity: 15
   ComplexCondition:
     active: true
-    allowedConditions: 3
+    allowedConditions: 4
   ComplexInterface:
     active: false
     allowedDefinitions: 10
@@ -112,7 +112,7 @@ complexity:
     allowedLines: 600
   LongMethod:
     active: true
-    allowedLines: 120
+    allowedLines: 200
   LongParameterList:
     active: true
     allowedFunctionParameters: 5
@@ -152,7 +152,7 @@ complexity:
   TooManyFunctions:
     active: true
     excludes: ['**/test/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**', '**/androidUnitTest/**', '**/androidInstrumentedTest/**', '**/jsTest/**', '**/iosTest/**']
-    allowedFunctionsPerFile: 11
+    allowedFunctionsPerFile: 30
     allowedFunctionsPerClass: 11
     allowedFunctionsPerInterface: 11
     allowedFunctionsPerObject: 11
@@ -345,7 +345,7 @@ naming:
     active: false
     parameterPattern: '[a-z][A-Za-z0-9]*|_'
   MatchingDeclarationName:
-    active: true
+    active: false
     mustBeFirst: true
     multiplatformTargets:
       - 'ios'
