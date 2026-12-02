@@ -36,9 +36,9 @@ import io.quarkus.security.Authenticated
 import io.quarkus.security.identity.SecurityIdentity
 import io.smallrye.mutiny.Uni
 import jakarta.data.exceptions.EmptyResultException
-import jakarta.persistence.NoResultException
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
+import jakarta.persistence.NoResultException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.*
@@ -76,7 +76,7 @@ class AuthenticationService @Inject constructor(private val oidcSession: OidcSes
 @RegisterForReflection
 class AuthenticationProfileService @Inject internal constructor(
     private val authenticationProfileRepository: AuthenticationProfile.Repo,
-    private val platformAuthoriser: PlatformAuthoriser
+    private val platformAuthoriser: PlatformAuthoriser,
 ) {
     /**
      * Create a new authentication profile.
@@ -100,7 +100,7 @@ class AuthenticationProfileService @Inject internal constructor(
                 ServiceException(::create, "Incomplete id information in authentication profile")
             )
         } else {
-            SessionOperations.withStatelessTransaction { ->
+            SessionOperations.withStatelessTransaction { _ ->
                 platformAuthoriser.checkObjectCreate(authenticationProfile)
                     .onItem().transformToUni {
                         authenticationProfileRepository.insert(authenticationProfile)
@@ -118,7 +118,7 @@ class AuthenticationProfileService @Inject internal constructor(
      */
     fun get(hydrate: Set<AuthenticationProfileHydration> = emptySet()): Uni<AuthenticationProfile> =
         platformAuthoriser.getAuthenticationProfileId()?.let { apId ->
-            SessionOperations.withStatelessTransaction { ->
+            SessionOperations.withStatelessTransaction { _ ->
                 platformAuthoriser.checkObjectRead<AuthenticationProfile>(apId)
                     .onItem().transformToUni {
                         authenticationProfileRepository.dynamicScopeFind(apId, hydrate)
@@ -137,7 +137,7 @@ class AuthenticationProfileService @Inject internal constructor(
      * Safe to do a direct update, sensitive fields are not updatable with the default update.
      */
     fun updatePersonalInformation(profile: AuthenticationProfile): Uni<AuthenticationProfile> =
-        SessionOperations.withStatelessTransaction { ->
+        SessionOperations.withStatelessTransaction { _ ->
             // To get update, the current identity needs to be the owner
             platformAuthoriser.checkObjectUpdate(profile)
                 .onItem().transformToUni {
@@ -168,7 +168,6 @@ class ConfigurationService @Inject constructor(
      * If multi-organisation mode enabled.
      */
     val isMultiOrganisation: Boolean = multiOrganisationConfig.enabled()
-
 }
 
 /**
@@ -181,7 +180,7 @@ class ConfigurationService @Inject constructor(
 @ApplicationScoped
 @RegisterForReflection
 class IdentityProviderIndexService @Inject internal constructor(
-    private val identityProviderIndexRepository: IdentityProviderIndex.Repo
+    private val identityProviderIndexRepository: IdentityProviderIndex.Repo,
 ) {
     /**
      * Get an index entry, within a specific scope.
