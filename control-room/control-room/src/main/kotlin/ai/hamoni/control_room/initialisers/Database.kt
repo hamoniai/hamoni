@@ -178,20 +178,14 @@ class DatabaseUpdater @Inject constructor(
  * the platform and organisation Flyway instances would otherwise all see the same set of resources. This filters
  * that list so that each migration only gets the resources for its own scope and database type.
  */
-class FilteringResourceProvider(
-    private val parent: ResourceProvider,
-    schema: String,
-    dataSourceType: String,
-) : ResourceProvider {
+class FilteringResourceProvider(private val parent: ResourceProvider, schema: String, dataSourceType: String) :
+    ResourceProvider {
     private val commonPath = "/$schema/${COMMON_PATH}/"
     private val typePath = "/$schema/$dataSourceType/"
 
     override fun getResource(name: String): LoadableResource? = parent.getResource(name)?.takeIf { filterMatches(it) }
 
-    override fun getResources(
-        prefix: String,
-        suffixes: Array<out String>,
-    ): Collection<LoadableResource> =
+    override fun getResources(prefix: String, suffixes: Array<out String>): Collection<LoadableResource> =
         parent
             .getResources(prefix, suffixes)
             .filter { filterMatches(it) }
