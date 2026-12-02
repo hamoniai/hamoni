@@ -39,7 +39,7 @@ import org.hibernate.annotations.UuidGenerator
 import java.time.Instant
 import java.util.UUID
 
-/**
+/*
  * Common entity definitions in here.
  *
  * In these classes, we are not using any WithId parents, they are too problematic in Kotlin.

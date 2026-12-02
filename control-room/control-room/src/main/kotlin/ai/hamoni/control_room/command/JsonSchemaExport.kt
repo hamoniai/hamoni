@@ -176,9 +176,6 @@ constructor(
     }
 
     /**
-     * Add the identifier required by a non-default organisation.
-     */
-    /**
      * The organisation schema with an optional, caller-supplied identifier. The API schema strips
      * read-only fields (including the id), so the initialisation variant is a static definition.
      * The id is intentionally not added to `required`.
