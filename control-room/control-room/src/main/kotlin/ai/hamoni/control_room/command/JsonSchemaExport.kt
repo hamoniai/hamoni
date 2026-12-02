@@ -318,60 +318,62 @@ constructor(
     /**
      * Collect the names of every `components/schemas` reference in [element].
      */
-    private fun references(element: JsonElement): Set<String> = when (element) {
-        is JsonObject -> {
-            element.entries.flatMap { (key, value) ->
-                if (key == "\$ref") {
-                    val reference = (value as? JsonPrimitive)?.contentOrNull
-                    if (reference != null && reference.startsWith(REF_PREFIX)) {
-                        listOf(reference.removePrefix(REF_PREFIX))
+    private fun references(element: JsonElement): Set<String> =
+        when (element) {
+            is JsonObject -> {
+                element.entries.flatMap { (key, value) ->
+                    if (key == "\$ref") {
+                        val reference = (value as? JsonPrimitive)?.contentOrNull
+                        if (reference != null && reference.startsWith(REF_PREFIX)) {
+                            listOf(reference.removePrefix(REF_PREFIX))
+                        } else {
+                            emptyList()
+                        }
                     } else {
-                        emptyList()
+                        references(value).toList()
                     }
-                } else {
-                    references(value).toList()
-                }
-            }.toSet()
-        }
+                }.toSet()
+            }
 
-        is JsonArray -> {
-            element.flatMap { references(it) }.toSet()
-        }
+            is JsonArray -> {
+                element.flatMap { references(it) }.toSet()
+            }
 
-        else -> {
-            emptySet()
+            else -> {
+                emptySet()
+            }
         }
-    }
 
     /**
      * Rewrite `components/schemas` references to `$defs` references.
      */
-    private fun rewriteReferences(element: JsonElement): JsonElement = when (element) {
-        is JsonObject -> {
-            JsonObject(
-                element.mapValues { (key, value) ->
-                    if (key == "\$ref") {
-                        val reference = (value as? JsonPrimitive)?.contentOrNull
-                        if (reference != null && reference.startsWith(REF_PREFIX)) {
-                            JsonPrimitive("#/\$defs/${reference.removePrefix(REF_PREFIX)}")
+    private fun rewriteReferences(element: JsonElement): JsonElement =
+        when (element) {
+            is JsonObject -> {
+                JsonObject(
+                    element.mapValues { (key, value) ->
+                        if (key == "\$ref") {
+                            val reference = (value as? JsonPrimitive)?.contentOrNull
+                            if (reference != null && reference.startsWith(REF_PREFIX)) {
+                                JsonPrimitive("#/\$defs/${reference.removePrefix(REF_PREFIX)}")
+                            } else {
+                                value
+                            }
                         } else {
-                            value
+                            rewriteReferences(value)
                         }
-                    } else {
-                        rewriteReferences(value)
                     }
-                }
-            )
-        }
+                )
+            }
 
-        is JsonArray -> {
-            JsonArray(element.map { rewriteReferences(it) })
-        }
+            is JsonArray -> {
+                JsonArray(element.map { rewriteReferences(it) })
+            }
 
-        else -> {
-            element
+            else -> {
+                element
+            }
         }
-    }
 }
 
 /**
