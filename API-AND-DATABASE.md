@@ -346,6 +346,16 @@ the schema is part of the query's identity.
 - A missing or wrong tenant selection is a **defect**, exactly as a missing
   filter was under the earlier rule (ADR-0025).
 
+**The organisation row and its state.** Each organisation schema holds exactly
+one `organisation` row. Its derived state is `NOT_CREATED` when the schema does
+not exist, `NOT_INITIALISED` when the schema exists but the row does not, `ACTIVE`
+or `DISABLED` from the row's `enabled` flag, and `ERROR` when there is more than
+one row — the organisation is then locked out as corrupt. The state query is
+deliberately **not** filtered by organisation identifier: a filter would select
+one row and hide that corruption. The identifier is used only as a value against
+`INFORMATION_SCHEMA`, never as a schema or an SQL identifier; the tenant schema is
+selected only through the `<tenant>` placeholder rewrite.
+
 For organisation-to-organisation access this makes isolation structural rather
 than a discipline a developer must remember. The platform identity read below is
 the single permitted cross-schema reach.

@@ -295,6 +295,9 @@ Do not:
 - Write a custom validator for a rule Bean Validation can express (§11).
 - Duplicate a path, header or query-parameter literal instead of using its
   constant (§16.6).
+- **Extract a single-use method only to clarify.** A short helper with one caller
+  is an anti-pattern unless it materially simplifies a complex function or makes
+  the caller's intent clearer; otherwise inline it.
 
 ---
 
@@ -365,6 +368,9 @@ Do not:
   not need one.
 - **Hydration options are named after the fields they hydrate.** A `config`
   option is not acceptable for a `configuration` field.
+- **Injected service and repository constructors are `internal`.** CDI still
+  injects them, but the constructor is not part of the public surface; expose
+  behaviour, not the collaborators.
 
 ## 10. Persistence
 
@@ -373,6 +379,14 @@ Do not:
   every schema change is a new, forward-only migration file, and an applied
   migration is never edited (ADR-0035).
 - **Transactions are explicit and short.** No remote call inside a transaction.
+- **Use `SessionOperations` for the session and transaction.** Start with
+  `SessionOperations.withStatelessSession`; upgrade to
+  `SessionOperations.withStatelessTransaction` when the operation writes. The
+  stateless transaction joins an existing stateless transaction on the same
+  request context, so nested service calls share one boundary. Do not open a
+  `Mutiny.SessionFactory` session or transaction directly: the repository
+  operations resolve their session from the Quarkus context, and a separate
+  factory session is a different session and transaction.
 - **Optimistic locking** on aggregates that can be edited concurrently; surface a
   conflict as a domain outcome, not a server error.
 - **Queries are declared on the entity and executed by the repository.**
@@ -612,37 +626,53 @@ Do not:
 
 ### 16.6 Structure and literals
 
-- Structure every test as Given-When-Then, with separate `// Given`, `// When`
-  and `// Then` sections. Leave the section and a blank line where there is no
+Every Quarkus test starts from this template:
+
+```kotlin
+@QuarkusTest
+@TestProfile(WithDatabaseProfile::class) // only when the test needs the database
+class ClassNameTest : ControlRoomTest() {
+    @Inject
+    lateinit var currentIdentityAssociation: CurrentIdentityAssociation // inject collaborators as needed
+
+    @DisplayName("<method>/<state or condition>: description")
+    @RunOnVertxContext
+    @Test
+    @TestSecurity
+    // @TestSecurity(user = ID_ATTRIBUTE_SYSTEM) // Variant for requesting a specific identity
+    // @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING) // activate specific platform roles
+    fun methodNameTest(asserter: UniAsserter) {
+        // Given
+
+        // When
+        val supplier = { Uni.createFrom().item(Unit) }
+
+        // Then
+        asserter.assertThat(supplier) { assertThat(it).isNotNull }
+    }
+}
+```
+
+- **Structure.** Keep `// Given`, `// When` and `// Then` as separate sections, with a
+  blank line between them. Leave the section and a blank line where there is no
   activity.
-- Use existing constants for paths, header names and query-parameter names. Do
-  not duplicate them as literals in tests.
-- Name tests using `@DisplayName`; the Kotlin method name must remain a legal
-  identifier. For authorisation tests use the pattern
-  `<method>/<authorised|unauthorised>: <objective>`. The objective states the
-  expected or unacceptable scenario in business terms — for example
-  `fail on unknown identity provider` — not a technical description of the
-  input or exception.
-
-  ```kotlin
-  @Test
-  @DisplayName("getIdentityProviderById/unauthorised: fail on unknown identity provider")
-  fun getIdentityProviderByIdUnauthorisedUnknownProvider() {
-      // Given
-      ...
-
-      // When
-      ...
-
-      // Then
-      ...
-  }
-  ```
+- **Display name.** Name every test with `@DisplayName`; the Kotlin method name
+  must remain a legal identifier. Use `<method>/<state or condition>: <objective>`.
+  For authorisation tests use `<method>/<authorised|unauthorised>: <objective>`.
+  The objective states the expected or unacceptable scenario in business terms —
+  for example `fail on unknown identity provider` — not a technical description of
+  the input or exception.
+- **Security.** `@TestSecurity` without a user or ID is the default: security is
+  enabled and the identity is anonymous. Add `@TestSecurityRoles(...)` only when
+  the test needs specific roles, and `@TestSecurity(user = ID_ATTRIBUTE_SYSTEM)`
+  only when it needs the system identity.
+- **Literals.** Use existing constants for paths, header names and query-parameter
+  names; do not duplicate them as literals.
 - **Every domain state transition has a test.** The state models (ADR-0012,
   ADR-0013) and the pend and exception semantics (ADR-0014, ADR-0015) are the
   highest-risk areas and must be covered.
-- **ArchUnit** guards the boundaries (no dependency from one application area
-  to the other; `common/` depends on neither).
+- **ArchUnit** guards the boundaries (no dependency from one application area to
+  the other; `common/` depends on neither).
 - Deterministic tests only: no reliance on the wall clock and no sleeps; inject a
   clock.
 
@@ -683,6 +713,10 @@ Do not:
 - Test a service through RestAssured, or a repository through a service test
   (§16.1).
 - Merge Given-When-Then into one section (§16.6).
+- Split one persistence operation into a public method and a private helper for a
+  second parent caller, or make one repository method serve two parent
+  operations. One repository method expresses one parent operation; a service
+  that needs the same step composes it.
 
 ---
 
