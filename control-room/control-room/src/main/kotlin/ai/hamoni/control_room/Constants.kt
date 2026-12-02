@@ -94,7 +94,8 @@ enum class Role {
      * Obtained by manual configuration of the platform startup. This is usually a service account credential,
      * though there is nothing stopping this being assigned to any user. However, be exceptionally careful about
      * assigning this in a multi-organisation mode, it allows the configuration of the authentication underlying all
-     * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime environment.
+     * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime
+     * environment.
      *
      * Allows configuration of the authentication profiles, including enabling/disabling users. Should not be required
      * often as this area of the platform is self-administered.
@@ -108,7 +109,8 @@ enum class Role {
      * Obtained by manual configuration of the platform startup. This is usually a service account credential,
      * though there is nothing stopping this being assigned to any user. However, be exceptionally careful about
      * assigning this in a multi-organisation mode, it allows the configuration of the platform underlying all
-     * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime environment.
+     * organisations. It will not allow data access to the organisations, but can easily corrupt the runtime
+     * environment.
      *
      * Allows configuration of the environments, runners etc. It does not allow across organisation access.
      *

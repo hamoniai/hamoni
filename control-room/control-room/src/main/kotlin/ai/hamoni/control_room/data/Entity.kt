@@ -25,8 +25,10 @@ import ai.hamoni.common.platform.serialization.UUIDSerializer
 import jakarta.persistence.Column
 import jakarta.persistence.Id
 import jakarta.persistence.MappedSuperclass
+import jakarta.persistence.Version
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonTransformingSerializer
@@ -73,6 +75,12 @@ abstract class AutoKeyedEntity :
     @UpdateTimestamp
     var updated: Instant? = null
 
+    @field:AttributeScope(update = AccessScope.NONE)
+    @Column(name = "record_version", nullable = false, updatable = true, comment = "Internal version for locking")
+    @Version
+    @Transient
+    var version: Long? = null
+
     override fun toString(): String = "${this::class.simpleName}<${id}>"
 }
 
@@ -108,6 +116,12 @@ abstract class KeyedEntity :
     @Serializable(with = InstantIso8601Serializer::class)
     @UpdateTimestamp
     var updated: Instant? = null
+
+    @field:AttributeScope(update = AccessScope.NONE)
+    @Column(name = "record_version", nullable = false, updatable = true, comment = "Internal version for locking")
+    @Version
+    @Transient
+    var version: Long? = null
 
     override fun toString(): String = "${this::class.simpleName}<${id}>"
 }

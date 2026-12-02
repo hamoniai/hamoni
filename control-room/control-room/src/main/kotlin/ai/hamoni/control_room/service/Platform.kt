@@ -27,6 +27,7 @@ import ai.hamoni.control_room.checkObjectCreate
 import ai.hamoni.control_room.checkObjectRead
 import ai.hamoni.control_room.checkObjectUpdate
 import ai.hamoni.control_room.data.AuthenticationProfile
+import ai.hamoni.control_room.data.AuthenticationProfileHydration
 import ai.hamoni.control_room.data.IdentityProviderIndex
 import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.oidc.OidcSession
@@ -115,22 +116,15 @@ class AuthenticationProfileService @Inject internal constructor(
      *
      * Does not require access to any organisation. Whole profile is safe to read by the user themselves.
      */
-    fun get(hydrate: Set<AuthenticationProfileServiceHydration> = emptySet()): Uni<AuthenticationProfile> =
+    fun get(hydrate: Set<AuthenticationProfileHydration> = emptySet()): Uni<AuthenticationProfile> =
         platformAuthoriser.getAuthenticationProfileId()?.let { apId ->
             SessionOperations.withStatelessTransaction { ->
                 platformAuthoriser.checkObjectRead<AuthenticationProfile>(apId)
                     .onItem().transformToUni {
-                        // TODO: use a EntityGraph to specify which items to return.
-                        authenticationProfileRepository.findById(apId)
+                        authenticationProfileRepository.dynamicScopeFind(apId, hydrate)
                     }
-                    .onItem().transformToUni { item ->
-                        if (null == item) {
-                            Uni.createFrom().item(item)
-                        } else {
-                            Uni.createFrom().failure(
-                                EntityNotFoundException(::get, "authentication profile not found")
-                            )
-                        }
+                    .onFailure(EntityNotFoundException::class.java).transform { _ ->
+                        EntityNotFoundException(::get, "authentication profile not found")
                     }
             }
         } ?: Uni.createFrom().failure(SecurityException(::get, "authentication profile id not found"))
@@ -153,15 +147,6 @@ class AuthenticationProfileService @Inject internal constructor(
                     profile
                 }
         } ?: Uni.createFrom().failure(SecurityException(::get, "authentication profile id not found"))
-}
-
-/**
- * hydration types for AuthenticationProfileService
- */
-@Serializable
-enum class AuthenticationProfileServiceHydration {
-    @SerialName("organisations")
-    ORGANISATIONS,
 }
 
 /**

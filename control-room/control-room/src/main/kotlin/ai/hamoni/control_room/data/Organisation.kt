@@ -53,6 +53,7 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.serializer
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
 import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.hibernate.annotations.CreationTimestamp
@@ -144,6 +145,24 @@ class Organisation (
                 LOWER(TABLE_NAME) = 'organisation'
         """)
         fun checkOrganisationSchemaExists(id: UUID): Uni<Boolean>
+
+        /**
+         * A dynamically scoped find to support hydration
+         */
+        fun dynamicScopeFind(id: UUID, hydrate: Set<OrganisationHydration>): Uni<Organisation> =
+            session
+                .onItem().transformToUni { session ->
+                    session.createEntityGraph(Organisation::class.java)
+                        .apply {
+                            val descriptor = serializer<OrganisationHydration>().descriptor
+                            hydrate.forEach { h ->
+                                this.addAttributeNode<Any>(descriptor.getElementName(h.ordinal))
+                            }
+                        }
+                        .let { entityGraph ->
+                            session.get(entityGraph, id)
+                        }
+                }
 
         /**
          *
@@ -333,8 +352,7 @@ class OrganisationIdentityProvider(
     /**
      * The entity repository
      */
-    internal interface Repo : RecordRepository.Reactive.CustomId<OrganisationIdentityProvider, UUID> {
-    }
+    internal interface Repo : RecordRepository.Reactive.CustomId<OrganisationIdentityProvider, UUID>
 
     override fun hashCode(): Int = Objects.hash(id)
 

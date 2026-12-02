@@ -191,13 +191,35 @@ constructor(
     }
 
     /**
-     * Common check for a valid user. Proactive authentication disabled, so need to use this to avoid blocking
-     * the thread on resolution.
+     * The common set of permissions
      */
-    private fun checkAuthenticatedUser(): Boolean =
-        !securityIdentity.isAnonymous &&
-                (securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] == true ||
-                        securityIdentity.attributes[ID_ATTRIBUTE_ID] is UUID)
+    val relationshipToPermissionMapping: Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>> =
+        mapOf(
+            // This permission map has special cases when in multi-organisation with self-provisioning enabled.
+            Organisation::class to mapOf(
+                // Maps to the platform provisioning role
+                Relationship.STEWARD to setOf(
+                    Permission.CREATE,
+                    Permission.DELETE,
+                    Permission.READ,
+                    Permission.READ_FULL,
+                    Permission.UPDATE,
+                    Permission.UPDATE_FULL
+                ),
+                // Maps to the organisation owner (may have 'delete' if multi-tenant and self-provisioning is enabled)
+                Relationship.OWNER to setOf(
+                    Permission.READ,
+                    Permission.READ_FULL,
+                    Permission.UPDATE,
+                ),
+                // Maps to a person that is allowed to log into the organisation
+                Relationship.AFFILIATED to setOf(
+                    Permission.READ
+                ),
+                // May have 'create' if multi-tenant and self-provisioning is enabled.
+                Relationship.NONE to emptySet()
+            )
+        )
 
     /**
      * Checks read access to a specific domain object.
@@ -207,60 +229,71 @@ constructor(
      * READ_LIMITED, however the vice versa is not true.
      *
      * This is the main entry point for access control checks.
+     *
+     * FIXME: on create, need to make sure the UUID does not already exist, or make sure to pass null as the
+     * organisation.
      */
     fun checkObjectPermission(
         permission: Permission,
         clazz: KClass<out PermissibleEntity>,
         id: UUID?,
     ): Uni<Unit> =
-        if (id == null && permission != Permission.CREATE) {
-            Uni.createFrom().failure(IllegalArgumentException("id is required for permission $permission"))
+        // Make sure we have an authenticated user
+        if (securityIdentity.isAnonymous ||
+                !(securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] == true ||
+                        securityIdentity.attributes[ID_ATTRIBUTE_ID] is UUID)) {
+            Uni.createFrom().failure(NotAuthorisedException(::checkObjectPermission, "not authenticated"))
+        } else if (id == null && permission != Permission.CREATE) {
+            // And that IDs are always specified
+            Uni.createFrom().failure { IllegalArgumentException("id is required for permission '$permission'") }
         } else {
-            if (!checkAuthenticatedUser()) {
-                Uni.createFrom().failure(NotAuthorisedException(::checkObjectPermission, "not authenticated"))
-            } else {
-                when(clazz) {
-                    Organisation::class -> checkObjectPermissionOrganisation(permission, id)
-                    else -> Uni.createFrom().item(Unit)
+            getObjectRelationship(clazz, id)
+                .onItem().transformToUni { relationship ->
+                    getEffectivePermissionsForRelationshipToType(clazz, relationship)
+                        .onItem().transformToUni { permissions ->
+                            if (permission in permissions) {
+                                Uni.createFrom().item(Unit)
+                            } else {
+                                Uni.createFrom().failure {
+                                    SecurityException(
+                                        ::checkObjectPermission,
+                                        "permission $permission is not allowed on ${clazz.simpleName} by $relationship"
+                                    )
+                                }
+                            }
+                        }
                 }
-            }
         }
 
     /**
-     * Permissions check for Organisation objects
+     * Need to evaluate the types independently because a static permissions set might be augmented by a particular
+     * user/team/organisation setting. This makes this function heavy and needs to be cached against the user
+     * and organisation.
+     *
+     * TODO: Add the settings lookups, some are static config, some are dynamic based on the object settings.
      */
-    private fun checkObjectPermissionOrganisation(permission: Permission, id: UUID?): Uni<Unit> {
-        // Some catch-all checks
-        if (null == id) {
-            return Uni.createFrom().failure(
-                ServiceException(::checkObjectPermission, "id is required for all Organisation access")
+    private fun getEffectivePermissionsForRelationshipToType(
+        clazz: KClass<out PermissibleEntity>,
+        relationship: Relationship
+    ): Uni<Set<Permission>> =
+        relationshipToPermissionMapping[clazz]?.let {
+            when (clazz) {
+                // TODO: special case handling for each type
+                else -> Uni.createFrom().item(it[relationship] ?: emptySet())
+            }
+        } ?: Uni.createFrom().failure {
+            ServiceException(
+                ::checkObjectPermission,
+                "permission set for '${clazz.simpleName}' is not defined"
             )
-        } else if (id.toString() != tenantResolver.resolveTenantId()) {
-            return Uni.createFrom().failure(
-                SecurityException(::checkObjectPermission, "request access organisation outside of scope")
-            )
         }
-
-        val relationship = if (securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString())) {
-            Relationship.STEWARD
-        } else {
-            Relationship.NONE
-        }
-
-        // TODO: the owner may have delete in a multi-organisation with self-provisioning. also a person might have
-        // create in the same situation. Figure how to map these. Refactor this check into a common function.
-        val ownerPermissions = setOf(Permission.READ, Permission.READ_FULL, Permission.UPDATE)
-        return when (relationship) {
-            Relationship.STEWARD -> Uni.createFrom().item(Unit)
-            Relationship.OWNER -> permissionOrFail(permission, ownerPermissions, Organisation::class, relationship)
-            else -> permissionOrFail(permission, emptySet(), Organisation::class, relationship)
-        }
-    }
 
     /**
      * This is a special method, to check access to the organisation. It basically checks that the user
      * is authenticated and has a valid User Profile entry in the organisation. It does not check for any specific
      * permissions.
+     *
+     * TODO: should this just check Organisation/AFFIILIATED?
      */
     fun checkOrganisationAccess(): Uni<Unit> {
         // TODO check the user profile.
@@ -275,10 +308,45 @@ constructor(
 
     /**
      * Evaluate the relationship of the current user to the object.
+     *
+     * This is a router method. Each method should independently check access to the organisation, *except* where
+     * a platform role grants global access.
+     *
+     * The result of this method should be cached with multi-component cache key:
+     * <organisationId> : organisation : <organisationId> : <principalId>
+     *
      */
-    private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Relationship> {
-        TODO()
-    }
+    private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Relationship> =
+        when(clazz) {
+            is Organisation -> getObjectRelationshipOrganisation(id)
+            else -> Uni.createFrom().failure {
+                ServiceException(
+                    ::getObjectRelationship,
+                    "relationship checker for '${clazz.simpleName}' is not implemented"
+                )
+            }
+        }
+
+    /**
+     * Evaluate the relationship of the current user to the organisation.
+     */
+    private fun getObjectRelationshipOrganisation(id: UUID?): Uni<Relationship> =
+        when {
+            id == null -> Uni.createFrom().failure(
+                ServiceException(::checkObjectPermission, "id is required for all Organisation access")
+            )
+            // Create with self-provisioning may be a problem with this check because the created organisation
+            // will have a different it. However, let's see, it might need a specific security helper anyway due to
+            // the insert permissions.
+            id.toString() != tenantResolver.resolveTenantId() -> Uni.createFrom().failure(
+                SecurityException(::checkObjectPermission, "request access organisation outside of scope")
+            )
+            // Provisioning API
+            securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString()) ->
+                Uni.createFrom().item(Relationship.STEWARD)
+            // Other conditions
+            else -> Uni.createFrom().failure(NotImplementedError("TODO"))
+        }
 
     /**
      * Get the set of roles which this user has at the time of calling. This is only really used on the frontend
@@ -292,27 +360,6 @@ constructor(
         // or if they are a team manager etc.
         return Uni.createFrom().item(setOf(Role.ORG_ORGANISATION_USER, Role.ORG_ORGANISATION_OWNER)) // FIXME
     }
-
-    /**
-     * Check if a permission is in a given permission
-     */
-    private fun permissionOrFail(
-        permission: Permission,
-        allowedPermissions: Set<Permission>,
-        type: KClass<out PermissibleEntity>,
-        relationship: Relationship,
-    ): Uni<Unit> =
-        if (permission in allowedPermissions) {
-            Uni.createFrom().item(Unit)
-        } else {
-            Uni.createFrom().failure {
-                SecurityException(
-                    ::checkObjectPermission,
-                    "permission $permission is not allowed on ${type::class.simpleName} by $relationship"
-                )
-            }
-        }
-
 }
 
 /**
@@ -335,7 +382,7 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectCreate(
  * Delete permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectDelete(id: UUID): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.DELETE, T::class, null)
+    checkObjectPermission(PlatformAuthoriser.Permission.DELETE, T::class, id)
 
 /**
  * Delete permission helper for PlatformAuthoriser.checkObjectPermission

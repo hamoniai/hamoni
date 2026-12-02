@@ -71,7 +71,8 @@ class OrganisationResource
          * Get an organisation's identity providers. This service is for managing the identity providers. For the
          * un-authenticated way to get identity providers, for the login page, use '/auth/identityProviders'.
          *
-         * It should be noted that the name appears on the login page, so when choosing names for the identity providers.
+         * It should be noted that the name appears on the login page, so when choosing names for the identity
+         * providers.
          *
          * @return the organisation's identity providers. This will only return the header projection, which contains
          * non-sensitive information. To get the full information, access specifically by identifier.

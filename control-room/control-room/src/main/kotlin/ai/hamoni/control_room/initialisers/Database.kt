@@ -74,28 +74,23 @@ class DatabaseUpdater
          * Hibernate does not expose the schema list, and this is very early in the boot cycle, so the blocking
          * driver is used directly.
          */
-        private fun discoverOrganisationSchemas(): MutableSet<String> {
-            val organisationIds = mutableSetOf<String>()
+        private fun discoverOrganisationSchemas(): MutableSet<String> =
             try {
+                val organisationIds = mutableSetOf<String>()
                 dataSource.connection.use { connection ->
-                    val metaData = connection.metaData
-
-                    metaData.schemas.use { schemas ->
+                    connection.metaData.schemas.use { schemas ->
                         while (schemas.next()) {
-                            schemas.getString("TABLE_SCHEM")?.apply {
-                                if (isValidUuid()) {
-                                    organisationIds.add(this)
-                                }
+                            schemas.getString("TABLE_SCHEM")?.takeIf { it.isValidUuid() }?.also {
+                                organisationIds.add(it)
                             }
                         }
                     }
                 }
+                organisationIds
             } catch (e: SQLException) {
                 ResourceLogger.LOGGER.schemaQueryError(e)
                 throw e
             }
-            return organisationIds
-        }
 
         /**
          * Clone the default Flyway configuration for [scope] and bind it to [schema].
@@ -144,9 +139,9 @@ class DatabaseUpdater
             val organisationIds = discoverOrganisationSchemas()
 
             // Special catch, if the default schema is not already created, and there is no initialiser script, do not
-            // create it. It may be a mistake. The Organisation initialiser will actually report and throw the error. We
-            // check this because if there is an initialiser, then we want to add the schema so that it is created/upgraded
-            // which is essentially a first load scenario.
+            // create it. It may be a mistake. The Organisation initialiser will actually report and throw the error.
+            // We check this because if there is an initialiser, then we want to add the schema so that it is
+            // created/upgraded which is essentially a first load scenario.
             val defaultOrganisationId = platformConfig.defaultOrganisation().id().toString()
             if (defaultOrganisationId !in organisationIds &&
                 !platformConfig.defaultOrganisation().config().orElse(null).isNullOrBlank()

@@ -42,6 +42,7 @@ import jakarta.persistence.Transient
 import jakarta.persistence.UniqueConstraint
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KeepGeneratedSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.*
 
@@ -140,7 +141,26 @@ class AuthenticationProfile(
     /**
      * The entity repository
      */
-    internal interface Repo : RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID>
+    internal interface Repo : RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID> {
+        /**
+         * A dynamically scoped find to support hydration
+         */
+        fun dynamicScopeFind(id: UUID, hydrate: Set<AuthenticationProfileHydration>): Uni<AuthenticationProfile> =
+            session
+                .onItem().transformToUni { session ->
+                    session.createEntityGraph(AuthenticationProfile::class.java)
+                        .apply {
+                            val descriptor = kotlinx.serialization.serializer<AuthenticationProfileHydration>()
+                                .descriptor
+                            hydrate.forEach { h ->
+                                this.addAttributeNode<Any>(descriptor.getElementName(h.ordinal))
+                            }
+                        }
+                        .let { entityGraph ->
+                            session.get(entityGraph, id)
+                        }
+                }
+    }
 
     override fun hashCode(): Int = Objects.hash(issuer, issuerSubject)
 
@@ -167,6 +187,15 @@ data class AuthenticationProfileHeader(
     val email: String?,
 ) {
     constructor(c: AuthenticationProfile) : this(c.id!!, c.name, c.email)
+}
+
+/**
+ * hydration types for AuthenticationProfileService
+ */
+@Serializable
+enum class AuthenticationProfileHydration {
+    @SerialName("organisations")
+    ORGANISATIONS,
 }
 
 /**

@@ -159,13 +159,16 @@ class OrganisationService @Inject internal constructor(
      * @param hydrate the related data to attach to the organisation
      * @return the organisation with the requested data attached
      */
-    fun get(hydrate: List<OrganisationHydration> = emptyList()): Uni<Organisation> =
+    fun get(hydrate: Set<OrganisationHydration> = emptySet()): Uni<Organisation> =
         SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
             platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
-                .onItem().transform {
-                    TODO("since this is a read level, it should hide certain information?")
+                .onItem().transformToUni {
+                    organisationRepository.dynamicScopeFind(tenantUuid, hydrate)
+                }
+                .onFailure(EntityNotFoundException::class.java).transform { _ ->
+                    EntityNotFoundException(::get, "organisation not found")
                 }
         }
 
