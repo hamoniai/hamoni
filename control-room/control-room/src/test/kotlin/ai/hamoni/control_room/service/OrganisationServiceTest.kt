@@ -226,7 +226,7 @@ class OrganisationServiceTest : ControlRoomTest() {
     fun stateAuthorisedError(asserter: UniAsserter) {
         asserter.execute { service.create(organisation()) }
         asserter.execute {
-            SessionOperations.withStatelessTransaction {
+            SessionOperations.withStatelessTransaction { _ ->
                 organisationRepository.insert(
                     organisation(UUID.randomUUID(), enabled = true)
                 )
