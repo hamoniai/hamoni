@@ -21,6 +21,7 @@ import ai.hamoni.common.platform.PlatformConfig
 import ai.hamoni.control_room.ControlRoomTest
 import ai.hamoni.control_room.OrganisationTenantResolverProducer
 import ai.hamoni.control_room.SecurityHelpers
+import ai.hamoni.control_room.WithDatabaseProfile
 import ai.hamoni.control_room.data.Organisation
 import ai.hamoni.control_room.data.OrganisationState
 import ai.hamoni.control_room.exception.OrganisationInitialisationException
@@ -31,13 +32,13 @@ import io.mockk.verify
 import io.quarkus.runtime.StartupEvent
 import io.quarkus.security.identity.SecurityIdentity
 import io.quarkus.test.junit.QuarkusTest
+import io.quarkus.test.junit.TestProfile
 import io.smallrye.mutiny.Uni
 import io.vertx.mutiny.core.Vertx
 import jakarta.inject.Inject
 import kotlinx.serialization.json.Json
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.hibernate.reactive.mutiny.Mutiny
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -46,12 +47,12 @@ import java.nio.file.Path
 import java.security.Principal
 import java.util.Optional
 import java.util.UUID
-import java.util.function.Function
 
 /**
  * Behaviour of the default-organisation initialiser.
  */
 @QuarkusTest
+@TestProfile(WithDatabaseProfile::class)
 class OrganisationInitialiserTest : ControlRoomTest() {
 
     @Inject
@@ -182,18 +183,8 @@ class OrganisationInitialiserTest : ControlRoomTest() {
         val securityIdentity = mockk<SecurityIdentity>(relaxed = true)
         every { securityIdentity.principal } returns Principal { "test" }
 
-        // Run the work against a mocked stateless session, so no tenant resolution is involved.
-        val sessionFactory = mockk<Mutiny.SessionFactory>()
-        every {
-            sessionFactory.withStatelessTransaction(any<Function<Mutiny.StatelessSession, Uni<OrganisationState>>>())
-        } answers {
-            firstArg<Function<Mutiny.StatelessSession, Uni<OrganisationState>>>()
-                .apply(mockk<Mutiny.StatelessSession>(relaxed = true))
-        }
-
         return OrganisationInitialiser(
             repository,
-            sessionFactory,
             securityHelpers,
             producer,
             platformConfig(),

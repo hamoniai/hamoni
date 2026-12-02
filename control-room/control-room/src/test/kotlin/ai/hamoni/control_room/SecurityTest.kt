@@ -413,7 +413,6 @@ class SecurityHelpersTest : ControlRoomTest() {
                 organisationTenantResolverProducer,
                 mockk(relaxed = true),
                 mockk(relaxed = true),
-                mockk(relaxed = true),
                 tenantResolver,
             )
 
@@ -981,7 +980,6 @@ class SecurityHelpersIdentityProviderTest : ControlRoomTest() {
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
-                mockk(relaxed = true),
                 mockk(relaxed = true),
                 mockk(relaxed = true),
                 tenantResolver,

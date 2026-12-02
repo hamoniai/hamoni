@@ -25,6 +25,7 @@ import ai.hamoni.control_room.data.Organisation
 import ai.hamoni.control_room.data.OrganisationState
 import ai.hamoni.control_room.exception.OrganisationInitialisationException
 import io.quarkus.arc.properties.IfBuildProperty
+import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.runtime.StartupEvent
 import io.quarkus.security.identity.SecurityIdentity
 import io.quarkus.vertx.VertxContextSupport
@@ -47,7 +48,6 @@ import jakarta.interceptor.Interceptor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.eclipse.microprofile.config.inject.ConfigProperty
-import org.hibernate.reactive.mutiny.Mutiny
 import java.io.FileNotFoundException
 import java.nio.charset.StandardCharsets
 import java.util.UUID
@@ -157,7 +157,6 @@ internal class InitialisationLoader(private val json: Json, private val validato
 @IfBuildProperty(name = "quarkus.flyway.enabled", stringValue = "true", enableIfMissing = true)
 class OrganisationInitialiser @Inject internal constructor(
     private val organisationRepository: Organisation.Repo,
-    private val sessionFactory: Mutiny.SessionFactory,
     private val securityHelpers: SecurityHelpers,
     private val organisationTenantResolverProducer: OrganisationTenantResolverProducer,
     private val platformConfig: PlatformConfig,
@@ -251,7 +250,7 @@ class OrganisationInitialiser @Inject internal constructor(
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                 .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
                 .onItem().transformToUni {
-                    sessionFactory.withStatelessTransaction { _ ->
+                    SessionOperations.withStatelessTransaction { _ ->
                         organisationRepository.getOrganisationState(defaultOrganisationId)
                             .onItem().transformToUni { state ->
                                 when (state) {

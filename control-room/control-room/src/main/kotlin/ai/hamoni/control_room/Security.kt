@@ -44,6 +44,7 @@ import io.quarkus.arc.Arc
 import io.quarkus.arc.Unremovable
 import io.quarkus.hibernate.orm.PersistenceUnitExtension
 import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
+import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.oidc.IdToken
 import io.quarkus.oidc.JavaScriptRequestChecker
 import io.quarkus.oidc.OidcRequestContext
@@ -70,7 +71,6 @@ import org.eclipse.microprofile.jwt.JsonWebToken
 import org.hibernate.boot.model.naming.Identifier
 import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment
-import org.hibernate.reactive.mutiny.Mutiny
 import org.jboss.resteasy.reactive.RestResponse
 import java.util.UUID
 import java.util.function.Supplier
@@ -722,7 +722,6 @@ class SecurityHelpers @Inject constructor(
     private val identityProviderIndexService: IdentityProviderIndexService,
     private val organisationService: OrganisationService,
     private val organisationTenantResolverProducer: OrganisationTenantResolverProducer,
-    private val sessionFactory: Mutiny.SessionFactory,
 
     /**
      * Special use - get the identity token when performing a login sync. May be invalid at other times.
@@ -780,7 +779,7 @@ class SecurityHelpers @Inject constructor(
      *
      */
     internal fun getAndSyncAuthenticationProfile(): Uni<AuthenticationProfile> =
-        sessionFactory.withStatelessSession { _ ->
+        SessionOperations.withStatelessSession { _ ->
             authenticationProfileService.get()
                 .onItem().transformToUni { profile ->
                     // Have an item already. Check to see if the issuer matches.
