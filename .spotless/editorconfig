@@ -27,7 +27,7 @@ ktlint_standard_package-name = disabled
 # Allow single class in file (because others not implemented yet)
 ktlint_standard_filename = disabled
 # Do not wrap methods
-ktlint_function_signature_body_expression_wrapping = multilineq
+ktlint_function_signature_body_expression_wrapping = multiline
 
 # Common rule overrides
 #ktlint_standard_no-wildcard-imports = disabled
