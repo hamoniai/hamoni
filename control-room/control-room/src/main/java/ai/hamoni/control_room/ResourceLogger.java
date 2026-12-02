@@ -28,15 +28,15 @@ import org.jboss.logging.annotations.Message;
 import org.jboss.logging.annotations.MessageLogger;
 
 /**
- * Must do this in Java as there is a bug in the annotation processor for JBoss Logging
- * that detects NotNull annotations and thinks they are not arguments.
+ * Must do this in Java as there is a bug in the annotation processor for JBoss Logging that detects NotNull annotations
+ * and thinks they are not arguments.
  */
 @MessageLogger(projectCode = "HA-CR")
 @SuppressWarnings("doclint:missing")
 public interface ResourceLogger {
-    ResourceLogger LOGGER = Logger.getMessageLogger(
-            MethodHandles.lookup(), ResourceLogger.class, ResourceLogger.class.getPackageName()
-    );
+    ResourceLogger LOGGER =
+            Logger.getMessageLogger(
+                    MethodHandles.lookup(), ResourceLogger.class, ResourceLogger.class.getPackageName());
 
     /*
      * Startup related errors
@@ -54,6 +54,9 @@ public interface ResourceLogger {
     void organisationInitialisationUpdate(UUID defaultOrganisationId, String message);
 
     @LogMessage(level = Logger.Level.FATAL)
-    @Message(id = 103, format = Message.Format.MESSAGE_FORMAT, value = "Failed to initialise default organisation ''{0}'': {1}")
+    @Message(
+            id = 103,
+            format = Message.Format.MESSAGE_FORMAT,
+            value = "Failed to initialise default organisation ''{0}'': {1}")
     void organisationInitialisationError(UUID defaultOrganisationId, String message, @Cause Throwable cause);
 }

@@ -247,15 +247,16 @@ constructor(
      * Remove properties marked `readOnly` and drop them from `required`.
      */
     private fun stripReadOnly(schema: JsonObject): JsonObject {
-        val properties = schema["properties"]?.jsonObject ?: return schema
+        val properties = schema["properties"]?.jsonObject
         val readOnly =
             properties
-                .filterValues { property ->
+                ?.filterValues { property ->
                     property is JsonObject && property["readOnly"]?.jsonPrimitive?.booleanOrNull == true
                 }
-                .keys
+                ?.keys
+                .orEmpty()
 
-        if (readOnly.isEmpty()) return schema
+        if (properties == null || readOnly.isEmpty()) return schema
 
         val required =
             schema["required"]?.jsonArray
@@ -278,11 +279,12 @@ constructor(
      * Remove nullable properties from `required`.
      */
     private fun stripNullableRequired(schema: JsonObject): JsonObject {
-        val properties = schema["properties"]?.jsonObject ?: return schema
         val nullable =
-            properties
-                .filterValues { property -> property.isNullable() }
-                .keys
+            schema["properties"]
+                ?.jsonObject
+                ?.filterValues { property -> property.isNullable() }
+                ?.keys
+                .orEmpty()
 
         if (nullable.isEmpty()) return schema
 
@@ -308,13 +310,12 @@ constructor(
     private fun JsonElement.isNullable(): Boolean {
         val schema = this as? JsonObject ?: return false
 
-        val anyOf = schema["anyOf"]?.jsonArray
-        if (anyOf?.any { it is JsonObject && it["type"]?.jsonPrimitive?.contentOrNull == "null" } == true) {
-            return true
-        }
-
+        val anyOfIsNull =
+            schema["anyOf"]?.jsonArray
+                ?.any { it is JsonObject && it["type"]?.jsonPrimitive?.contentOrNull == "null" } == true
         val type = schema["type"]
-        return type is JsonArray && type.any { it.jsonPrimitive.contentOrNull == "null" }
+
+        return anyOfIsNull || (type is JsonArray && type.any { it.jsonPrimitive.contentOrNull == "null" })
     }
 
     /**

@@ -52,7 +52,7 @@ idea {
  */
 spotless {
     java {
-        googleJavaFormat().aosp().reflowLongStrings()
+        googleJavaFormat("2.0.0").aosp().reflowLongStrings().maxLineLength(120)
         leadingTabsToSpaces(4)
         trimTrailingWhitespace()
         licenseHeaderFile(rootProject.layout.projectDirectory.dir(".spotless").file("license"))
