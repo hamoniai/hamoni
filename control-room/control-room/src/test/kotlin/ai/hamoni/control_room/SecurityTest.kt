@@ -761,8 +761,8 @@ class SecurityHelpersTest : ControlRoomTest() {
             ListCase(
                 number = 11,
                 description =
-                    "success (no preferred login method), organisation providers first, " +
-                        "then the default organisation's providers",
+                "success (no preferred login method), organisation providers first, " +
+                    "then the default organisation's providers",
                 multi = true,
                 defaultIdpCount = 2,
                 defaultHighlight = false,
@@ -796,8 +796,8 @@ class SecurityHelpersTest : ControlRoomTest() {
             ListCase(
                 number = 13,
                 description =
-                    "success (with preferred login method), organisation providers first, " +
-                        "then the default organisation's providers",
+                "success (with preferred login method), organisation providers first, " +
+                    "then the default organisation's providers",
                 multi = true,
                 defaultIdpCount = 2,
                 defaultHighlight = false,
@@ -818,8 +818,8 @@ class SecurityHelpersTest : ControlRoomTest() {
             ListCase(
                 number = 14,
                 description =
-                    "success (with preferred login method), " +
-                        "the default organisation's preference does not apply",
+                "success (with preferred login method), " +
+                    "the default organisation's preference does not apply",
                 multi = true,
                 defaultIdpCount = 2,
                 defaultHighlight = true,
@@ -840,8 +840,8 @@ class SecurityHelpersTest : ControlRoomTest() {
             ListCase(
                 number = 15,
                 description =
-                    "success (no preferred login method), only the default organisation's " +
-                        "providers because the organisation has none",
+                "success (no preferred login method), only the default organisation's " +
+                    "providers because the organisation has none",
                 multi = true,
                 defaultIdpCount = 2,
                 defaultHighlight = true,
@@ -868,8 +868,8 @@ class SecurityHelpersTest : ControlRoomTest() {
             ListCase(
                 number = 17,
                 description =
-                    "success (no preferred login method), organisation providers only; " +
-                        "the default organisation has none",
+                "success (no preferred login method), organisation providers only; " +
+                    "the default organisation has none",
                 multi = true,
                 defaultIdpCount = 0,
                 defaultHighlight = true,
@@ -896,8 +896,8 @@ class SecurityHelpersTest : ControlRoomTest() {
             ListCase(
                 number = 19,
                 description =
-                    "success (no preferred login method), unknown organisation falls back " +
-                        "to the default organisation's providers",
+                "success (no preferred login method), unknown organisation falls back " +
+                    "to the default organisation's providers",
                 multi = true,
                 defaultIdpCount = 2,
                 defaultHighlight = false,

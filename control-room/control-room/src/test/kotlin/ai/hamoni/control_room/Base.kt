@@ -15,7 +15,6 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 package ai.hamoni.control_room
 
 import ai.hamoni.common.core.PLATFORM_SCHEMA
@@ -54,7 +53,6 @@ import org.junit.jupiter.api.Test
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 import javax.sql.DataSource
-
 
 /*
  * Test support classes
@@ -142,10 +140,7 @@ class DefaultOrganisationConfigSource : ConfigSource {
 @ApplicationScoped
 @Priority(Interceptor.Priority.APPLICATION)
 class ApplicationTestSecurityIdentityAugmentor : TestSecurityIdentityAugmentor {
-    override fun augment(
-        identity: SecurityIdentity,
-        annotations: Array<out Annotation?>
-    ): SecurityIdentity =
+    override fun augment(identity: SecurityIdentity, annotations: Array<out Annotation?>): SecurityIdentity =
         if (identity.isAnonymous) {
             identity
         } else if (identity.principal.name == ID_ATTRIBUTE_SYSTEM) {
@@ -186,10 +181,9 @@ object TestTenant {
  * A test profile for a test that needs data
  */
 class WithDatabaseProfile : QuarkusTestProfile {
-    override fun getConfigOverrides(): Map<String?, String?> =
-        mapOf(
-            "quarkus.flyway.enabled" to "true",
-        )
+    override fun getConfigOverrides(): Map<String, String> = mapOf(
+        "quarkus.flyway.enabled" to "true",
+    )
 
     /**
      * Change from the default to force the CDI container to restart.
@@ -205,12 +199,11 @@ class WithDatabaseProfile : QuarkusTestProfile {
     @Produces
     @RequestScoped
     @Unremovable
-    fun produceTenantResolver(): TenantResolver =
-        object : TenantResolver {
-            override fun getDefaultTenantId(): String = throw IllegalStateException("Default should never be called")
-            override fun resolveTenantId(): String = TestTenant.id
-            override fun isRoot(tenantId: String?): Boolean = tenantId == PLATFORM_SCHEMA
-        }
+    fun produceTenantResolver(): TenantResolver = object : TenantResolver {
+        override fun getDefaultTenantId(): String = throw IllegalStateException("Default should never be called")
+        override fun resolveTenantId(): String = TestTenant.id
+        override fun isRoot(tenantId: String?): Boolean = tenantId == PLATFORM_SCHEMA
+    }
 }
 
 /**
@@ -233,7 +226,7 @@ class ShowcaseTest : ControlRoomTest() {
 
         // When
         val supplier = {
-            Uni.createFrom().item (Unit)
+            Uni.createFrom().item(Unit)
         }
 
         // Then

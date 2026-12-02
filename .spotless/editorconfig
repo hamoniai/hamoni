@@ -26,6 +26,8 @@ ktlint_standard_trailing-comma-on-call-site = disabled
 ktlint_standard_package-name = disabled
 # Allow single class in file (because others not implemented yet)
 ktlint_standard_filename = disabled
+# Do not wrap methods
+ktlint_function_signature_body_expression_wrapping = multilineq
 
 # Common rule overrides
 #ktlint_standard_no-wildcard-imports = disabled

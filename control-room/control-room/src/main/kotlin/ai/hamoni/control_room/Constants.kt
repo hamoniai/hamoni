@@ -125,7 +125,7 @@ enum class Role {
      * Scope: platform
      */
     @SerialName("organisation_provisioning")
-    PFM_ORGANISATION_PROVISIONING
+    PFM_ORGANISATION_PROVISIONING,
 }
 
 /**
@@ -145,4 +145,3 @@ const val ID_ATTRIBUTE_ON_BEHALF_OF = "onBehalfOf"
  * it could be that the system providing the identity information could have set that value.
  */
 const val ID_ATTRIBUTE_SYSTEM = "system"
-

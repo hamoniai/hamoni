@@ -226,8 +226,10 @@ class OrganisationServiceTest : ControlRoomTest() {
     fun stateAuthorisedError(asserter: UniAsserter) {
         asserter.execute { service.create(organisation()) }
         asserter.execute {
-            SessionOperations.withStatelessTransaction { ->
-                organisationRepository.insert(organisation(UUID.randomUUID(), enabled = true))
+            SessionOperations.withStatelessTransaction {
+                organisationRepository.insert(
+                    organisation(UUID.randomUUID(), enabled = true)
+                )
             }
         }
 
@@ -236,8 +238,7 @@ class OrganisationServiceTest : ControlRoomTest() {
         }
     }
 
-    private fun organisation(enabled: Boolean = true): Organisation =
-        organisation(organisationId, enabled)
+    private fun organisation(enabled: Boolean = true): Organisation = organisation(organisationId, enabled)
 
     private fun organisation(id: UUID, enabled: Boolean): Organisation =
         Organisation(name = "Organisation $id", enabled = enabled).apply {
