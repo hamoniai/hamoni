@@ -52,9 +52,7 @@ import java.util.UUID
  */
 @MappedSuperclass
 @Serializable
-abstract class AutoKeyedEntity :
-    io.quarkus.data.hibernate.RecordEntity.Reactive.CustomId
-{
+abstract class AutoKeyedEntity : io.quarkus.data.hibernate.RecordEntity.Reactive.CustomId {
     @Id
     @Column(name = "id", nullable = false, updatable = false, unique = true, comment = "The object identifier")
     @Schema(readOnly = true)
@@ -80,7 +78,7 @@ abstract class AutoKeyedEntity :
     @Transient
     var version: Long? = null
 
-    override fun toString(): String = "${this::class.simpleName}<${id}>"
+    override fun toString(): String = "${this::class.simpleName}<$id>"
 }
 
 /**
@@ -92,9 +90,7 @@ abstract class AutoKeyedEntity :
  */
 @MappedSuperclass
 @Serializable
-abstract class KeyedEntity :
-    io.quarkus.data.hibernate.RecordEntity.Reactive.CustomId
-{
+abstract class KeyedEntity : io.quarkus.data.hibernate.RecordEntity.Reactive.CustomId {
     @field:AttributeScope(update = AccessScope.NONE)
     @Id
     @Column(name = "id", nullable = false, updatable = false, unique = true, comment = "The object identifier")
@@ -122,7 +118,7 @@ abstract class KeyedEntity :
     @Transient
     var version: Long? = null
 
-    override fun toString(): String = "${this::class.simpleName}<${id}>"
+    override fun toString(): String = "${this::class.simpleName}<$id>"
 }
 
 /**
@@ -131,7 +127,7 @@ abstract class KeyedEntity :
 abstract class FilteringSerializer<T>(
     serializer: KSerializer<T>,
     private val readOnlyFields: Set<String> = emptySet(),
-    private val writeOnlyFields: Set<String> = emptySet()
+    private val writeOnlyFields: Set<String> = emptySet(),
 ) : JsonTransformingSerializer<T>(serializer) {
 
     override fun transformDeserialize(element: JsonElement): JsonElement =
