@@ -316,7 +316,7 @@ constructor(
      */
     private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Relationship> =
         when (clazz) {
-            is Organisation -> getObjectRelationshipOrganisation(id)
+            Organisation::class -> getObjectRelationshipOrganisation(id)
 
             else -> Uni.createFrom().failure {
                 ServiceException(
