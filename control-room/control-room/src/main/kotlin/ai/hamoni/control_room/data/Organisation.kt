@@ -42,13 +42,14 @@ import jakarta.persistence.ForeignKey
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
-import jakarta.persistence.Transient
+import jakarta.persistence.Tuple
 import jakarta.persistence.query.NativeQuery
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -56,9 +57,6 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.serializer
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
 import org.eclipse.microprofile.openapi.annotations.media.Schema
-import org.hibernate.annotations.CreationTimestamp
-import org.hibernate.annotations.UpdateTimestamp
-import java.time.Instant
 import java.util.Objects
 import java.util.UUID
 
@@ -108,7 +106,7 @@ class Organisation(
         joinColumns = [JoinColumn(name = "organisation_id")],
         foreignKey = ForeignKey(name = "fk_organisation_settings")
     )
-    override var settings: MutableList<OrganisationSetting> = mutableListOf()
+    override var settings: MutableSet<OrganisationSetting> = mutableSetOf()
 
     /**
      * The organisation's identity providers, populated when the
@@ -213,30 +211,53 @@ class Organisation(
                     }
                 }
 
-//        /**
-//         * Get a specific setting (always returned as a string from here)
-//         */
-//        @Query("""
-//            SELECT
-//                s.value
-//            FROM
-//                Organisation o
-//                JOIN o.settings s ON s.key = :key
-//        """)
-//        fun getSetting(key: OrganisationSettingKey<*>): Uni<String?>
-//
-//        /**
-//         * Get a set of settings
-//         */
-//        @Query("""
-//            SELECT
-//                s.key,
-//                s.value
-//            FROM
-//                Organisation o
-//                JOIN o.settings s ON s.key IN (:keys)
-//        """)
-//        fun getSettings(keys: Set<OrganisationSettingKey<*>>): Uni<List<Tuple>>
+        /**
+         * Get a specific setting (always returned as a string from here)
+         *
+         * Cannot use @Query because of the custom type.
+         */
+        fun getSetting(key: OrganisationSettingKey<out Any>): Uni<String> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createSelectionQuery(
+                            """
+                                SELECT
+                                    s.value
+                                FROM
+                                    Organisation o
+                                    JOIN o.settings s ON s.key = :key
+                                """,
+                            String::class.java
+                        )
+                        .setParameter("key", key)
+                        .singleResult
+                }
+
+        /**
+         * Get a set of settings
+         *
+         * Cannot use @Query because of the custom type.
+         */
+        fun getSettings(keys: Set<OrganisationSettingKey<out Any>>): Uni<List<Tuple>> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createSelectionQuery(
+                            """
+                                SELECT
+                                    s.key,
+                                    s.value
+                                FROM
+                                    Organisation o
+                                    JOIN o.settings s ON s.key IN (:keys)
+                                """,
+                            Tuple::class.java
+                        )
+                        .setParameter("keys", keys)
+                        .resultList
+                }
+
 
         /**
          * Get all settings
@@ -429,14 +450,14 @@ data class OrganisationIdentityProviderHeaderWithDisplayPreference(
  * scope: schema
  *
  */
-@Serializable
 @Embeddable
+@Serializable
 class OrganisationSetting(
     /**
      * The key for the key/value pair.
      */
-    @Column(name = "key", nullable = false, updatable = false, unique = true, comment = "Settings key")
-    @Convert(converter = OrganisationSettingKeyConverter::class)
+    @field:Column(name = "key", nullable = false, updatable = false, unique = true, comment = "Settings key")
+    @field:Convert(converter = OrganisationSettingKeyConverter::class)
     @field:Schema(
         implementation = String::class,
         type = SchemaType.STRING,
@@ -448,26 +469,20 @@ class OrganisationSetting(
             "highlightFirstAuthenticationMethod",
         ]
     )
-    override var key: OrganisationSettingKey<*>,
+    override var key: OrganisationSettingKey<out Any>,
 
     /**
      * The key for the key/value pair.
      */
     @Column(name = "value", nullable = true, updatable = true, comment = "Settings value", columnDefinition = "TEXT")
     override var value: String,
+) : CommonCollection(),
+    SettingsHolderEntity<OrganisationSettingKey<out Any>> {
 
-    @CreationTimestamp
-    @Column(name = "created", nullable = false, updatable = false, comment = "Date the account was created (UTC)")
-    @param:Schema(readOnly = true)
-    @kotlinx.serialization.Transient
-    var created: Instant? = null,
+    override fun equals(other: Any?): Boolean = other is OrganisationSetting && key == other.key
 
-    @Column(name = "updated", nullable = false, updatable = true, comment = "Date the account was last updated (UTC)")
-    @param:Schema(readOnly = true)
-    @kotlinx.serialization.Transient
-    @UpdateTimestamp
-    var updated: Instant? = null,
-) : SettingsHolderEntity<OrganisationSettingKey<*>>
+    override fun hashCode(): Int = key.hashCode()
+}
 
 /**
  * A key in the [OrganisationSetting] table, together with its value type,
@@ -556,31 +571,28 @@ sealed class OrganisationSettingKey<T : Any>(override val code: String, override
 }
 
 /**
- * Maps an [OrganisationSettingKey] to and from its persisted code.
- */
-@Converter
-class OrganisationSettingKeyConverter : AttributeConverter<OrganisationSettingKey<*>, String> {
-    override fun convertToDatabaseColumn(attribute: OrganisationSettingKey<*>?): String? = attribute?.code
-
-    override fun convertToEntityAttribute(dbData: String?): OrganisationSettingKey<*>? =
-        dbData?.let { OrganisationSettingKey.fromCode(it) }
-}
-
-/**
  * Serialises an [OrganisationSettingKey] as its stable code.
  *
  * The key is a closed hierarchy, so the code is the complete wire
  * representation. The entity's JPA converter uses the same code for storage.
  */
-object OrganisationSettingKeySerializer : KSerializer<OrganisationSettingKey<*>> {
+@Converter
+class OrganisationSettingKeyConverter : AttributeConverter<OrganisationSettingKey<out Any>, String> {
+    override fun convertToDatabaseColumn(attribute: OrganisationSettingKey<out Any>?): String? = attribute?.code
+
+    override fun convertToEntityAttribute(dbData: String?): OrganisationSettingKey<out Any>? =
+        dbData?.let { OrganisationSettingKey.fromCode(it) }
+}
+
+object OrganisationSettingKeySerializer : KSerializer<OrganisationSettingKey<out Any>> {
     override val descriptor =
         PrimitiveSerialDescriptor(OrganisationSettingKey::class.java.name, PrimitiveKind.STRING)
 
-    override fun serialize(encoder: Encoder, value: OrganisationSettingKey<*>) {
+    override fun serialize(encoder: Encoder, value: OrganisationSettingKey<out Any>) {
         encoder.encodeString(value.code)
     }
 
-    override fun deserialize(decoder: Decoder): OrganisationSettingKey<*> =
+    override fun deserialize(decoder: Decoder): OrganisationSettingKey<out Any> =
         OrganisationSettingKey.fromCode(decoder.decodeString())
 }
 

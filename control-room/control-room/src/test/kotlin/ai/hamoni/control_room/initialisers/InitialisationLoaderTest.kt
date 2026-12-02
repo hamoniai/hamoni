@@ -47,8 +47,8 @@ class InitialisationLoaderTest {
         assertThat(organisation.name).isEqualTo("Example Organisation")
         assertThat(organisation.enabled).isTrue()
         assertThat(organisation.settings).hasSize(1)
-        assertThat(organisation.settings[0].key).isEqualTo(OrganisationSettingKey.Country)
-        assertThat(organisation.settings[0].value).isEqualTo("GB")
+        assertThat(organisation.settings.single().key).isEqualTo(OrganisationSettingKey.Country)
+        assertThat(organisation.settings.single().value).isEqualTo("GB")
         assertThat(organisation.identityProviders).isEmpty()
     }
 

@@ -53,26 +53,28 @@ import java.util.UUID
 @MappedSuperclass
 @Serializable
 abstract class AutoKeyedEntity : io.quarkus.data.hibernate.RecordEntity.Reactive.CustomId {
-    @Id
     @Column(name = "id", nullable = false, updatable = false, unique = true, comment = "The object identifier")
+    @Id
     @Schema(readOnly = true)
     @Serializable(with = UUIDSerializer::class)
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     var id: UUID? = null
 
-    @CreationTimestamp
+    @AttributeScope(update = AccessScope.NONE, read = AccessScope.FULL)
     @Column(name = "created", nullable = false, updatable = false, comment = "Date the object was created (UTC)")
+    @CreationTimestamp
     @Schema(readOnly = true)
     @Serializable(with = InstantIso8601Serializer::class)
     var created: Instant? = null
 
+    @AttributeScope(update = AccessScope.NONE, read = AccessScope.FULL)
     @Column(name = "updated", nullable = false, updatable = true, comment = "Date the object was last updated (UTC)")
     @Schema(readOnly = true)
     @Serializable(with = InstantIso8601Serializer::class)
     @UpdateTimestamp
     var updated: Instant? = null
 
-    @field:AttributeScope(update = AccessScope.NONE)
+    @AttributeScope(update = AccessScope.NONE, read = AccessScope.NONE)
     @Column(name = "record_version", nullable = false, updatable = true, comment = "Internal version for locking")
     @Version
     @Transient
@@ -91,34 +93,59 @@ abstract class AutoKeyedEntity : io.quarkus.data.hibernate.RecordEntity.Reactive
 @MappedSuperclass
 @Serializable
 abstract class KeyedEntity : io.quarkus.data.hibernate.RecordEntity.Reactive.CustomId {
-    @field:AttributeScope(update = AccessScope.NONE)
-    @Id
+    @AttributeScope(update = AccessScope.NONE)
     @Column(name = "id", nullable = false, updatable = false, unique = true, comment = "The object identifier")
+    @Id
     @Schema(readOnly = true)
     @Serializable(with = UUIDSerializer::class)
     var id: UUID? = null
 
-    @field:AttributeScope(update = AccessScope.NONE)
+    @AttributeScope(update = AccessScope.NONE, read = AccessScope.FULL)
     @CreationTimestamp
     @Column(name = "created", nullable = false, updatable = false, comment = "Date the object was created (UTC)")
     @Schema(readOnly = true)
     @Serializable(with = InstantIso8601Serializer::class)
     var created: Instant? = null
 
-    @field:AttributeScope(update = AccessScope.NONE)
+    @AttributeScope(update = AccessScope.NONE, read = AccessScope.FULL)
     @Column(name = "updated", nullable = false, updatable = true, comment = "Date the object was last updated (UTC)")
     @Schema(readOnly = true)
     @Serializable(with = InstantIso8601Serializer::class)
     @UpdateTimestamp
     var updated: Instant? = null
 
-    @field:AttributeScope(update = AccessScope.NONE)
+    @AttributeScope(update = AccessScope.NONE, read = AccessScope.NONE)
     @Column(name = "record_version", nullable = false, updatable = true, comment = "Internal version for locking")
     @Version
     @Transient
     var version: Long? = null
 
     override fun toString(): String = "${this::class.simpleName}<$id>"
+}
+
+/**
+ * The base table type to avoid ugliness on the entity annotations. this relies on keys being
+ * specified before persisting.
+ *
+ * This has one annoying issue with Kotlin serialization. We cannot provide the ID on the constructor arguments
+ * because it is not overridable
+ */
+@MappedSuperclass
+@Serializable
+abstract class CommonCollection {
+    @AttributeScope(update = AccessScope.NONE, read = AccessScope.FULL)
+    @CreationTimestamp
+    @Column(name = "created", nullable = false, updatable = false, comment = "Date the object was created (UTC)")
+    @Schema(readOnly = true)
+    @Serializable(with = InstantIso8601Serializer::class)
+    var created: Instant? = null
+
+    @AttributeScope(update = AccessScope.NONE, read = AccessScope.FULL)
+    @Column(name = "updated", nullable = false, updatable = true, comment = "Date the object was last updated (UTC)")
+    @Schema(readOnly = true)
+    @Serializable(with = InstantIso8601Serializer::class)
+    @UpdateTimestamp
+    var updated: Instant? = null
 }
 
 /**

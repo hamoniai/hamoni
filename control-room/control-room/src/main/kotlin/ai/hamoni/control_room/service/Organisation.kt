@@ -238,10 +238,9 @@ class OrganisationService @Inject internal constructor(
 
             platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
                 .onItem().transformToUni {
-                    // organisationRepository.getSetting(key.code)
-                    Uni.createFrom().item(null as String?) // FIXME
+                    organisationRepository.getSetting(key)
                 }
-                .onFailure(EmptyResultException::class.java).recoverWithNull()
+                .onFailure { it is NoResultException || it is EmptyResultException }.recoverWithNull()
                 .onItem().transform {
                     it?.let(key::decode) ?: key.default
                 }
@@ -252,21 +251,20 @@ class OrganisationService @Inject internal constructor(
      *
      * @return A map of the settings, or the default.
      */
-    fun <T : Any> getSettings(vararg keys: OrganisationSettingKey<T>): Uni<Map<OrganisationSettingKey<T>, T>> =
+    fun <T : Any> getSettings(keys: Set<OrganisationSettingKey<T>>): Uni<Map<OrganisationSettingKey<T>, T>> =
         SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
             platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
                 .onItem().transformToUni {
-                    // organisationRepository.getSettings(keys.map { it.code }.toSet())
-                    Uni.createFrom().item(emptyList<Tuple>()) // FIXME
+                    organisationRepository.getSettings(keys)
                 }
                 .onItem().transform { tuples ->
                     val values = tuples.associate { t ->
-                        t.get(0, String::class.java) to t.get(1, String::class.java)
+                        t.get(0, OrganisationSettingKey::class.java) to t.get(1, String::class.java)
                     }
 
-                    keys.associateWith { key -> (values[key.code]?.let { v -> key.decode(v) } ?: key.default) }
+                    keys.associateWith { key -> (values[key]?.let { v -> key.decode(v) } ?: key.default) }
                 }
         }
 

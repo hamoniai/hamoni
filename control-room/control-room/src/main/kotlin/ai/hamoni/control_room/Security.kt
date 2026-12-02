@@ -937,8 +937,10 @@ class SecurityHelpers @Inject constructor(
                     .onItem().transformToUni { state ->
                         if (state == OrganisationState.ACTIVE) {
                             organisationService.getSettings(
-                                OrganisationSettingKey.IncludeDefaultAuthenticationMethods,
-                                OrganisationSettingKey.HighlightFirstAuthenticationMethod
+                                setOf(
+                                    OrganisationSettingKey.IncludeDefaultAuthenticationMethods,
+                                    OrganisationSettingKey.HighlightFirstAuthenticationMethod
+                                )
                             )
                         } else {
                             Uni.createFrom().failure(IllegalStateException("not active"))

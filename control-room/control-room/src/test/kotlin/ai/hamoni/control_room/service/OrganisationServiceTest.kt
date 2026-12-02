@@ -79,16 +79,14 @@ class OrganisationServiceTest : ControlRoomTest() {
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun addIdentityProviderAuthorised(asserter: UniAsserter) {
+        // Given
         asserter.execute { service.create(organisation()) }
 
-        var providerId: UUID? = null
-        asserter.execute {
+        // When / Then
+        asserter.assertThat({
             service.addIdentityProvider(provider())
-                .onItem().invoke { created -> providerId = created.id }
-        }
-
-        asserter.assertThat({ service.getIdentityProvider(providerId!!) }) { result ->
-            assertThat(result.id).isEqualTo(providerId)
+                .onItem().transformToUni { created -> service.getIdentityProvider(created.id!!) }
+        }) { result ->
             assertThat(result.name).isEqualTo("Example provider")
         }
     }
@@ -121,7 +119,7 @@ class OrganisationServiceTest : ControlRoomTest() {
     @RunOnVertxContext
     fun createAuthorisedTimestamps(asserter: UniAsserter) {
         val organisation = organisation().apply {
-            settings = mutableListOf(OrganisationSetting(OrganisationSettingKey.Country, "GB"))
+            settings = mutableSetOf(OrganisationSetting(OrganisationSettingKey.Country, "GB"))
         }
 
         asserter.assertThat({ service.create(organisation) }) { result ->

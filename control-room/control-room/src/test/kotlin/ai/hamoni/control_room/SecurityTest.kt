@@ -437,14 +437,16 @@ class SecurityHelpersTest : ControlRoomTest() {
 
         every {
             organisationService.getSettings(
-                OrganisationSettingKey.IncludeDefaultAuthenticationMethods,
-                OrganisationSettingKey.HighlightFirstAuthenticationMethod,
+                setOf(
+                    OrganisationSettingKey.IncludeDefaultAuthenticationMethods,
+                    OrganisationSettingKey.HighlightFirstAuthenticationMethod
+                )
             )
         } answers {
             val tenant = organisationTenantResolverProducer.tenantFallback
             val organisation = organisations[tenant]!!
             Uni.createFrom().item(
-                mapOf<OrganisationSettingKey<Boolean>, Boolean>(
+                mapOf(
                     OrganisationSettingKey.IncludeDefaultAuthenticationMethods to
                         organisation.includeDefault,
                     OrganisationSettingKey.HighlightFirstAuthenticationMethod to

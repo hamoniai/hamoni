@@ -106,14 +106,19 @@ class AuthenticationResource @Inject constructor(
         returnUrl: String?,
     ): Uni<RestResponse<Void>> =
         securityHelpers.getAndSyncAuthenticationProfile()
-            .onItem().transform { profile ->
+            .onItem().transformToUni { profile ->
                 if (profile.enabled) {
-                    RestResponse.ResponseBuilder.create<Void>(RestResponse.Status.SEE_OTHER)
-                        .header(HttpHeaders.LOCATION, returnUrl ?: LANDING_PATH)
-                        .build()
+                    Uni.createFrom().item(
+                        RestResponse.ResponseBuilder.create<Void>(RestResponse.Status.SEE_OTHER)
+                            .header(HttpHeaders.LOCATION, returnUrl ?: LANDING_PATH)
+                            .build()
+                    )
                 } else {
-                    RestResponse.ResponseBuilder.create<Void>(RestResponse.Status.FORBIDDEN)
-                        .build()
+                    authenticationService.logout()
+                        .onItem().transform {
+                            RestResponse.ResponseBuilder.create<Void>(RestResponse.Status.FORBIDDEN)
+                                .build()
+                        }
                 }
             }
 

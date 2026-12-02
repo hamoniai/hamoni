@@ -37,14 +37,14 @@ interface PermissibleEntity {
 /**
  * Interface that any entity implementing settings must provide
  */
-interface SettingsEntity <T: SettingsHolderEntity<*>> {
-    var settings: MutableList<T>
+interface SettingsEntity <T: SettingsHolderEntity<out SettingKey<out Any>>> {
+    var settings: MutableSet<T>
 }
 
 /**
  * An interface for the actual settings table
  */
-interface SettingsHolderEntity<T : SettingKey<*>> {
+interface SettingsHolderEntity<T : SettingKey<out Any>> {
     var key: T
     var value: String
 }
