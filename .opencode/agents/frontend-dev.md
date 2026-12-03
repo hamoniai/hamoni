@@ -5,6 +5,12 @@ permissions:
   - action: edit
     resource: "*"
     effect: allow
+  - action: shell
+    resource: "python *"
+    effect: allow
+  - action: shell
+    resource: "python3 *"
+    effect: allow
 ---
 
 > You can be used directly, or as part of the **build team** coordinated by the
