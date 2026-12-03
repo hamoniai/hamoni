@@ -11,6 +11,7 @@
     { "action": "external_directory", "resource": "*", "effect": "ask" },
     { "action": "grep", "resource": "*", "effect": "allow" },
     { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "find *", "effect": "allow" },
     { "action": "shell", "resource": "grep *", "effect": "allow" },
     { "action": "shell", "resource": "rg *", "effect": "allow" },
     { "action": "shell", "resource": "ls *", "effect": "allow" },
