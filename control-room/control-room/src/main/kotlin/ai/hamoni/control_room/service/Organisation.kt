@@ -131,17 +131,20 @@ class OrganisationService @Inject internal constructor(
                     organisation.created = now
                     organisation.updated = now
 
-                    // Need to store the settings and process separately, Hibernate has a half completed
-                    // ElementCollection persist implementation that throws errors.
+                    // Need to store the settings and identity providers separately, Hibernate has a half
+                    // completed ElementCollection persist implementation that throws errors, and a
+                    // stateless insert treats a populated association as rows that already exist.
                     val settings = organisation.settings
                     organisation.settings = mutableSetOf()
+                    val identityProviders = organisation.identityProviders
+                    organisation.identityProviders = mutableListOf()
 
                     val createUni = organisationRepository.insert(organisation)
 
-                    val withOrganisations = if (organisation.identityProviders.isNotEmpty()) {
+                    val withOrganisations = if (identityProviders.isNotEmpty()) {
                         createUni
                             .onItem().transformToMulti {
-                                Multi.createFrom().iterable(organisation.identityProviders)
+                                Multi.createFrom().iterable(identityProviders)
                             }
                             .onItem().transformToUniAndConcatenate { idp ->
                                 idp.created = now
@@ -172,6 +175,7 @@ class OrganisationService @Inject internal constructor(
                     withSettings
                         .onItem().transform {
                             organisation.settings = settings
+                            organisation.identityProviders = identityProviders
                             organisation
                         }
                 }

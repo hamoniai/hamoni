@@ -250,52 +250,55 @@ class OrganisationInitialiser @Inject internal constructor(
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                 .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
                 .onItem().transformToUni {
-                    SessionOperations.withStatelessTransaction { _ ->
+                    // Read the state in its own session. A stateless session is bound to the tenant
+                    // that is current when it is opened, so it must not span organisations. Each
+                    // create below binds its own tenant and opens its own session.
+                    SessionOperations.withStatelessSession { _ ->
                         organisationRepository.getOrganisationState(defaultOrganisationId)
-                            .onItem().transformToUni { state ->
-                                when (state) {
-                                    // Skip if already initialised
-                                    OrganisationState.ACTIVE -> {
-                                        ResourceLogger.LOGGER.organisationInitialisationUpdate(
-                                            defaultOrganisationId,
-                                            "already initialised",
-                                        )
-                                        Uni.createFrom().item(false)
-                                    }
-
-                                    // Disabled - should be rare
-                                    OrganisationState.DISABLED -> {
-                                        Uni.createFrom().failure {
-                                            OrganisationInitialisationException("default organisation is disabled")
-                                        }
-                                    }
-
-                                    // Try to initialise, it might fail the Uni.
-                                    OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED -> {
-                                        loadInitialisation()
-                                            .onItem().transformToUniAndConcatenate {
-                                                securityHelpers.createOrganisation(it.organisation)
-                                            }
-                                            .collect().asList()
-                                            .onItem().transform { true }
-                                    }
-
-                                    // Some error, do not boot.
-                                    else -> {
-                                        Uni.createFrom().failure {
-                                            OrganisationInitialisationException("default organisation has an error")
-                                        }
-                                    }
-                                }
-                            }
-                            .onFailure().invoke { e ->
-                                ResourceLogger.LOGGER.organisationInitialisationError(
-                                    defaultOrganisationId,
-                                    e.message,
-                                    e,
-                                )
-                            }
                     }
+                }
+                .onItem().transformToUni { state ->
+                    when (state) {
+                        // Skip if already initialised
+                        OrganisationState.ACTIVE -> {
+                            ResourceLogger.LOGGER.organisationInitialisationUpdate(
+                                defaultOrganisationId,
+                                "already initialised",
+                            )
+                            Uni.createFrom().item(false)
+                        }
+
+                        // Disabled - should be rare
+                        OrganisationState.DISABLED -> {
+                            Uni.createFrom().failure {
+                                OrganisationInitialisationException("default organisation is disabled")
+                            }
+                        }
+
+                        // Try to initialise, it might fail the Uni.
+                        OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED -> {
+                            loadInitialisation()
+                                .onItem().transformToUniAndConcatenate {
+                                    securityHelpers.createOrganisation(it.organisation)
+                                }
+                                .collect().asList()
+                                .onItem().transform { true }
+                        }
+
+                        // Some error, do not boot.
+                        else -> {
+                            Uni.createFrom().failure {
+                                OrganisationInitialisationException("default organisation has an error")
+                            }
+                        }
+                    }
+                }
+                .onFailure().invoke { e ->
+                    ResourceLogger.LOGGER.organisationInitialisationError(
+                        defaultOrganisationId,
+                        e.message,
+                        e,
+                    )
                 }
         }
     }
