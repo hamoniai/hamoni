@@ -64,6 +64,18 @@ class InitialisationLoaderTest {
     }
 
     @Test
+    fun `an identifier declared for another organisation is kept`() {
+        // Given
+        val otherId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+
+        // When
+        val sections = loader.readInitialisation(documentWithOtherId(otherId), defaultOrganisationId)
+
+        // Then
+        assertThat(sections[1].organisation.id).isEqualTo(otherId)
+    }
+
+    @Test
     fun `an unsupported schema version is rejected`() {
         // Given
         val document = validDocument().replace("test-version", "other-version")
@@ -128,6 +140,32 @@ class InitialisationLoaderTest {
           "others": [
             {
               "organisation": {
+                "name": "Other Organisation",
+                "enabled": true,
+                "settings": [],
+                "identityProviders": []
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+    private fun documentWithOtherId(id: UUID): String =
+        """
+        {
+          "schemaVersion": "test-version",
+          "default": {
+            "organisation": {
+              "name": "Example Organisation",
+              "enabled": true,
+              "settings": [],
+              "identityProviders": []
+            }
+          },
+          "others": [
+            {
+              "organisation": {
+                "id": "$id",
                 "name": "Other Organisation",
                 "enabled": true,
                 "settings": [],

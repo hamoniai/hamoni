@@ -172,6 +172,62 @@ class OrganisationServiceTest : ControlRoomTest() {
     }
 
     @Test
+    @DisplayName("create/authorised: store every identity provider")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
+    @RunOnVertxContext
+    fun createAuthorisedAllProviders(asserter: UniAsserter) {
+        // Given
+        val organisation = organisation().apply {
+            identityProviders = mutableListOf(provider(), provider(name = "Second provider", order = 1))
+        }
+
+        // When
+        val supplier = {
+            service.create(organisation)
+                .onItem().transformToUni { service.getIdentityProviders() }
+        }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
+            assertThat(result).hasSize(2)
+            assertThat(result.map { it.name }).containsExactly("Example provider", "Second provider")
+            assertThat(result).allSatisfy { assertThat(it.id).isNotNull() }
+        }
+    }
+
+    @Test
+    @DisplayName("create/authorised: store every setting")
+    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
+    @RunOnVertxContext
+    fun createAuthorisedAllSettings(asserter: UniAsserter) {
+        // Given
+        val organisation = organisation().apply {
+            settings = mutableSetOf(
+                OrganisationSetting(OrganisationSettingKey.Country, "GB"),
+                OrganisationSetting(OrganisationSettingKey.Language, "fr"),
+            )
+        }
+
+        // When
+        val supplier = {
+            service.create(organisation)
+                .onItem().transformToUni {
+                    service.getSettings(
+                        setOf(OrganisationSettingKey.Country, OrganisationSettingKey.Language)
+                    )
+                }
+        }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
+            assertThat(result[OrganisationSettingKey.Country]).isEqualTo("GB")
+            assertThat(result[OrganisationSettingKey.Language]).isEqualTo("fr")
+        }
+    }
+
+    @Test
     @DisplayName("create/unauthorised: not persist an unauthorised organisation")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
@@ -308,12 +364,12 @@ class OrganisationServiceTest : ControlRoomTest() {
             updated = created
         }
 
-    private fun provider(): OrganisationIdentityProvider =
+    private fun provider(name: String = "Example provider", order: Int = 0): OrganisationIdentityProvider =
         OrganisationIdentityProvider(
-            name = "Example provider",
-            url = "https://issuer.example.com",
+            name = name,
+            url = "https://issuer.example.com/$order",
             clientId = "client-id",
             enabled = true,
-            order = 0,
+            order = order,
         )
 }

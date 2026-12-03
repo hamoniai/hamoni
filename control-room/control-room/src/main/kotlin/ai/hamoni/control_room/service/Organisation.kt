@@ -151,7 +151,9 @@ class OrganisationService @Inject internal constructor(
                                 idp.updated = now
                                 addIdentityProvider(idp)
                             }
-                            .toUni()
+                            // Drain the Multi so every provider runs. `toUni()` would request only the
+                            // first item and cancel the rest; `last()` keeps the last item only.
+                            .collect().last()
                     } else {
                         createUni
                     }
@@ -167,7 +169,8 @@ class OrganisationService @Inject internal constructor(
                                 setting.updated = organisation.updated ?: now
                                 organisationRepository.insertSetting(organisation.id!!, setting)
                             }
-                            .toUni()
+                            // Drain the Multi so every setting runs, without collecting them.
+                            .collect().last()
                     } else {
                         withOrganisations
                     }

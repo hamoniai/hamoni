@@ -47,6 +47,7 @@ import jakarta.inject.Inject
 import jakarta.interceptor.Interceptor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonTransformingSerializer
 import org.eclipse.microprofile.config.inject.ConfigProperty
 import java.io.FileNotFoundException
 import java.nio.charset.StandardCharsets
@@ -68,11 +69,25 @@ internal data class InitialisationDocument(
 )
 
 /**
+ * Deserialises an organisation from the initialisation document.
+ *
+ * The initialisation document is trusted bootstrap input, so it may carry the organisation
+ * identifier. [Organisation] uses the interface serializer, which removes read-only fields
+ * (including the identifier) on both read and write; that is correct for API input but would
+ * discard an identifier declared in the document. This serializer keeps the generated shape.
+ */
+internal object OrganisationImportSerializer :
+    JsonTransformingSerializer<Organisation>(Organisation.generatedSerializer())
+
+/**
  * One organisation and the initialisation data that belongs with it. It currently carries only the
  * organisation; users and other bootstrap data are added here later.
  */
 @Serializable
-internal data class InitialisationSection(val organisation: Organisation)
+internal data class InitialisationSection(
+    @Serializable(with = OrganisationImportSerializer::class)
+    val organisation: Organisation,
+)
 
 /**
  * Validates an initialisation document against the generated JSON Schema and returns the organisation
