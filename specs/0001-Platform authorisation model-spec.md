@@ -4,10 +4,10 @@
 | --- | --- |
 | Feature | `0001` — Platform authorisation model |
 | Spec | `specs/0001-Platform authorisation model-spec.md` |
-| State | In review |
+| State | Approved |
 | Created | 2026-11-25 17:06 |
-| Approved |  |
-| Approved by |  |
+| Approved | 2026-12-03 09:41 |
+| Approved by | Tim Hurman <tim.hurman@hamoni.ai> |
 | Handed to build |  |
 | Plan lead | Plan lead |
 | Standards | `CODING-STANDARDS.md`, `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` |
@@ -34,8 +34,9 @@ generated from the entity annotations.
 **In scope**
 
 - the permission and relationship vocabulary;
-- the authoriser API (`checkOrganisationAccess`, `checkObjectPermission`, the
-  helper functions) and its permitted / not-permitted outcome;
+- the authoriser API (`checkObjectPermission` and the helper functions) and its
+  permitted / not-permitted outcome; organisation access is the Organisation
+  relationship (§4.5);
 - the Organisation and Authentication Profile matrices, as annotation
   verification;
 - the attribute-scope annotations and the documentor contract;
@@ -100,9 +101,12 @@ requires a non-null identifier.
 
 ### 4.5 Organisation access
 
-`checkOrganisationAccess()` checks that the principal has access to the current
-organisation — an enabled organisation-scoped user profile. It is separate from
-object permissions; its outcome is permitted / not permitted.
+Access to the organisation is the **Organisation relationship**, not a separate
+admission method. A principal with an enabled organisation-scoped user profile is
+`AFFILIATED`; a named owner is `OWNER`; the Organisation Provisioning role is
+`STEWARD`; otherwise `NONE`. A `NONE` relationship is no access. The
+organisation-scoped check establishes this relationship first, then the object's
+relationship and permission.
 
 ### 4.6 Roles
 
@@ -130,6 +134,47 @@ reads them to generate the attribute documentation and validate the matrix.
   optional. `AccessScope` is `NORMAL` (the base grant), `FULL` (the restricted
   grant) or `NONE` (never on that axis). Both default to `NORMAL`.
 
+### 4.9 Facts and policy
+
+The relationship records a durable fact — who owns or belongs. A setting, flag,
+object state or deployment mode changes the **permissions** for a relationship,
+never the relationship itself. The relationship changes only when the fact changes
+(appointed or removed, joins or leaves, the user profile is revoked, the target no
+longer belongs). This keeps the relationship cache structural.
+
+The specific cases:
+
+- **Owner `DELETE` of an organisation** (multi-organisation and self-provisioning):
+  a build-time grant, composed into the permission map when the map is constructed
+  from the configuration. The relationship stays `OWNER`; there is no runtime
+  check.
+- **Team settings (multiple)**: settings can adjust the effective Team permission
+  set — for example, the membership setting lets a user enumerate the team
+  members. The relationship stays as it is; when the setting allows, the effective
+  set includes `READ_FULL`. At the extreme it can grant `READ_FULL` even to a
+  principal with `NONE` on the Team, but the check still requires organisation
+  access (a non-`NONE` Organisation relationship); without that it fails
+  completely. The relationship cache is untouched; the augmentation is policy.
+  The exact team settings and their scope are multiple and will be detailed in the
+  team design.
+- **Disabled organisation**: the relationship stays. Entry is refused at the next
+  login or session timeout — the OIDC session is short and requires a refresh.
+  The authoriser does not change the relationship or the matrix. Mapping the
+  session and cache expiry events is out of scope for this spec.
+- **Disabled owner profile**: the relationship stays `OWNER` and the matrix keeps
+  `READ_FULL`; the login rejects the entry. `AuthenticationProfile.enabled` (a
+  platform ban) is distinct from `UserProfile.enabled` (membership): a disabled
+  member is `NONE`, while a named owner keeps `OWNER`. An existing session is left
+  to timeout; that is out of scope.
+- **`PFM_PLATFORM_ADMIN`**: no grant; it is reserved for process-runner
+  allocation.
+- **AuthenticationProfile peer**: `AFFILIATED` when the tenant is an organisation,
+  the caller has a non-`NONE` Organisation relationship, and the target has an
+  enabled `UserProfile` in that organisation; the `organisations` pointer is a
+  pre-check, not the authority. Self is `OWNER`, the profile administrator is
+  `STEWARD`, otherwise `NONE`. The relationship cache key includes the current
+  organisation.
+
 ## 5 · Start and end states
 
 - **Start:** a service needs to perform an operation on an object.
@@ -142,7 +187,7 @@ reads them to generate the attribute documentation and validate the matrix.
 ### 6.1 Software architecture
 
 Authorisation is one bean, `PlatformAuthoriser`, with the check methods
-(`checkOrganisationAccess`, `checkObjectPermission`, and the helper functions). A
+(`checkObjectPermission` and the helper functions). A
 service calls the appropriate check before the operation. The bean resolves the
 relationship (the costly part), reads the permission from the explicit matrix,
 and returns permitted / not permitted. Platform roles are read from the
@@ -165,13 +210,20 @@ No new APIs.
 
 ### 6.3 State flows
 
-Two flows, not one:
+The flow depends on the object and service being checked, not on the API group:
 
-- **A — platform-scoped (group A):** the caller is the principal; the relationship
-  is self or a platform role; the permission is read from the matrix; permitted /
-  not permitted.
-- **B/C — organisation-scoped:** `checkOrganisationAccess()` (an enabled user
-  profile), then the relationship and permission; permitted / not permitted.
+- **Organisation-scoped objects** (Organisation, Team, Project,
+  `IdentityProviderIndex`): establish the caller's Organisation relationship —
+  non-`NONE` means `AFFILIATED`, `OWNER` or `STEWARD`; `NONE` is not permitted —
+  then resolve the object's relationship and read its permission.
+- **Self-scoped records** (AuthenticationProfile): evaluate the caller's
+  relationship to the record itself — self is `OWNER`, a peer in the same
+  organisation is `AFFILIATED`, an administrator is `STEWARD`, otherwise `NONE` —
+  and read the permission from the matrix.
+- **Platform roles** (for example Organisation Provisioning) are carried on the
+  `SecurityIdentity` and may grant access across organisations, but only the
+  permissions the matrix records (create and delete, and maybe `READ`, on the
+  Organisation).
 
 Row-level authorisation is not part of this framework.
 
@@ -201,8 +253,9 @@ Requirements use RFC 2119 keywords.
   (`SecurityException`); HTTP handling is out of scope.
 - Creation **MUST** allow a null identifier; every other check **MUST** require a
   non-null identifier.
-- The authoriser **MUST** provide `checkOrganisationAccess()` for organisation
-  access.
+- Organisation access **MUST** be the Organisation relationship: an enabled user
+  profile is `AFFILIATED`, a named owner is `OWNER`, the provisioning role is
+  `STEWARD`, otherwise `NONE`. There **MUST NOT** be a separate admission method.
 - Platform roles **MUST** be read from the `SecurityIdentity`; role assignment is
   out of scope.
 - The relationship resolution **MUST** be separable so it can be cached later.
@@ -231,23 +284,30 @@ Requirements use RFC 2119 keywords.
 ## 10 · Security
 
 The matrices verify the annotations and record the per-entity differences. The
-general rule is: `STEWARD` all; `OWNER` `READ`, `READ_FULL`, `UPDATE`;
-`AFFILIATED` `READ`; `NONE` none. The attribute sets are defined by the entity
-annotations; the tables record the grants, not the fields.
+general rule is: `STEWARD` all, except the Organisation Provisioning Steward on
+the Organisation (create, delete, `UPDATE_FULL`, maybe `READ`); `OWNER` `READ`,
+`READ_FULL`,
+`UPDATE`; `AFFILIATED` `READ`; `NONE` none. The attribute sets are defined by the
+entity annotations; the tables record the grants, not the fields.
 
 ### 10.1 Organisation
 
 | Permission | Steward | Owner | Affiliated | None |
 | --- | --- | --- | --- | --- |
-| `READ` | Yes | Yes | Yes | — |
-| `READ_FULL` | Yes | Yes | — | — |
-| `UPDATE` | Yes | Yes | — | — |
+| `READ` | Maybe | Yes | Yes | — |
+| `READ_FULL` | — | Yes | — | — |
+| `UPDATE` | — | Yes | — | — |
 | `UPDATE_FULL` | Yes | — | — | — |
 | `CREATE` | Yes | — | — | — |
 | `DELETE` | Yes | Yes | — | — |
 
-`CREATE` and `DELETE` are provisioning-related; the provisioning flow is out of
-scope. `DELETE` by an Owner only where self-provisioning applies.
+The Steward on the Organisation is the Organisation Provisioning role: it can
+create and delete any organisation and enable/disable it (`UPDATE_FULL`); it does
+not get the full read or the base update. Whether it may `READ` the organisation
+is under consideration: reading across organisations must be guarded, whereas the
+enable/disable update can be blind. `CREATE` and `DELETE` are provisioning-related;
+the provisioning flow is out of scope. `DELETE` by an Owner only where
+self-provisioning applies.
 
 ### 10.2 Authentication Profile
 
@@ -262,6 +322,13 @@ scope. `DELETE` by an Owner only where self-provisioning applies.
 
 The attribute sets are the annotations: `email` is `READ_FULL`, the enabled
 state is `UPDATE_FULL`, and so on. The matrix records the grants.
+
+The `AFFILIATED` relationship is the peer case: the tenant is an organisation, the
+caller has a non-`NONE` Organisation relationship, and the target has an enabled
+`UserProfile` in that organisation. The `AuthenticationProfile.organisations`
+pointer is a pre-check, not the authority. Self is `OWNER`, the profile
+administrator is `STEWARD`, otherwise `NONE`. The relationship cache key includes
+the current organisation.
 
 ### 10.3 Team — design evidence, out of scope
 
@@ -316,6 +383,18 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   recorded and deferred.
 - **Annotations:** the in-scope entities must be annotated; the current
   implementation is partial.
+- **Session expiry:** a disabled organisation or profile is left to the next login
+  or session timeout; an existing session survives until then. Mapping the
+  session and cache expiry events is out of scope.
+- **Team settings:** the team settings are multiple; they can adjust the effective
+  Team permission set (for example, granting `READ_FULL` to a `NONE` relationship
+  when organisation access exists). The exact settings, their scope and the policy
+  version are deferred to the team design.
+- **Steward read:** whether the Organisation Provisioning Steward may `READ` or
+  `READ_FULL` an organisation is under consideration; cross-organisation read must
+  be guarded, while the enable/disable update can be blind.
+- **Configuration:** `ConfigurationService` must expose the self-provisioning flag
+  (and the exact build-time flags) for the owner `DELETE` composition.
 
 ## 13 · Exceptions to the architecture
 
