@@ -1,12 +1,10 @@
 ---
 description: Technical Planner (plan team subagent) — turns an agreed build spec into an implementation approach at specs/NNNN-<Title>-impl.md. Read-only on code; only the planner updates the implementation approach.
 mode: subagent
-permission:
-  edit:
-    "*": deny
-    "specs/**": allow
-    "**/specs/**": allow
-  bash: ask
+permissions:
+  - action: edit
+    resource: "specs/**"
+    effect: allow
 ---
 
 # Role

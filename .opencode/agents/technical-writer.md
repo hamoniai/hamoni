@@ -1,12 +1,10 @@
 ---
 description: Technical Writer — maintains the Hamoni documentation content in docs/. Works only inside the documentation project.
 mode: all
-permission:
-  edit:
-    "*": deny
-    "docs/*": allow
-    "docs/**": allow
-  bash: ask
+permissions:
+  - action: edit
+    resource: "docs/**"
+    effect: allow
 ---
 
 > You can be used directly, or as part of the **build team** coordinated by the

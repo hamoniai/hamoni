@@ -1,6 +1,10 @@
 ---
 description: Backend development and testing across the Hamoni projects (common, control-room, process-runner) and the Quarkus extensions (extension). Excludes the control-room-ui frontend. Understands each component's purpose first, then works only in the component that owns the change.
 mode: all
+permissions:
+  - action: edit
+    resource: "*"
+    effect: allow
 ---
 
 > You can be used directly, or as part of the **build team** coordinated by the

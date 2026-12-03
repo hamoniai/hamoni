@@ -1,12 +1,10 @@
 ---
 description: Technical Business Analyst (plan team subagent) — ensures every aspect of a feature is understood and captured in the build spec, asking rather than assuming and offering unbiased advice. Read-only on code; may edit specs/.
 mode: subagent
-permission:
-  edit:
-    "*": deny
-    "specs/**": allow
-    "**/specs/**": allow
-  bash: ask
+permissions:
+  - action: edit
+    resource: "specs/**"
+    effect: allow
 ---
 
 # Role

@@ -1,15 +1,19 @@
 ---
 description: Solution Architect (plan team subagent) — challenges the build spec for architectural correctness, performance, security and scalability; records exceptions; may update ARCHITECTURE-DECISIONS.md and API-AND-DATABASE.md. Read-only on code.
 mode: subagent
-permission:
-  edit:
-    "*": deny
-    "specs/**": allow
-    "**/specs/**": allow
-    "ARCHITECTURE-DECISIONS.md": allow
-    "API-AND-DATABASE.md": allow
-    "CODING-STANDARDS.md": allow
-  bash: ask
+permissions:
+  - action: edit
+    resource: "specs/**"
+    effect: allow
+  - action: edit
+    resource: "ARCHITECTURE-DECISIONS.md"
+    effect: allow
+  - action: edit
+    resource: "API-AND-DATABASE.md"
+    effect: allow
+  - action: edit
+    resource: "CODING-STANDARDS.md"
+    effect: allow
 ---
 
 # Role

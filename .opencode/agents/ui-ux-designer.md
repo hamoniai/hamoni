@@ -1,12 +1,10 @@
 ---
 description: UI/UX Designer (plan team subagent) — produces reviewable HTML screen designs for a feature under specs/NNNN-<Title>-screens/, following the design language and the component board. Read-only on code.
 mode: subagent
-permission:
-  edit:
-    "*": deny
-    "specs/**": allow
-    "**/specs/**": allow
-  bash: ask
+permissions:
+  - action: edit
+    resource: "specs/**"
+    effect: allow
 ---
 
 # Role

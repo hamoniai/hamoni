@@ -1,6 +1,10 @@
 ---
 description: Frontend development and testing for the Angular Control Room interface (control-room/control-room-ui). Implements the high-fidelity screen designs and their tests, within the project's constraints.
 mode: all
+permissions:
+  - action: edit
+    resource: "*"
+    effect: allow
 ---
 
 > You can be used directly, or as part of the **build team** coordinated by the
