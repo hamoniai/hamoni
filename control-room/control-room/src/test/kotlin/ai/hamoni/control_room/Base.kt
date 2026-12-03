@@ -184,6 +184,10 @@ class WithDatabaseProfile : QuarkusTestProfile {
     override fun getConfigOverrides(): Map<String, String> =
         mapOf(
             "quarkus.flyway.enabled" to "true",
+            "quarkus.hibernate-orm.log.bind-parameters" to "true",
+            "quarkus.hibernate-orm.log.sql" to "true",
+            "quarkus.log.category.\"org.hibernate.SQL\".level" to "DEBUG",
+            "quarkus.log.min-level" to "TRACE"
         )
 
     /**

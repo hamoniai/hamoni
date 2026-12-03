@@ -258,7 +258,7 @@ class Organisation(
                         .setParameter("keys", keys)
                         .resultList
                 }
-        
+
         /**
          * Get all settings
          */
