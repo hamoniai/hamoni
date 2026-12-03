@@ -779,7 +779,7 @@ class SecurityHelpers @Inject constructor(
         ) {
             Organisation.Repo.registerQueries(sessionFactory)
         }
-    
+
     /**
      * Gets the authentication profile for the current user, and sync's it back. This is done as a security helper
      * to centralise the check for updates, rather than leave it in the resource layer. This does not require an
