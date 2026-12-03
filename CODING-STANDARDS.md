@@ -656,6 +656,12 @@ class ClassNameTest : ControlRoomTest() {
 - **Structure.** Keep `// Given`, `// When` and `// Then` as separate sections, with a
   blank line between them. Leave the section and a blank line where there is no
   activity.
+- **Reactive preconditions.** Use `asserter.execute` for the Given section and
+  `asserter.assertThat` only for the Then section. `UniAsserter` has both
+  `execute(Supplier<Uni<T>>)` and `execute(Runnable)`; a Kotlin lambda that
+  returns a `Uni` can bind to `Runnable`, which invokes the lambda but discards
+  the `Uni`, so no transaction or SQL runs. Force the reactive overload
+  explicitly: `asserter.execute<Organisation> { service.create(organisation()) }`.
 - **Display name.** Name every test with `@DisplayName`; the Kotlin method name
   must remain a legal identifier. Use `<method>/<state or condition>: <objective>`.
   For authorisation tests use `<method>/<authorised|unauthorised>: <objective>`.
