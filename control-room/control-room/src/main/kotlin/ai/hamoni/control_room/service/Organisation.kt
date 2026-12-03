@@ -44,7 +44,6 @@ import jakarta.data.exceptions.EmptyResultException
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
 import jakarta.persistence.NoResultException
-import jakarta.persistence.Tuple
 import java.time.Instant
 import java.util.UUID
 
@@ -125,30 +124,51 @@ class OrganisationService @Inject internal constructor(
     fun create(organisation: Organisation): Uni<Organisation> =
         SessionOperations.withStatelessTransaction { _ ->
             organisation.id = UUID.fromString(tenantResolver.resolveTenantId())
+            val now = Instant.now()
+
             platformAuthoriser.checkObjectCreate(organisation) // will check the tenant against the id.
                 .onItem().transformToUni {
-                    // Hibernate's timestamp generation does not run for an
-                    // @Embeddable inside an @ElementCollection, so set the
-                    // organisation and setting timestamps explicitly.
-                    val now = Instant.now()
                     organisation.created = now
-                    organisation.updated = now
-                    organisation.settings.forEach { setting ->
-                        setting.created = now
-                        setting.updated = now
+                    organisation.updated = null
+                    val createUni = organisationRepository.insert(organisation)
+
+                    val withOrganisations = if (organisation.identityProviders.isNotEmpty()) {
+                        createUni
+                            .onItem().transformToMulti {
+                                Multi.createFrom().iterable(organisation.identityProviders)
+                            }
+                            .onItem().transformToUniAndConcatenate { idp ->
+                                idp.created = now
+                                idp.updated = null
+                                addIdentityProvider(idp)
+                            }
+                            .skip().where { _ -> true }
+                            .toUni()
+                    } else {
+                        createUni
                     }
 
-                    if (organisation.identityProviders.isNotEmpty()) {
-                        Multi.createFrom().iterable(organisation.identityProviders)
-                            .onItem().transformToUniAndConcatenate { idp -> addIdentityProvider(idp) }
-                            .collect().asList().replaceWith(organisation)
+                    val withSettings = if (organisation.settings.isNotEmpty()) {
+                        withOrganisations
+                            .onItem().transformToMulti {
+                                Multi.createFrom().iterable(organisation.settings)
+                            }
+                            .onItem().transformToUniAndConcatenate { setting ->
+                                // No settings should exist, and it's a basic insert, so just access the repo
+                                setting.created = now
+                                setting.updated = null
+                                organisationRepository.insertSetting(organisation.id!!, setting)
+                            }
+                            .skip().where { _ -> true }
+                            .toUni()
                     } else {
-                        Uni.createFrom().item(organisation)
+                        withOrganisations
                     }
-                }
-                .onItem().transformToUni {
-                    organisationRepository.insert(organisation)
-                        .onItem().transform { organisation }
+
+                    withSettings
+                        .onItem().transform {
+                            organisation
+                        }
                 }
         }
 

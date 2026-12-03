@@ -57,6 +57,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.serializer
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
 import org.eclipse.microprofile.openapi.annotations.media.Schema
+import java.time.Instant
 import java.util.Objects
 import java.util.UUID
 
@@ -257,8 +258,7 @@ class Organisation(
                         .setParameter("keys", keys)
                         .resultList
                 }
-
-
+        
         /**
          * Get all settings
          */
@@ -272,6 +272,32 @@ class Organisation(
         """
         )
         fun getSettings(): Uni<List<OrganisationSetting>>
+
+        /**
+         * Accessor method for
+         */
+        fun insertSetting(organisationId: UUID, setting: OrganisationSetting): Uni<Int> =
+            insertSetting(organisationId, setting.key.code, setting.value, setting.created, setting.updated)
+
+        /**
+         * Blind insert of a setting. Caller needs to ensure it does not exist. This needs to be a native statement
+         * because Hibernate does not provide any way to interact with the element collection. However, since settings
+         * updates are rare, we'll hide it behind an accessor method.
+         */
+        @NativeQuery(
+            """
+            INSERT INTO
+                organisation_setting(organisation_id, key, value, created, updated)
+            VALUES(:organisationId, :key, :value, :created, :updated)
+        """
+        )
+        fun insertSetting(
+            organisationId: UUID,
+            key: String,
+            value: String,
+            created: Instant? = Instant.now(),
+            updated: Instant? = null
+        ): Uni<Int>
     }
 
     /**
