@@ -411,8 +411,9 @@ class SecurityHelpersTest : ControlRoomTest() {
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
-                mockk(relaxed = true),
-                mockk(relaxed = true),
+                mockk(relaxed = true), // session factory
+                mockk(relaxed = true), // id token
+                mockk(relaxed = true), // security identity
                 tenantResolver,
             )
 
@@ -982,8 +983,9 @@ class SecurityHelpersIdentityProviderTest : ControlRoomTest() {
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
-                mockk(relaxed = true),
-                mockk(relaxed = true),
+                mockk(relaxed = true), // session factory
+                mockk(relaxed = true), // id token
+                mockk(relaxed = true), // security identity
                 tenantResolver,
             )
 

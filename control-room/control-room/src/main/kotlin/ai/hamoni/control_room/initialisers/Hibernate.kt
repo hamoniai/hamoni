@@ -18,16 +18,17 @@
 package ai.hamoni.control_room.initialisers
 
 import ai.hamoni.control_room.SecurityHelpers
-import ai.hamoni.control_room.data.Organisation
 import io.quarkus.runtime.StartupEvent
+import io.quarkus.security.identity.SecurityIdentity
 import io.quarkus.vertx.VertxContextSupport
+import io.smallrye.mutiny.Uni
+import io.smallrye.mutiny.infrastructure.Infrastructure
+import io.vertx.mutiny.core.Vertx
 import jakarta.annotation.Priority
 import jakarta.enterprise.context.ApplicationScoped
-import jakarta.enterprise.context.control.RequestContextController
 import jakarta.enterprise.event.Observes
 import jakarta.inject.Inject
 import jakarta.interceptor.Interceptor
-import org.hibernate.reactive.mutiny.Mutiny
 
 /**
  * Registers the repository queries that need runtime-generated SQL.
@@ -38,6 +39,11 @@ import org.hibernate.reactive.mutiny.Mutiny
 @ApplicationScoped
 class HibernateInitialiser @Inject constructor(
     private val securityHelpers: SecurityHelpers,
+
+    /**
+     * Need to resolve before calling the application code.
+     */
+    private val securityIdentity: SecurityIdentity,
 ) {
 
     /**
@@ -49,7 +55,16 @@ class HibernateInitialiser @Inject constructor(
         @Suppress("UNUSED_PARAMETER") event: StartupEvent,
     ) {
         VertxContextSupport.subscribeAndAwait {
-            securityHelpers.databaseWarmup()
+            val eventLoopContext = Vertx.currentContext()
+            Uni.createFrom()
+                .item {
+                    securityIdentity.principal
+                }
+                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
+                .onItem().transformToUni {
+                    securityHelpers.databaseWarmup()
+                }
         }
     }
 }

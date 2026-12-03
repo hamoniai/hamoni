@@ -103,6 +103,30 @@ class OrganisationInitialiserTest : ControlRoomTest() {
     }
 
     @Test
+    @DisplayName("onStart/identity provider secret: decode the write-only client secret")
+    fun identityProviderClientSecretIsDecoded() {
+        // Given
+        defaultsPath = tempDir.resolve("client-secret-init.json")
+        Files.writeString(defaultsPath, defaultsWithIdentityProvider())
+        val repository = mockk<Organisation.Repo>()
+        val securityHelpers = mockk<SecurityHelpers>()
+        val producer = mockk<OrganisationTenantResolverProducer>(relaxed = true)
+        val created = slot<Organisation>()
+
+        every { repository.getOrganisationState(organisationId) } returns
+            Uni.createFrom().item(OrganisationState.NOT_INITIALISED)
+        every { securityHelpers.createOrganisation(capture(created)) } answers {
+            Uni.createFrom().item(created.captured)
+        }
+
+        // When
+        initialiser(repository, securityHelpers, producer).onStart(mockk<StartupEvent>())
+
+        // Then
+        assertThat(created.captured.identityProviders.single().clientSecret).isEqualTo("secret")
+    }
+
+    @Test
     @DisplayName("onStart/not-created: create the organisation")
     fun notCreatedOrganisationIsCreated() {
         // Given
@@ -227,6 +251,30 @@ class OrganisationInitialiserTest : ControlRoomTest() {
               "enabled": true,
               "settings": [],
               "identityProviders": []
+            }
+          }
+        }
+        """.trimIndent()
+
+    private fun defaultsWithIdentityProvider(): String =
+        """
+        {
+          "schemaVersion": "test-version",
+          "default": {
+            "organisation": {
+              "name": "Example Organisation",
+              "enabled": true,
+              "settings": [],
+              "identityProviders": [
+                {
+                  "name": "Example",
+                  "url": "https://issuer.example.com",
+                  "clientId": "client-id",
+                  "clientSecret": "secret",
+                  "enabled": true,
+                  "order": 0
+                }
+              ]
             }
           }
         }

@@ -29,6 +29,8 @@ import ai.hamoni.control_room.service.OrganisationService
 import io.quarkus.arc.ClientProxy
 import io.quarkus.data.hibernate.RecordRepository
 import io.smallrye.mutiny.Uni
+import io.smallrye.mutiny.infrastructure.Infrastructure
+import io.vertx.mutiny.core.Vertx
 import jakarta.data.repository.Query
 import jakarta.persistence.AttributeConverter
 import jakarta.persistence.CascadeType
@@ -160,7 +162,7 @@ class Organisation(
                         FROM
                             Organisation o
                             JOIN o.settings s ON s.key = :key
-                        """
+                        """.trimIndent()
 
                     getSettingsByKeysSql = """
                         SELECT
@@ -169,7 +171,7 @@ class Organisation(
                         FROM
                             Organisation o
                             JOIN o.settings s ON s.key IN (:keys)
-                        """
+                        """.trimIndent()
 
                     getSettingsSql = """
                         SELECT
@@ -177,7 +179,7 @@ class Organisation(
                         FROM
                             Organisation o
                             JOIN o.settings s
-                        """
+                        """.trimIndent()
 
                     insertSettingSql = """
                         INSERT INTO
@@ -192,11 +194,17 @@ class Organisation(
                         """.trimIndent()
 
                     actual.withStatelessSession { session ->
-                        session.createSelectionQuery(getSettingByKeySql, String::class.java)
-                        session.createSelectionQuery(getSettingsByKeysSql, Tuple::class.java)
-                        session.createSelectionQuery(getSettingsSql, OrganisationSetting::class.java)
-                        session.createNativeMutationQuery(insertSettingSql)
-                        Uni.createFrom().item(Unit)
+                        val eventLoopContext = Vertx.currentContext()
+                        Uni.createFrom()
+                            .item {
+                                session.createSelectionQuery(getSettingByKeySql, String::class.java)
+                                session.createSelectionQuery(getSettingsByKeysSql, Tuple::class.java)
+                                session.createSelectionQuery(getSettingsSql, OrganisationSetting::class.java)
+                                session.createNativeMutationQuery(insertSettingSql)
+                                Unit
+                            }
+                            .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                            .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
                     }
                 }
             }
