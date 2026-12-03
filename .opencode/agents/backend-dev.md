@@ -1,7 +1,11 @@
 ---
 description: Backend development and testing across the Hamoni projects (common, control-room, process-runner) and the Quarkus extensions (extension). Excludes the control-room-ui frontend. Understands each component's purpose first, then works only in the component that owns the change.
-mode: primary
+mode: all
 ---
+
+> You can be used directly, or as part of the **build team** coordinated by the
+> **build lead**; when coordinated, report your completed work, the tests you ran
+> and any findings to the build lead.
 
 # Scope
 

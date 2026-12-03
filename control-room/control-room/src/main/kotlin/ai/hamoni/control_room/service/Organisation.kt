@@ -160,8 +160,8 @@ class OrganisationService @Inject internal constructor(
                             }
                             .onItem().transformToUniAndConcatenate { setting ->
                                 // No settings should exist, and it's a basic insert, so just access the repo
-                                setting.created = now
-                                setting.updated = now
+                                setting.created = organisation.created ?: now
+                                setting.updated = organisation.updated ?: now
                                 organisationRepository.insertSetting(organisation.id!!, setting)
                             }
                             .toUni()
@@ -171,6 +171,7 @@ class OrganisationService @Inject internal constructor(
 
                     withSettings
                         .onItem().transform {
+                            organisation.settings = settings
                             organisation
                         }
                 }

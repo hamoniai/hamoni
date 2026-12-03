@@ -26,6 +26,7 @@ import ai.hamoni.common.core.data.SettingsHolderEntity
 import ai.hamoni.common.core.shared.SettingKey
 import ai.hamoni.common.platform.serialization.UUIDSerializer
 import ai.hamoni.control_room.service.OrganisationService
+import io.quarkus.arc.ClientProxy
 import io.quarkus.data.hibernate.RecordRepository
 import io.smallrye.mutiny.Uni
 import jakarta.data.repository.Query
@@ -42,6 +43,7 @@ import jakarta.persistence.ForeignKey
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
+import jakarta.persistence.Transient
 import jakarta.persistence.Tuple
 import jakarta.persistence.query.NativeQuery
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -49,7 +51,6 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.Transient
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -57,6 +58,9 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.serializer
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType
 import org.eclipse.microprofile.openapi.annotations.media.Schema
+import org.hibernate.engine.jdbc.spi.JdbcServices
+import org.hibernate.reactive.common.spi.Implementor
+import org.hibernate.reactive.mutiny.Mutiny
 import java.time.Instant
 import java.util.Objects
 import java.util.UUID
@@ -121,6 +125,83 @@ class Organisation(
      * The entity repository
      */
     internal interface Repo : RecordRepository.Reactive.CustomId<Organisation, UUID> {
+        companion object {
+            private lateinit var getSettingByKeySql: String
+            private lateinit var getSettingsByKeysSql: String
+            private lateinit var getSettingsSql: String
+            private lateinit var insertSettingSql: String
+
+            /**
+             * Prepare the runtime-generated repository queries.
+             *
+             * The dialect and identifier quoting are evaluated once, during startup, rather than for every query.
+             * The queries are prepared against the stateless session so syntax and metamodel errors surface at
+             * startup, not in a request.
+             */
+            fun registerQueries(sessionFactory: Mutiny.SessionFactory): Uni<Unit> {
+                val actual = if (sessionFactory is ClientProxy) {
+                    sessionFactory.arc_contextualInstance() as Mutiny.SessionFactory
+                } else {
+                    sessionFactory
+                }
+                val dialect = (actual as? Implementor)
+                    ?.serviceRegistry?.getService(JdbcServices::class.java)
+                    ?.dialect
+
+                return if (null == dialect) {
+                    Uni.createFrom().failure(IllegalStateException("dialect not found"))
+                } else {
+                    val openQuote = dialect.openQuote().toString()
+                    val closeQuote = dialect.closeQuote().toString()
+
+                    getSettingByKeySql = """
+                        SELECT
+                            s.value
+                        FROM
+                            Organisation o
+                            JOIN o.settings s ON s.key = :key
+                        """
+
+                    getSettingsByKeysSql = """
+                        SELECT
+                            s.key,
+                            s.value
+                        FROM
+                            Organisation o
+                            JOIN o.settings s ON s.key IN (:keys)
+                        """
+
+                    getSettingsSql = """
+                        SELECT
+                            s
+                        FROM
+                            Organisation o
+                            JOIN o.settings s
+                        """
+
+                    insertSettingSql = """
+                        INSERT INTO
+                            {h-schema}${openQuote}organisation_setting${closeQuote}(
+                                ${openQuote}organisation_id${closeQuote},
+                                ${openQuote}key${closeQuote},
+                                ${openQuote}value${closeQuote},
+                                ${openQuote}created${closeQuote},
+                                ${openQuote}updated${closeQuote}
+                            )
+                        VALUES(:organisationId, :key, :value, :created, :updated)
+                        """.trimIndent()
+
+                    actual.withStatelessSession { session ->
+                        session.createSelectionQuery(getSettingByKeySql, String::class.java)
+                        session.createSelectionQuery(getSettingsByKeysSql, Tuple::class.java)
+                        session.createSelectionQuery(getSettingsSql, OrganisationSetting::class.java)
+                        session.createNativeMutationQuery(insertSettingSql)
+                        Uni.createFrom().item(Unit)
+                    }
+                }
+            }
+        }
+
         /**
          * Do not use. Only invoke through [getOrganisationState]
          *
@@ -214,47 +295,24 @@ class Organisation(
 
         /**
          * Get a specific setting (always returned as a string from here)
-         *
-         * Cannot use @Query because of the custom type.
          */
         fun getSetting(key: OrganisationSettingKey<out Any>): Uni<String> =
             session
                 .onItem().transformToUni { session ->
                     session
-                        .createSelectionQuery(
-                            """
-                                SELECT
-                                    s.value
-                                FROM
-                                    Organisation o
-                                    JOIN o.settings s ON s.key = :key
-                                """,
-                            String::class.java
-                        )
+                        .createSelectionQuery(getSettingByKeySql, String::class.java)
                         .setParameter("key", key)
                         .singleResult
                 }
 
         /**
          * Get a set of settings
-         *
-         * Cannot use @Query because of the custom type.
          */
         fun getSettings(keys: Set<OrganisationSettingKey<out Any>>): Uni<List<Tuple>> =
             session
                 .onItem().transformToUni { session ->
                     session
-                        .createSelectionQuery(
-                            """
-                                SELECT
-                                    s.key,
-                                    s.value
-                                FROM
-                                    Organisation o
-                                    JOIN o.settings s ON s.key IN (:keys)
-                                """,
-                            Tuple::class.java
-                        )
+                        .createSelectionQuery(getSettingsByKeysSql, Tuple::class.java)
                         .setParameter("keys", keys)
                         .resultList
                 }
@@ -262,16 +320,13 @@ class Organisation(
         /**
          * Get all settings
          */
-        @Query(
-            """
-            SELECT
-                s
-            FROM
-                Organisation o
-                JOIN o.settings s
-        """
-        )
-        fun getSettings(): Uni<List<OrganisationSetting>>
+        fun getSettings(): Uni<List<OrganisationSetting>> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createSelectionQuery(getSettingsSql, OrganisationSetting::class.java)
+                        .resultList
+                }
 
         /**
          * Accessor method for
@@ -280,24 +335,28 @@ class Organisation(
             insertSetting(organisationId, setting.key.code, setting.value, setting.created, setting.updated)
 
         /**
-         * Blind insert of a setting. Caller needs to ensure it does not exist. This needs to be a native statement
-         * because Hibernate does not provide any way to interact with the element collection. However, since settings
-         * updates are rare, we'll hide it behind an accessor method.
+         * Blind insert of a setting. Caller needs to ensure it does not exist. The SQL is built once at startup;
+         * this method only binds the values and executes the native mutation.
          */
-        @NativeQuery(
-            """
-            INSERT INTO
-                organisation_setting(organisation_id, key, value, created, updated)
-            VALUES(:organisationId, :key, :value, :created, :updated)
-        """
-        )
         fun insertSetting(
             organisationId: UUID,
             key: String,
             value: String,
             created: Instant? = Instant.now(),
             updated: Instant? = null
-        ): Uni<Int>
+        ): Uni<Int> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createNativeMutationQuery(insertSettingSql)
+                        .setParameter("organisationId", organisationId)
+                        .setParameter("key", key)
+                        .setParameter("value", value)
+                        .setParameter("created", created)
+                        .setParameter("updated", updated)
+                        .executeUpdate()
+                }
+
     }
 
     /**
@@ -388,7 +447,7 @@ class OrganisationIdentityProvider(
      * On write, this value is stored or updated in the credential store. It is not available by read.
      */
     @param:Schema(writeOnly = true)
-    @Transient
+    @field:Transient
     var clientSecret: String? = null,
 
     /**

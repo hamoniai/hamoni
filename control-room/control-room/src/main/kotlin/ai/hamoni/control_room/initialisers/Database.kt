@@ -129,7 +129,8 @@ class DatabaseUpdater @Inject constructor(
      */
     @Suppress("unused")
     fun onStart(
-        @Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE) @Suppress("UNUSED_PARAMETER") event: StartupEvent,
+        @Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE)
+        @Suppress("UNUSED_PARAMETER") event: StartupEvent,
     ) {
         updatePlatform()
 

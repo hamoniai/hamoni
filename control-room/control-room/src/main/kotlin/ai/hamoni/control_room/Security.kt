@@ -71,6 +71,7 @@ import org.eclipse.microprofile.jwt.JsonWebToken
 import org.hibernate.boot.model.naming.Identifier
 import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment
+import org.hibernate.reactive.mutiny.Mutiny
 import org.jboss.resteasy.reactive.RestResponse
 import java.util.UUID
 import java.util.function.Supplier
@@ -723,6 +724,7 @@ class SecurityHelpers @Inject constructor(
     private val identityProviderIndexService: IdentityProviderIndexService,
     private val organisationService: OrganisationService,
     private val organisationTenantResolverProducer: OrganisationTenantResolverProducer,
+    private val sessionFactory: Mutiny.SessionFactory,
 
     /**
      * Special use - get the identity token when performing a login sync. May be invalid at other times.
@@ -766,6 +768,18 @@ class SecurityHelpers @Inject constructor(
                 }
         }
 
+    /**
+     * This is a special helper to register the queries and pre-check them. The key issue is that the Quarkus
+     * and Hibernate data processor do not register custom types, so we cannot use `@Query` or `@NativeQuery`
+     * without an error being thrown. The register the queries we need a tenant context.
+     */
+    internal fun databaseWarmup(): Uni<Unit> =
+        executePrivilegedRequestForOrganisation(
+            PLATFORM_SCHEMA
+        ) {
+            Organisation.Repo.registerQueries(sessionFactory)
+        }
+    
     /**
      * Gets the authentication profile for the current user, and sync's it back. This is done as a security helper
      * to centralise the check for updates, rather than leave it in the resource layer. This does not require an
