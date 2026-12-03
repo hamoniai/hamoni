@@ -129,7 +129,13 @@ class OrganisationService @Inject internal constructor(
             platformAuthoriser.checkObjectCreate(organisation) // will check the tenant against the id.
                 .onItem().transformToUni {
                     organisation.created = now
-                    organisation.updated = null
+                    organisation.updated = now
+
+                    // Need to store the settings and process separately, Hibernate has a half completed
+                    // ElementCollection persist implementation that throws errors.
+                    val settings = organisation.settings
+                    organisation.settings = mutableSetOf()
+
                     val createUni = organisationRepository.insert(organisation)
 
                     val withOrganisations = if (organisation.identityProviders.isNotEmpty()) {
@@ -139,27 +145,25 @@ class OrganisationService @Inject internal constructor(
                             }
                             .onItem().transformToUniAndConcatenate { idp ->
                                 idp.created = now
-                                idp.updated = null
+                                idp.updated = now
                                 addIdentityProvider(idp)
                             }
-                            .skip().where { _ -> true }
                             .toUni()
                     } else {
                         createUni
                     }
 
-                    val withSettings = if (organisation.settings.isNotEmpty()) {
+                    val withSettings = if (settings.isNotEmpty()) {
                         withOrganisations
                             .onItem().transformToMulti {
-                                Multi.createFrom().iterable(organisation.settings)
+                                Multi.createFrom().iterable(settings)
                             }
                             .onItem().transformToUniAndConcatenate { setting ->
                                 // No settings should exist, and it's a basic insert, so just access the repo
                                 setting.created = now
-                                setting.updated = null
+                                setting.updated = now
                                 organisationRepository.insertSetting(organisation.id!!, setting)
                             }
-                            .skip().where { _ -> true }
                             .toUni()
                     } else {
                         withOrganisations
