@@ -168,6 +168,13 @@ class ConfigurationService @Inject constructor(
      * If multi-organisation mode enabled.
      */
     val isMultiOrganisation: Boolean = multiOrganisationConfig.enabled()
+
+    /**
+     * If self-provisioning is enabled (requires multi-organisation)
+     */
+    val isMultiOrganisationSelfProvisioning: Boolean =
+        multiOrganisationConfig.enabled() && multiOrganisationConfig.selfProvisioning().enabled()
+
 }
 
 /**
