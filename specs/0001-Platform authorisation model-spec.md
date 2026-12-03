@@ -285,7 +285,7 @@ Requirements use RFC 2119 keywords.
 
 The matrices verify the annotations and record the per-entity differences. The
 general rule is: `STEWARD` all, except the Organisation Provisioning Steward on
-the Organisation (create, delete, `UPDATE_FULL`, maybe `READ`); `OWNER` `READ`,
+the Organisation (create, delete, `UPDATE_FULL`); `OWNER` `READ`,
 `READ_FULL`,
 `UPDATE`; `AFFILIATED` `READ`; `NONE` none. The attribute sets are defined by the
 entity annotations; the tables record the grants, not the fields.
@@ -294,20 +294,18 @@ entity annotations; the tables record the grants, not the fields.
 
 | Permission | Steward | Owner | Affiliated | None |
 | --- | --- | --- | --- | --- |
-| `READ` | Maybe | Yes | Yes | — |
+| `READ` | — | Yes | Yes | — |
 | `READ_FULL` | — | Yes | — | — |
 | `UPDATE` | — | Yes | — | — |
 | `UPDATE_FULL` | Yes | — | — | — |
 | `CREATE` | Yes | — | — | — |
 | `DELETE` | Yes | Yes | — | — |
 
-The Steward on the Organisation is the Organisation Provisioning role: it can
-create and delete any organisation and enable/disable it (`UPDATE_FULL`); it does
-not get the full read or the base update. Whether it may `READ` the organisation
-is under consideration: reading across organisations must be guarded, whereas the
-enable/disable update can be blind. `CREATE` and `DELETE` are provisioning-related;
-the provisioning flow is out of scope. `DELETE` by an Owner only where
-self-provisioning applies.
+The Steward on the Organisation is the Organisation Provisioning role: for now it
+can create and delete any organisation and enable/disable it (`UPDATE_FULL`); it
+does not get `READ`, `READ_FULL` or `UPDATE`. `CREATE` and `DELETE` are
+provisioning-related; the provisioning flow is out of scope. `DELETE` by an Owner
+only where self-provisioning applies.
 
 ### 10.2 Authentication Profile
 
@@ -390,11 +388,11 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   Team permission set (for example, granting `READ_FULL` to a `NONE` relationship
   when organisation access exists). The exact settings, their scope and the policy
   version are deferred to the team design.
-- **Steward read:** whether the Organisation Provisioning Steward may `READ` or
-  `READ_FULL` an organisation is under consideration; cross-organisation read must
-  be guarded, while the enable/disable update can be blind.
-- **Configuration:** `ConfigurationService` must expose the self-provisioning flag
-  (and the exact build-time flags) for the owner `DELETE` composition.
+- **Steward permissions:** for now the Organisation Provisioning Steward has
+  `CREATE`, `DELETE` and `UPDATE_FULL` only; `READ`, `READ_FULL` and `UPDATE` are
+  not granted. Test failures arising from that are handled during implementation.
+- **Configuration:** `ConfigurationService` now exposes the self-provisioning flag
+  needed for the owner `DELETE` composition.
 
 ## 13 · Exceptions to the architecture
 
