@@ -74,55 +74,75 @@ class OrganisationServiceTest : ControlRoomTest() {
     }
 
     @Test
-    @DisplayName("addIdentityProvider/authorised: provider is stored and can be read back")
+    @DisplayName("addIdentityProvider/authorised: store and read back a provider")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun addIdentityProviderAuthorised(asserter: UniAsserter) {
         // Given
-        asserter.execute { service.create(organisation()) }
+        asserter.execute<Organisation> { service.create(organisation()) }
 
-        // When / Then
-        asserter.assertThat({
+        // When
+        val supplier = {
             service.addIdentityProvider(provider())
                 .onItem().transformToUni { created -> service.getIdentityProvider(created.id!!) }
-        }) { result ->
+        }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
             assertThat(result.name).isEqualTo("Example provider")
         }
     }
 
     @Test
-    @DisplayName("addIdentityProvider/unauthorised: rejected")
+    @DisplayName("addIdentityProvider/unauthorised: reject an unauthorised provider creation")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
     fun addIdentityProviderUnauthorised(asserter: UniAsserter) {
-        asserter.assertFailedWith({ service.addIdentityProvider(provider()) }) { failure ->
+        // Given
+
+        // When
+        val supplier = { service.addIdentityProvider(provider()) }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
             assertThat(failure).isInstanceOf(ServiceException::class.java)
         }
     }
 
     @Test
-    @DisplayName("create/authorised: organisation id is taken from the tenant")
+    @DisplayName("create/authorised: take the organisation identifier from the tenant")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun createAuthorisedTenantIdentifier(asserter: UniAsserter) {
-        asserter.assertThat({ service.create(organisation()) }) { result ->
+        // Given
+
+        // When
+        val supplier = { service.create(organisation()) }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
             assertThat(result.id).isEqualTo(organisationId)
         }
     }
 
     @Test
-    @DisplayName("create/authorised: timestamps are set for the organisation and its settings")
+    @DisplayName("create/authorised: set timestamps on the organisation and its settings")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun createAuthorisedTimestamps(asserter: UniAsserter) {
+        // Given
         val organisation = organisation().apply {
             settings = mutableSetOf(OrganisationSetting(OrganisationSettingKey.Country, "GB"))
         }
 
-        asserter.assertThat({ service.create(organisation) }) { result ->
+        // When
+        val supplier = { service.create(organisation) }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
             assertThat(result.created).isNotNull()
             assertThat(result.updated).isNotNull()
             assertThat(result.settings.single().created).isEqualTo(result.created)
@@ -131,99 +151,138 @@ class OrganisationServiceTest : ControlRoomTest() {
     }
 
     @Test
-    @DisplayName("create/authorised: providers are stored with the organisation")
+    @DisplayName("create/authorised: store the organisation's identity providers")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun createAuthorisedProviders(asserter: UniAsserter) {
+        // Given
         val organisation = organisation().apply {
             identityProviders = mutableListOf(provider())
         }
 
-        asserter.assertThat({ service.create(organisation) }) { result ->
+        // When
+        val supplier = { service.create(organisation) }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
             assertThat(result.identityProviders).hasSize(1)
             assertThat(result.identityProviders.single().id).isNotNull()
         }
     }
 
     @Test
-    @DisplayName("create/unauthorised: organisation is not persisted")
+    @DisplayName("create/unauthorised: not persist an unauthorised organisation")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
     fun createUnauthorised(asserter: UniAsserter) {
-        asserter.assertFailedWith({ service.create(organisation()) }) { failure ->
+        // Given
+
+        // When
+        val supplier = { service.create(organisation()) }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
             assertThat(failure).isInstanceOf(ServiceException::class.java)
         }
     }
 
     @Test
-    @DisplayName("state/unauthorised: rejected")
+    @DisplayName("state/unauthorised: reject an unauthorised state read")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @RunOnVertxContext
     fun stateUnauthorisedRejected(asserter: UniAsserter) {
-        asserter.assertFailedWith({ service.state() }) { failure ->
+        // Given
+
+        // When
+        val supplier = { service.state() }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
             assertThat(failure).isInstanceOf(ServiceException::class.java)
         }
     }
 
     @Test
-    @DisplayName("state/authorised: not created")
+    @DisplayName("state/authorised: not created for an unknown organisation")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedNotCreated(asserter: UniAsserter) {
+        // Given
         TestTenant.id = UUID.randomUUID().toString()
 
-        asserter.assertThat({ service.state() }) { state ->
+        // When
+        val supplier = { service.state() }
+
+        // Then
+        asserter.assertThat(supplier) { state ->
             assertThat(state).isEqualTo(OrganisationState.NOT_CREATED)
         }
     }
 
     @Test
-    @DisplayName("state/authorised: not initialised")
+    @DisplayName("state/authorised: not initialised when the schema has no organisation")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedNotInitialised(asserter: UniAsserter) {
-        asserter.assertThat({ service.state() }) { state ->
+        // Given
+
+        // When
+        val supplier = { service.state() }
+
+        // Then
+        asserter.assertThat(supplier) { state ->
             assertThat(state).isEqualTo(OrganisationState.NOT_INITIALISED)
         }
     }
 
     @Test
-    @DisplayName("state/authorised: active")
+    @DisplayName("state/authorised: confirm the state of a newly created organisation is active.")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedActive(asserter: UniAsserter) {
-        asserter.execute { service.create(organisation()) }
+        // Given
+        asserter.execute<Organisation> { service.create(organisation()) }
 
-        asserter.assertThat({ service.state() }) { state ->
+        // When
+        val supplier = { service.state() }
+
+        // Then
+        asserter.assertThat(supplier) { state ->
             assertThat(state).isEqualTo(OrganisationState.ACTIVE)
         }
     }
 
     @Test
-    @DisplayName("state/authorised: disabled")
+    @DisplayName("state/authorised: confirm the state of a newly created organisation is disabled.")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedDisabled(asserter: UniAsserter) {
-        asserter.execute { service.create(organisation(enabled = false)) }
+        // Given
+        asserter.execute<Organisation> { service.create(organisation(enabled = false)) }
 
-        asserter.assertThat({ service.state() }) { state ->
+        // When
+        val supplier = { service.state() }
+
+        // Then
+        asserter.assertThat(supplier) { state ->
             assertThat(state).isEqualTo(OrganisationState.DISABLED)
         }
     }
 
     @Test
-    @DisplayName("state/authorised: error")
+    @DisplayName("state/authorised: report an error when more than one organisation row exists.")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedError(asserter: UniAsserter) {
-        asserter.execute { service.create(organisation()) }
-        asserter.execute {
+        // Given
+        asserter.execute<Organisation> { service.create(organisation()) }
+        asserter.execute<Void> {
             SessionOperations.withStatelessTransaction { _ ->
                 organisationRepository.insert(
                     organisation(UUID.randomUUID(), enabled = true)
@@ -231,7 +290,11 @@ class OrganisationServiceTest : ControlRoomTest() {
             }
         }
 
-        asserter.assertThat({ service.state() }) { state ->
+        // When
+        val supplier = { service.state() }
+
+        // Then
+        asserter.assertThat(supplier) { state ->
             assertThat(state).isEqualTo(OrganisationState.ERROR)
         }
     }

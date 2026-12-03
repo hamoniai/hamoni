@@ -55,37 +55,59 @@ class OrganisationServiceDataTest : ControlRoomTest() {
     private val missingProviderId = UUID.fromString("99999999-9999-9999-9999-999999999999")
 
     @Test
-    @DisplayName("getIdentityProvider/not-found: Jakarta Persistence result mapped to EntityNotFoundException")
+    @DisplayName("getIdentityProvider/not-found: fail on an unknown identity provider")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun getIdentityProviderNotFound(asserter: UniAsserter) {
-        asserter.assertFailedWith({ organisationService.getIdentityProvider(missingProviderId) }) { failure ->
+        // Given
+
+        // When
+        val supplier = { organisationService.getIdentityProvider(missingProviderId) }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
             assertThat(failure).isInstanceOf(EntityNotFoundException::class.java)
         }
     }
 
     @Test
-    @DisplayName("getIdentityProvider/not-found with enabled filter: mapped to EntityNotFoundException")
+    @DisplayName("getIdentityProvider/not-found with enabled filter: fail on an unknown identity provider")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun getIdentityProviderNotFoundWithEnabled(asserter: UniAsserter) {
-        asserter.assertFailedWith({ organisationService.getIdentityProvider(missingProviderId, true) }) { failure ->
+        // Given
+
+        // When
+        val supplier = { organisationService.getIdentityProvider(missingProviderId, true) }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
             assertThat(failure).isInstanceOf(EntityNotFoundException::class.java)
         }
     }
 
     @Test
-    @DisplayName("identityProviderIndex/not-found: Jakarta Data exception mapped to EntityNotFoundException")
+    @DisplayName("identityProviderIndex/not-found: fail on an unknown identity provider index")
     @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun identityProviderIndexNotFound(asserter: UniAsserter) {
-        asserter.assertFailedWith({
-            identityProviderIndexService.get(missingProviderId, setOf(ControlRoomTest.defaultOrganisationUuid))
-        }) { failure ->
+        // Given
+
+        // When
+        val supplier = {
+            identityProviderIndexService.get(
+                missingProviderId,
+                setOf(ControlRoomTest.defaultOrganisationUuid)
+            )
+        }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
             assertThat(failure).isInstanceOf(EntityNotFoundException::class.java)
         }
     }
+
 }

@@ -40,6 +40,7 @@ import kotlinx.serialization.json.Json
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -78,7 +79,8 @@ class OrganisationInitialiserTest : ControlRoomTest() {
     }
 
     @Test
-    fun `a not-initialised organisation is created`() {
+    @DisplayName("onStart/not-initialised: create the organisation")
+    fun notInitialisedOrganisationIsCreated() {
         // Given
         val repository = mockk<Organisation.Repo>()
         val securityHelpers = mockk<SecurityHelpers>()
@@ -101,7 +103,8 @@ class OrganisationInitialiserTest : ControlRoomTest() {
     }
 
     @Test
-    fun `a not-created organisation is created`() {
+    @DisplayName("onStart/not-created: create the organisation")
+    fun notCreatedOrganisationIsCreated() {
         // Given
         val repository = mockk<Organisation.Repo>()
         val securityHelpers = mockk<SecurityHelpers>()
@@ -122,7 +125,8 @@ class OrganisationInitialiserTest : ControlRoomTest() {
     }
 
     @Test
-    fun `an active organisation is not initialised again`() {
+    @DisplayName("onStart/active: not initialise the organisation again")
+    fun activeOrganisationIsNotInitialisedAgain() {
         // Given
         val repository = mockk<Organisation.Repo>()
         val securityHelpers = mockk<SecurityHelpers>()
@@ -138,7 +142,8 @@ class OrganisationInitialiserTest : ControlRoomTest() {
     }
 
     @Test
-    fun `a disabled organisation is not initialised`() {
+    @DisplayName("onStart/disabled: not initialise the organisation")
+    fun disabledOrganisationIsNotInitialised() {
         // Given
         val repository = mockk<Organisation.Repo>()
         val securityHelpers = mockk<SecurityHelpers>()
@@ -146,17 +151,21 @@ class OrganisationInitialiserTest : ControlRoomTest() {
         every { repository.getOrganisationState(organisationId) } returns
             Uni.createFrom().item(OrganisationState.DISABLED)
 
-        // When / Then
-        assertThatThrownBy {
+        // When
+        val initialisation = {
             initialiser(repository, securityHelpers, producer).onStart(mockk<StartupEvent>())
         }
+
+        // Then
+        assertThatThrownBy(initialisation)
             .isInstanceOf(OrganisationInitialisationException::class.java)
             .hasMessageContaining("disabled")
         verify(exactly = 0) { securityHelpers.createOrganisation(any()) }
     }
 
     @Test
-    fun `a missing schema prevents the organisation being created`() {
+    @DisplayName("onStart/missing schema: prevent the organisation being created")
+    fun missingSchemaPreventsOrganisationCreation() {
         // Given
         schemaPath = tempDir.resolve("missing-schema.json")
         val repository = mockk<Organisation.Repo>()
@@ -165,10 +174,13 @@ class OrganisationInitialiserTest : ControlRoomTest() {
         every { repository.getOrganisationState(organisationId) } returns
             Uni.createFrom().item(OrganisationState.NOT_INITIALISED)
 
-        // When / Then
-        assertThatThrownBy {
+        // When
+        val initialisation = {
             initialiser(repository, securityHelpers, producer).onStart(mockk<StartupEvent>())
         }
+
+        // Then
+        assertThatThrownBy(initialisation)
             .isInstanceOf(OrganisationInitialisationException::class.java)
             .hasMessageContaining("Unable to load import schema")
         verify(exactly = 0) { securityHelpers.createOrganisation(any()) }
