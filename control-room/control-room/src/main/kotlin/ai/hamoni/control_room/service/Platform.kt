@@ -33,15 +33,12 @@ import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.oidc.OidcSession
 import io.quarkus.runtime.annotations.RegisterForReflection
 import io.quarkus.security.Authenticated
-import io.quarkus.security.identity.SecurityIdentity
 import io.smallrye.mutiny.Uni
 import jakarta.data.exceptions.EmptyResultException
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.inject.Inject
 import jakarta.persistence.NoResultException
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import java.util.*
+import java.util.UUID
 
 /*
  * All frontend platform services go in here. Services that are common to the frontend and backend should go into one
@@ -82,11 +79,12 @@ class AuthenticationProfileService @Inject internal constructor(
      * Create a new authentication profile.
      *
      * Cannot validate the issuer/subject here, do not want to bring the idToken into scope, and do not want to
-     * cast the [SecurityIdentity]. This is a system only request so the caller is known (i.e. only the
-     * [ai.hamoni.control_room.SecurityHelpers]). If null or broken, then the database will throw an error,
-     * or the provisioning system APIs.
+     * cast the [io.quarkus.security.identity.SecurityIdentity]. This is a system only request so the caller is
+     * known (i.e. only the [ai.hamoni.control_room.SecurityHelpers]). If null or broken, then the database will
+     * throw an error, or the provisioning system APIs.
      *
-     * Cannot assign the ID from the [SecurityIdentity] as the provisioning API identity might be different.
+     * Cannot assign the ID from the [io.quarkus.security.identity.SecurityIdentity] as the provisioning API
+     * identity might be different.
      *
      * Cannot check personal information as the invite system does not know it when being created.
      */

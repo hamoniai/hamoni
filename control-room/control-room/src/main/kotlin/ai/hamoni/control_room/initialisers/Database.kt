@@ -25,10 +25,14 @@ import ai.hamoni.control_room.ResourceLogger
 import io.quarkus.arc.properties.IfBuildProperty
 import io.quarkus.flyway.runtime.FlywayContainer
 import io.quarkus.runtime.StartupEvent
+import io.quarkus.security.identity.CurrentIdentityAssociation
+import io.smallrye.mutiny.Multi
+import io.smallrye.mutiny.Uni
 import jakarta.annotation.Priority
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.enterprise.event.Observes
 import jakarta.inject.Inject
+import jakarta.inject.Singleton
 import jakarta.interceptor.Interceptor
 import org.eclipse.microprofile.config.inject.ConfigProperty
 import org.flywaydb.core.Flyway
@@ -57,7 +61,7 @@ const val COMMON_PATH = "common"
  *    depreciated, then in the next release, remove the old column. This is because Kubernetes does a rolling update,
  *    and a breaking change would cause error 500s from all the other control room instances that are still running.
  */
-@ApplicationScoped
+@Singleton
 @IfBuildProperty(name = "quarkus.flyway.enabled", stringValue = "true", enableIfMissing = true)
 class DatabaseUpdater @Inject constructor(
     private val platformConfig: PlatformConfig,
@@ -65,7 +69,8 @@ class DatabaseUpdater @Inject constructor(
     private val defaultFlywayContainer: FlywayContainer,
     @param:ConfigProperty(name = "quarkus.datasource.db-kind")
     private val dataSourceKind: String,
-) {
+    currentIdentityAssociation: CurrentIdentityAssociation
+) : Initialiser(currentIdentityAssociation) {
     /**
      * Discover the existing organisation schemas.
      *
@@ -97,32 +102,34 @@ class DatabaseUpdater @Inject constructor(
      * built from the configured search paths. When both providers are set Flyway never scans locations, so
      * the locations are cleared on the clone and the resource provider is narrowed to [scope] instead.
      */
-    private fun migrate(scope: String, schema: String) {
-        val template = defaultFlywayContainer.flyway.configuration
+    private fun migrate(scope: String, schema: String): Uni<Unit> =
+        executeBlocking {
+            val template = defaultFlywayContainer.flyway.configuration
 
-        val flyway =
-            Flyway.configure()
-                .configuration(template)
-                .dataSource(dataSource)
-                .defaultSchema(schema)
-                .schemas(schema)
-                .locations(*emptyArray<String>())
-                .resourceProvider(
-                    FilteringResourceProvider(
-                        template.resourceProvider,
-                        scope,
-                        dataSourceKind
+            ResourceLogger.LOGGER.databaseMigrationStart(schema)
+            // Need to create in the Uni in case it blocks
+            val flyway =
+                Flyway.configure()
+                    .configuration(template)
+                    .dataSource(dataSource)
+                    .defaultSchema(schema)
+                    .schemas(schema)
+                    .locations(*emptyArray<String>())
+                    .resourceProvider(
+                        FilteringResourceProvider(
+                            template.resourceProvider,
+                            scope,
+                            dataSourceKind
+                        )
                     )
-                )
-                .load()
+                    .load()
 
-        try {
             flyway.migrate()
-        } catch (e: FlywayException) {
-            ResourceLogger.LOGGER.databaseMigrationError(schema, e)
-            throw e
+            Unit
         }
-    }
+        .onFailure(FlywayException::class.java).invoke { e ->
+            ResourceLogger.LOGGER.databaseMigrationError(schema, e)
+        }
 
     /**
      * Bind the migration to the Quarkus startup.
@@ -132,9 +139,8 @@ class DatabaseUpdater @Inject constructor(
         @Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE)
         @Suppress("UNUSED_PARAMETER") event: StartupEvent,
     ) {
-        updatePlatform()
-
-        // Create a set of organisations to update.
+        // Create a set of organisations to update. Doing this blocking because of the next step. If this gets big
+        // might need to turn it into a Multi via a generator.
         val organisationIds = discoverOrganisationSchemas()
 
         // Special catch, if the default schema is not already created, and there is no initialiser script, do not
@@ -148,8 +154,17 @@ class DatabaseUpdater @Inject constructor(
             organisationIds.add(defaultOrganisationId)
         }
 
-        // Enumerate over all the organisation schemas. If there is a failure, then fail all.
-        organisationIds.forEach { updateOrganisation(it) }
+        // Perform all the schema updates.
+        startupAsync {
+            updatePlatform()
+                .onItem().transformToMulti {
+                    Multi.createFrom().iterable(organisationIds)
+                }
+                .onItem().transformToUniAndConcatenate { organisationId ->
+                    updateOrganisation(organisationId)
+                }
+                .collect().last()
+        }
     }
 
     /**
@@ -158,18 +173,18 @@ class DatabaseUpdater @Inject constructor(
      * This is used at startup for every organisation that already has a schema, and by provisioning when a
      * new organisation is created.
      *
+     * This needs to be a reactive form as it is called from the other threads.
+     *
      * @param organisationId the organisation whose schema should be created or migrated
      */
-    fun updateOrganisation(organisationId: String) {
+    internal fun updateOrganisation(organisationId: String): Uni<Unit> =
         migrate(scope = ORGANISATION_SCHEMA, schema = organisationId)
-    }
 
     /**
      * Create or migrate the platform schema.
      */
-    private fun updatePlatform() {
+    private fun updatePlatform(): Uni<Unit> =
         migrate(scope = PLATFORM_SCHEMA, schema = PLATFORM_SCHEMA)
-    }
 }
 
 /**

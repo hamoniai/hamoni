@@ -27,11 +27,9 @@ import ai.hamoni.control_room.exception.OrganisationInitialisationException
 import io.quarkus.arc.properties.IfBuildProperty
 import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.runtime.StartupEvent
-import io.quarkus.security.identity.SecurityIdentity
-import io.quarkus.vertx.VertxContextSupport
+import io.quarkus.security.identity.CurrentIdentityAssociation
 import io.smallrye.mutiny.Multi
 import io.smallrye.mutiny.Uni
-import io.smallrye.mutiny.infrastructure.Infrastructure
 import io.vertx.core.buffer.Buffer
 import io.vertx.core.json.JsonObject
 import io.vertx.json.schema.Draft
@@ -41,9 +39,9 @@ import io.vertx.mutiny.core.Vertx
 import io.vertx.mutiny.json.schema.JsonSchema
 import io.vertx.mutiny.json.schema.Validator
 import jakarta.annotation.Priority
-import jakarta.enterprise.context.ApplicationScoped
 import jakarta.enterprise.event.Observes
 import jakarta.inject.Inject
+import jakarta.inject.Singleton
 import jakarta.interceptor.Interceptor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -168,7 +166,7 @@ internal class InitialisationLoader(private val json: Json, private val validato
  * depend on Flyway; the runtime init-file configuration decides whether it is
  * used.
  */
-@ApplicationScoped
+@Singleton
 @IfBuildProperty(name = "quarkus.flyway.enabled", stringValue = "true", enableIfMissing = true)
 class OrganisationInitialiser @Inject internal constructor(
     private val organisationRepository: Organisation.Repo,
@@ -178,12 +176,8 @@ class OrganisationInitialiser @Inject internal constructor(
     private val vertx: Vertx,
     @param:ConfigProperty(name = "hamoni.initialiser.organisation.schema") private val schemaPath: String,
     private val json: Json,
-
-    /**
-     * Need to resolve before calling the application code.
-     */
-    private val securityIdentity: SecurityIdentity,
-) {
+    currentIdentityAssociation: CurrentIdentityAssociation
+) : Initialiser(currentIdentityAssociation) {
 
     /**
      * Get the contents of the organisation loader
@@ -251,70 +245,59 @@ class OrganisationInitialiser @Inject internal constructor(
         )
 
         // Initialise the default organisation if required.
-        VertxContextSupport.subscribeAndAwait {
-            // Capture the context we need to fall back to
-            val eventLoopContext = Vertx.currentContext()
+        startupAsync {
             // We have a new request scope here, needs initialising.
             organisationTenantResolverProducer.tenantFallback = defaultOrganisationId.toString()
 
-            // Make sure we resolve the security identity (anonymous) first
-            Uni.createFrom()
-                .item {
-                    securityIdentity.principal
-                }
-                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
-                .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
-                .onItem().transformToUni {
-                    // Read the state in its own session. A stateless session is bound to the tenant
-                    // that is current when it is opened, so it must not span organisations. Each
-                    // create below binds its own tenant and opens its own session.
-                    SessionOperations.withStatelessSession { _ ->
-                        organisationRepository.getOrganisationState(defaultOrganisationId)
+            // Read the state in its own session. A stateless session is bound to the tenant
+            // that is current when it is opened, so it must not span organisations. Each
+            // create below binds its own tenant and opens its own session.
+            SessionOperations.withStatelessSession { _ ->
+                organisationRepository.getOrganisationState(defaultOrganisationId)
+            }
+            .onItem().transformToUni { state ->
+                when (state) {
+                    // Skip if already initialised
+                    OrganisationState.ACTIVE -> {
+                        ResourceLogger.LOGGER.organisationInitialisationUpdate(
+                            defaultOrganisationId,
+                            "already initialised",
+                        )
+                        Uni.createFrom().item(false)
                     }
-                }
-                .onItem().transformToUni { state ->
-                    when (state) {
-                        // Skip if already initialised
-                        OrganisationState.ACTIVE -> {
-                            ResourceLogger.LOGGER.organisationInitialisationUpdate(
-                                defaultOrganisationId,
-                                "already initialised",
-                            )
-                            Uni.createFrom().item(false)
-                        }
 
-                        // Disabled - should be rare
-                        OrganisationState.DISABLED -> {
-                            Uni.createFrom().failure {
-                                OrganisationInitialisationException("default organisation is disabled")
+                    // Disabled - should be rare
+                    OrganisationState.DISABLED -> {
+                        Uni.createFrom().failure {
+                            OrganisationInitialisationException("default organisation is disabled")
+                        }
+                    }
+
+                    // Try to initialise, it might fail the Uni.
+                    OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED -> {
+                        loadInitialisation()
+                            .onItem().transformToUniAndConcatenate {
+                                securityHelpers.createOrganisation(it.organisation)
                             }
-                        }
+                            .collect().asList()
+                            .onItem().transform { true }
+                    }
 
-                        // Try to initialise, it might fail the Uni.
-                        OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED -> {
-                            loadInitialisation()
-                                .onItem().transformToUniAndConcatenate {
-                                    securityHelpers.createOrganisation(it.organisation)
-                                }
-                                .collect().asList()
-                                .onItem().transform { true }
-                        }
-
-                        // Some error, do not boot.
-                        else -> {
-                            Uni.createFrom().failure {
-                                OrganisationInitialisationException("default organisation has an error")
-                            }
+                    // Some error, do not boot.
+                    else -> {
+                        Uni.createFrom().failure {
+                            OrganisationInitialisationException("default organisation has an error")
                         }
                     }
                 }
-                .onFailure().invoke { e ->
-                    ResourceLogger.LOGGER.organisationInitialisationError(
-                        defaultOrganisationId,
-                        e.message,
-                        e,
-                    )
-                }
+            }
+            .onFailure().invoke { e ->
+                ResourceLogger.LOGGER.organisationInitialisationError(
+                    defaultOrganisationId,
+                    e.message,
+                    e,
+                )
+            }
         }
     }
 }

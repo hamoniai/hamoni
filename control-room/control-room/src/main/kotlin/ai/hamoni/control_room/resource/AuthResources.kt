@@ -26,9 +26,7 @@ import ai.hamoni.control_room.data.AuthenticationProfileOrganisation
 import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.service.AuthenticationProfileService
 import ai.hamoni.control_room.service.AuthenticationService
-import io.quarkus.oidc.IdToken
 import io.quarkus.security.Authenticated
-import io.quarkus.security.identity.SecurityIdentity
 import io.smallrye.mutiny.Uni
 import jakarta.annotation.security.PermitAll
 import jakarta.inject.Inject
@@ -37,7 +35,6 @@ import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.core.HttpHeaders
-import org.eclipse.microprofile.jwt.JsonWebToken
 import org.eclipse.microprofile.openapi.annotations.extensions.Extension
 import org.jboss.resteasy.reactive.RestQuery
 import org.jboss.resteasy.reactive.RestResponse
@@ -52,10 +49,6 @@ class AuthenticationResource @Inject constructor(
     private val authenticationService: AuthenticationService,
     private val authenticationProfileService: AuthenticationProfileService,
     private val securityHelpers: SecurityHelpers,
-
-    @IdToken
-    private val idToken: JsonWebToken,
-    private val identity: SecurityIdentity,
 ) {
     /**
      * Get the identity provider information for an organisation. This is used to support the login page. This service

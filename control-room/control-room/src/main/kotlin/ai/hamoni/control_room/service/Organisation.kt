@@ -114,9 +114,12 @@ class OrganisationService @Inject internal constructor(
      * service must perform that. This will only populate the schema. It will not check the state of the schema,
      * that is the caller's responsibility
      *
-     * DO NOT pass an organisation identifier to this function
+     * Any organisation id passed to this will be overwritten.
      *
      * This requires a platform admin role, or a system security context.
+     *
+     * Do not call this directly, because it will only create an organisation in the current organisation/tenant
+     * id. Use the [ai.hamoni.control_room.SecurityHelpers] interface.
      *
      * @param organisation The organisation representation
      * @return A Uni with the updated organisation, i.e. identifiers populated.

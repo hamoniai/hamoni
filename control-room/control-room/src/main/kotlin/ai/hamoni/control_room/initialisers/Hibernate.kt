@@ -19,15 +19,11 @@ package ai.hamoni.control_room.initialisers
 
 import ai.hamoni.control_room.SecurityHelpers
 import io.quarkus.runtime.StartupEvent
-import io.quarkus.security.identity.SecurityIdentity
-import io.quarkus.vertx.VertxContextSupport
-import io.smallrye.mutiny.Uni
-import io.smallrye.mutiny.infrastructure.Infrastructure
-import io.vertx.mutiny.core.Vertx
+import io.quarkus.security.identity.CurrentIdentityAssociation
 import jakarta.annotation.Priority
-import jakarta.enterprise.context.ApplicationScoped
 import jakarta.enterprise.event.Observes
 import jakarta.inject.Inject
+import jakarta.inject.Singleton
 import jakarta.interceptor.Interceptor
 
 /**
@@ -36,15 +32,11 @@ import jakarta.interceptor.Interceptor
  * The registration is deliberately a startup step: schema resolution, identifier quoting and
  * dialect-specific SQL are evaluated once, rather than on every repository call.
  */
-@ApplicationScoped
+@Singleton
 class HibernateInitialiser @Inject constructor(
     private val securityHelpers: SecurityHelpers,
-
-    /**
-     * Need to resolve before calling the application code.
-     */
-    private val securityIdentity: SecurityIdentity,
-) {
+    currentIdentityAssociation: CurrentIdentityAssociation
+) : Initialiser(currentIdentityAssociation) {
 
     /**
      * Register the repository queries before the application starts serving requests.
@@ -54,17 +46,8 @@ class HibernateInitialiser @Inject constructor(
         @Observes @Priority(Interceptor.Priority.PLATFORM_AFTER)
         @Suppress("UNUSED_PARAMETER") event: StartupEvent,
     ) {
-        VertxContextSupport.subscribeAndAwait {
-            val eventLoopContext = Vertx.currentContext()
-            Uni.createFrom()
-                .item {
-                    securityIdentity.principal
-                }
-                .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
-                .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
-                .onItem().transformToUni {
-                    securityHelpers.databaseWarmup()
-                }
+        startupAsync {
+            securityHelpers.databaseWarmup()
         }
     }
 }

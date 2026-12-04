@@ -36,6 +36,7 @@ import ai.hamoni.control_room.data.OrganisationIdentityProvider
 import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
+import ai.hamoni.control_room.initialisers.DatabaseUpdater
 import ai.hamoni.control_room.service.AuthenticationProfileService
 import ai.hamoni.control_room.service.ConfigurationService
 import ai.hamoni.control_room.service.IdentityProviderIndexService
@@ -62,6 +63,7 @@ import io.smallrye.mutiny.Uni
 import io.vertx.ext.web.RoutingContext
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.enterprise.context.RequestScoped
+import jakarta.enterprise.inject.Instance
 import jakarta.enterprise.inject.Produces
 import jakarta.inject.Inject
 import jakarta.ws.rs.core.HttpHeaders
@@ -123,6 +125,9 @@ import ai.hamoni.quarkus.ext.quarkus.multi_tenant.Config as MultiTenantConfig
 class PlatformAuthoriser
 @Inject
 constructor(
+    /**
+     * Safe to inject directly here because the `@Authenticated` annotation will resolve.
+     */
     private val securityIdentity: SecurityIdentity,
 
     @param:PersistenceUnitExtension
@@ -720,7 +725,6 @@ class RestAuthenticationChallenge : JavaScriptRequestChecker {
 class SecurityHelpers @Inject constructor(
     private val authenticationProfileService: AuthenticationProfileService,
     private val configurationService: ConfigurationService,
-    private val currentIdentityAssociation: CurrentIdentityAssociation,
     private val identityProviderIndexService: IdentityProviderIndexService,
     private val organisationService: OrganisationService,
     private val organisationTenantResolverProducer: OrganisationTenantResolverProducer,
@@ -733,15 +737,23 @@ class SecurityHelpers @Inject constructor(
     private val idToken: JsonWebToken,
 
     /**
-     * Special use, the current security identity
+     * Special use, the current security identity. Do not inject [SecurityIdentity] directly, it will throw an
+     * error because proactive auth is turned off (do not turn it on), as it has issues with the OIDC tenant
+     * resolver which needs to be dynamic.
      */
-    private val securityIdentity: SecurityIdentity,
+    private val currentIdentityAssociation: CurrentIdentityAssociation,
 
     /**
      * Special use - lookup the current organisation
      */
     @param:PersistenceUnitExtension
     private val tenantResolver: TenantResolver,
+
+    /**
+     * Special use - required to create the schema when creating a new organisation. Need to use an instance
+     * because in some profiles it will not be crated.
+     */
+    private val databaseUpdaterInstance: Instance<DatabaseUpdater>
 ) {
     /**
      * Create an organisation. Used for provisioning. This is special because when creating an organisation, iy
@@ -753,19 +765,29 @@ class SecurityHelpers @Inject constructor(
      * It is all-or-nothing, not a partial correction.
      */
     internal fun createOrganisation(organisation: Organisation): Uni<Organisation> =
-        executePrivilegedRequestForOrganisation(
-            organisation.id.toString(),
-            Role.PFM_ORGANISATION_PROVISIONING
-        ) {
-            organisationService.state()
-                .onItem().transformToUni { state ->
-                    if (state == OrganisationState.NOT_CREATED || state == OrganisationState.NOT_INITIALISED) {
-                        organisationService.create(organisation)
-                    } else {
-                        Uni.createFrom()
-                            .failure(ServiceException(::createOrganisation, "Organisation already exists"))
+        if (!databaseUpdaterInstance.isResolvable) {
+            Uni.createFrom().failure {
+                ServiceException(::createOrganisation, "database schema creator not available")
+            }
+        } else {
+            val organisationId = organisation.id.toString()
+            executePrivilegedRequestForOrganisation(
+                organisationId,
+                Role.PFM_ORGANISATION_PROVISIONING
+            ) {
+                organisationService.state()
+                    .onItem().transformToUni { state ->
+                        if (state == OrganisationState.NOT_CREATED || state == OrganisationState.NOT_INITIALISED) {
+                            databaseUpdaterInstance.get().updateOrganisation(organisationId)
+                                .onItem().transformToUni {
+                                    organisationService.create(organisation)
+                                }
+                        } else {
+                            Uni.createFrom()
+                                .failure(ServiceException(::createOrganisation, "Organisation already exists"))
+                        }
                     }
-                }
+            }
         }
 
     /**
@@ -820,33 +842,36 @@ class SecurityHelpers @Inject constructor(
                     }
                 }
                 .onFailure(EntityNotFoundException::class.java).recoverWithUni { _ ->
-                    if (securityIdentity.attributes[ID_ATTRIBUTE_ID] !is UUID) {
-                        Uni.createFrom().failure(
-                            ServiceException(::getAndSyncAuthenticationProfile, "user ID not found")
-                        )
-                    } else if (idToken.issuer.isNullOrBlank() || idToken.subject.isNullOrBlank()) {
-                        Uni.createFrom().failure(
-                            ServiceException(::getAndSyncAuthenticationProfile, "source id missing")
-                        )
-                    } else {
-                        // No real rules and checks for names, they just need to exist,
-                        // other than that, it's just display. If the email doesn't validate, it will be dropped.
-                        // In the settings below, the names
-                        authenticationProfileService.create(
-                            AuthenticationProfile(
-                                issuer = idToken.issuer,
-                                issuerSubject = idToken.subject,
-                                familyName = idToken.claim<String>(Claims.family_name).getOrNull(),
-                                givenName = idToken.claim<String>(Claims.given_name).getOrNull(),
-                                name = idToken.claim<String>("name").getOrNull(),
-                                email = idToken.claim<String>(Claims.email).getOrNull()
-                                    ?.takeIf { it.isValidEmail() },
-                                enabled = true,
-                            ).apply {
-                                id = securityIdentity.attributes[ID_ATTRIBUTE_ID] as UUID
+                    currentIdentityAssociation.deferredIdentity
+                        .onItem().transformToUni { securityIdentity ->
+                            if (securityIdentity.attributes[ID_ATTRIBUTE_ID] !is UUID) {
+                                Uni.createFrom().failure(
+                                    ServiceException(::getAndSyncAuthenticationProfile, "user ID not found")
+                                )
+                            } else if (idToken.issuer.isNullOrBlank() || idToken.subject.isNullOrBlank()) {
+                                Uni.createFrom().failure(
+                                    ServiceException(::getAndSyncAuthenticationProfile, "source id missing")
+                                )
+                            } else {
+                                // No real rules and checks for names, they just need to exist,
+                                // other than that, it's just display. If the email doesn't validate, it will be dropped.
+                                // In the settings below, the names
+                                authenticationProfileService.create(
+                                    AuthenticationProfile(
+                                        issuer = idToken.issuer,
+                                        issuerSubject = idToken.subject,
+                                        familyName = idToken.claim<String>(Claims.family_name).getOrNull(),
+                                        givenName = idToken.claim<String>(Claims.given_name).getOrNull(),
+                                        name = idToken.claim<String>("name").getOrNull(),
+                                        email = idToken.claim<String>(Claims.email).getOrNull()
+                                            ?.takeIf { it.isValidEmail() },
+                                        enabled = true,
+                                    ).apply {
+                                        id = securityIdentity.attributes[ID_ATTRIBUTE_ID] as UUID
+                                    }
+                                )
                             }
-                        )
-                    }
+                        }
                 }
         }
 
@@ -1014,30 +1039,31 @@ class SecurityHelpers @Inject constructor(
         vararg roles: Role,
         uniSupplier: Supplier<Uni<T>>,
     ): Uni<T> =
-        Uni.createFrom().deferred {
-            // Capture the request context to restore after the end of the Uni, and create a new context.
-            val requestContext = Arc.container().requestContext()
-            val previousState = requestContext.stateIfActive
-            val previousPrincipal = securityIdentity.principal
-            requestContext.activate()
+        currentIdentityAssociation.deferredIdentity
+            .onItem().transformToUni { securityIdentity ->
+                // Capture the request context to restore after the end of the Uni, and create a new context.
+                val requestContext = Arc.container().requestContext()
+                val previousState = requestContext.stateIfActive
+                val previousPrincipal = securityIdentity.principal
+                requestContext.activate()
 
-            val systemIdentity = QuarkusSecurityIdentity.builder()
-                .setPrincipal { ID_ATTRIBUTE_SYSTEM } // set to identify, but not relied upon
-                .addRoles(roles.map { it.toString() }.toSet())
-                .addAttribute(ID_ATTRIBUTE_SYSTEM, true)
-                .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, previousPrincipal)
-                .setAnonymous(false)
-                .build()
+                val systemIdentity = QuarkusSecurityIdentity.builder()
+                    .setPrincipal { ID_ATTRIBUTE_SYSTEM } // set to identify, but not relied upon
+                    .addRoles(roles.map { it.toString() }.toSet())
+                    .addAttribute(ID_ATTRIBUTE_SYSTEM, true)
+                    .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, previousPrincipal)
+                    .setAnonymous(false)
+                    .build()
 
-            currentIdentityAssociation.identity = systemIdentity
-            organisationTenantResolverProducer.tenantFallback = organisationId
+                currentIdentityAssociation.identity = systemIdentity
+                organisationTenantResolverProducer.tenantFallback = organisationId
 
-            uniSupplier.get()
-                .eventually {
-                    requestContext.terminate()
-                    if (null != requestContext) {
-                        requestContext.activate(previousState)
+                uniSupplier.get()
+                    .eventually {
+                        requestContext.terminate()
+                        if (null != requestContext) {
+                            requestContext.activate(previousState)
+                        }
                     }
-                }
-        }
+            }
 }

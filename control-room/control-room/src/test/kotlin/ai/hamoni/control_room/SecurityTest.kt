@@ -415,6 +415,7 @@ class SecurityHelpersTest : ControlRoomTest() {
                 mockk(relaxed = true), // id token
                 mockk(relaxed = true), // security identity
                 tenantResolver,
+                mockk(relaxed = true), // database updater instance
             )
 
         every { organisationService.getIdentityProviders(true) } answers {
@@ -987,6 +988,7 @@ class SecurityHelpersIdentityProviderTest : ControlRoomTest() {
                 mockk(relaxed = true), // id token
                 mockk(relaxed = true), // security identity
                 tenantResolver,
+                mockk(relaxed = true), // database updater instance
             )
 
         providerCalls.clear()

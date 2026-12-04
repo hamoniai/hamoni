@@ -50,7 +50,11 @@ public interface ResourceLogger {
     void databaseMigrationError(String schema, @Cause FlywayException cause);
 
     @LogMessage(level = Logger.Level.INFO)
-    @Message(id = 102, format = Message.Format.MESSAGE_FORMAT, value = "Organisation initialisation ''{0}'': {1}")
+    @Message(id = 102, format = Message.Format.MESSAGE_FORMAT, value = "Started migration of schema ''{0}''")
+    void databaseMigrationStart(String schema);
+
+    @LogMessage(level = Logger.Level.INFO)
+    @Message(id = 110, format = Message.Format.MESSAGE_FORMAT, value = "Organisation initialisation ''{0}'': {1}")
     void organisationInitialisationUpdate(UUID defaultOrganisationId, String message);
 
     @LogMessage(level = Logger.Level.FATAL)
