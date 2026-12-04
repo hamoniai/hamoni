@@ -22,6 +22,7 @@ package ai.hamoni.control_room.data
 import ai.hamoni.common.core.PLATFORM_SCHEMA
 import ai.hamoni.common.core.annotation.AccessScope
 import ai.hamoni.common.core.annotation.AttributeScope
+import ai.hamoni.common.core.annotation.PermissionScope
 import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.platform.serialization.UUIDSerializer
 import io.quarkus.data.hibernate.RecordRepository
@@ -233,8 +234,6 @@ class AuthenticationProfileOrganisation(
  * This is a very special entity as it is a global index. Access to the index is managed under the Organisation
  * scope to updates (in sequence with the identity provider). There is no access for read because it is needed
  * in an unauthenticated request.
- *
- * TODO - decide on this statement. It is organisation scope, or it's own scope that needs an escalation?
  */
 @AttributeOverride(
     name = "id",
@@ -248,6 +247,7 @@ class AuthenticationProfileOrganisation(
 )
 @Entity
 @KeepGeneratedSerializer
+@PermissionScope(Organisation::class)
 @Serializable(with = IdentityProviderIndexSerializer::class)
 @Table(
     name = "idpindex",
@@ -262,6 +262,7 @@ class AuthenticationProfileOrganisation(
     ]
 )
 class IdentityProviderIndex(
+    @AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
     @Column(
         name = "organisation_id",
         nullable = false,
