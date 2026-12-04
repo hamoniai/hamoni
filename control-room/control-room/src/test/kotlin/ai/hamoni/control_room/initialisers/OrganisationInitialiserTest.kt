@@ -30,6 +30,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.quarkus.runtime.StartupEvent
+import io.quarkus.security.identity.CurrentIdentityAssociation
 import io.quarkus.security.identity.SecurityIdentity
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
@@ -215,9 +216,12 @@ class OrganisationInitialiserTest : ControlRoomTest() {
         securityHelpers: SecurityHelpers,
         producer: OrganisationTenantResolverProducer,
     ): OrganisationInitialiser {
-        // The initialiser resolves the identity first; a mock with a principal is enough here.
+        // The initialiser resolves the identity through the association; a mock with a principal is enough here.
         val securityIdentity = mockk<SecurityIdentity>(relaxed = true)
         every { securityIdentity.principal } returns Principal { "test" }
+        val currentIdentityAssociation = mockk<CurrentIdentityAssociation>(relaxed = true)
+        every { currentIdentityAssociation.deferredIdentity } returns
+            Uni.createFrom().item(securityIdentity)
 
         return OrganisationInitialiser(
             repository,
@@ -227,7 +231,7 @@ class OrganisationInitialiserTest : ControlRoomTest() {
             vertx,
             schemaPath.toString(),
             json,
-            securityIdentity,
+            currentIdentityAssociation,
         )
     }
 

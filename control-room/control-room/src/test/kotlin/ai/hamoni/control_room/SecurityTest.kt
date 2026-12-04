@@ -39,6 +39,7 @@ import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
 import io.quarkus.oidc.OidcRequestContext
 import io.quarkus.oidc.OidcTenantConfig
 import io.quarkus.security.identity.CurrentIdentityAssociation
+import io.quarkus.security.runtime.QuarkusSecurityIdentity
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.security.TestSecurity
 import io.quarkus.test.vertx.RunOnVertxContext
@@ -394,6 +395,9 @@ class SecurityHelpersTest : ControlRoomTest() {
         every { configurationService.defaultOrganisationId } returns defaultOrganisationId
 
         currentIdentityAssociation = mockk(relaxed = true)
+        every { currentIdentityAssociation.deferredIdentity } returns Uni.createFrom().item(
+            QuarkusSecurityIdentity.builder().setPrincipal { "test" }.build()
+        )
         identityProviderIndexService = mockk()
         organisationService = mockk()
         tenantResolver = mockk()
@@ -405,15 +409,14 @@ class SecurityHelpersTest : ControlRoomTest() {
 
         helpers =
             SecurityHelpers(
-                mockk(relaxed = true),
+                mockk(relaxed = true), // authentication profile service
                 configurationService,
-                currentIdentityAssociation,
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
                 mockk(relaxed = true), // session factory
                 mockk(relaxed = true), // id token
-                mockk(relaxed = true), // security identity
+                currentIdentityAssociation,
                 tenantResolver,
                 mockk(relaxed = true), // database updater instance
             )
@@ -965,6 +968,9 @@ class SecurityHelpersIdentityProviderTest : ControlRoomTest() {
         every { configurationService.defaultOrganisationId } returns defaultOrganisationId
 
         currentIdentityAssociation = mockk(relaxed = true)
+        every { currentIdentityAssociation.deferredIdentity } returns Uni.createFrom().item(
+            QuarkusSecurityIdentity.builder().setPrincipal { "test" }.build()
+        )
         identityProviderIndexService = mockk()
         organisationService = mockk()
         tenantResolver = mockk()
@@ -978,15 +984,14 @@ class SecurityHelpersIdentityProviderTest : ControlRoomTest() {
 
         helpers =
             SecurityHelpers(
-                mockk(relaxed = true),
+                mockk(relaxed = true), // authentication profile service
                 configurationService,
-                currentIdentityAssociation,
                 identityProviderIndexService,
                 organisationService,
                 organisationTenantResolverProducer,
                 mockk(relaxed = true), // session factory
                 mockk(relaxed = true), // id token
-                mockk(relaxed = true), // security identity
+                currentIdentityAssociation,
                 tenantResolver,
                 mockk(relaxed = true), // database updater instance
             )

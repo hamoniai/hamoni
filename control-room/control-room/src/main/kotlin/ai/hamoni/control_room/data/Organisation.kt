@@ -19,6 +19,8 @@
 
 package ai.hamoni.control_room.data
 
+import ai.hamoni.common.core.annotation.AccessScope
+import ai.hamoni.common.core.annotation.AttributeScope
 import ai.hamoni.common.core.annotation.PermissionScope
 import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.core.data.SettingsEntity
@@ -119,6 +121,7 @@ class Organisation(
      * The organisation's identity providers, populated when the
      * `identityProvider` hydration option is requested.
      */
+    @AttributeScope(read = AccessScope.FULL)
     @OneToMany(cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE], orphanRemoval = true)
     @JoinColumn(name = "organisation_id", foreignKey = ForeignKey(name = "fk_organisation_identity_provider"))
     var identityProviders: MutableList<OrganisationIdentityProvider> = mutableListOf()

@@ -75,6 +75,7 @@ import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment
 import org.hibernate.reactive.mutiny.Mutiny
 import org.jboss.resteasy.reactive.RestResponse
+import java.security.Principal
 import java.util.UUID
 import java.util.function.Supplier
 import kotlin.jvm.optionals.getOrNull
@@ -262,7 +263,7 @@ constructor(
                                 Uni.createFrom().failure {
                                     SecurityException(
                                         ::checkObjectPermission,
-                                        "permission $permission is not allowed on ${clazz.simpleName} by $relationship"
+                                        "permission $permission is not allowed on ${clazz.simpleName} by relationship $relationship"
                                     )
                                 }
                             }
@@ -348,9 +349,13 @@ constructor(
                 SecurityException(::checkObjectPermission, "request access organisation outside of scope")
             )
 
-            // Provisioning API
+            // Provisioning API (when on security identity it is granted as a platform grant or a system account)
             securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString()) ->
                 Uni.createFrom().item(Relationship.STEWARD)
+
+            // Organisation owner granted to the system account
+            isCurrentUserSystem() && securityIdentity.roles.contains(Role.ORG_ORGANISATION_OWNER.toString()) ->
+                Uni.createFrom().item(Relationship.OWNER)
 
             // Other conditions need completing, will be an SQL query, that defaults to None.
             // TODO: specific query Default case, no relationship
@@ -369,6 +374,10 @@ constructor(
         // or if they are a team manager etc.
         return Uni.createFrom().item(setOf(Role.ORG_ORGANISATION_USER, Role.ORG_ORGANISATION_OWNER)) // FIXME
     }
+
+    private fun isCurrentUserSystem(): Boolean =
+        (securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] as? Boolean) == true &&
+                securityIdentity.attributes[ID_ATTRIBUTE_ON_BEHALF_OF] is Principal
 }
 
 /**
@@ -926,7 +935,7 @@ class SecurityHelpers @Inject constructor(
 
         // No need to check if the default organisation is enabled, it should always be the case.
         val defaultOrganisationIdps =
-            executePrivilegedRequestForOrganisation(defaultOrganisationId) {
+            executePrivilegedRequestForOrganisation(defaultOrganisationId, Role.ORG_ORGANISATION_OWNER) {
                 organisationService.getIdentityProviders(true)
                     .onItem().transform { idps ->
                         idps.map { idp ->
@@ -942,6 +951,7 @@ class SecurityHelpers @Inject constructor(
                     if (!configurationService.isMultiOrganisation && idps.isNotEmpty()) {
                         // Not multi-organisation, so set the default flag to false and determine if we need to
                         // highlight the first.
+                        // FIXME: this needs authorising?
                         organisationService.getSetting(OrganisationSettingKey.HighlightFirstAuthenticationMethod)
                             .onItem().transform { highlight ->
                                 idps.mapIndexed { index, idp ->
