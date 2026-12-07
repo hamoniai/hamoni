@@ -617,12 +617,12 @@ Do not:
 
 ### 16.5 Security in tests
 
-- A service or repository test carries `@TestSecurity`, because authorisation is
-  enforced at the service boundary.
-- API security regressions may use RestAssured with or without `@TestSecurity`,
-  depending on what the endpoint requires.
-- Login and bootstrap endpoints are tested unauthenticated; do not add
-  `@TestSecurity` to a public login call.
+- **Always put `@TestSecurity` on a test or test class.** Without it, test
+  security is disabled and `PlatformAuthoriser` checks will usually fail.
+- **Never pass arguments to `@TestSecurity`.** On its own it creates an anonymous
+  identity.
+- **Add `@TestSecurityRoles` when the test needs a Hamoni user**, listing the
+  roles it needs. The identity defaults to the system user.
 
 ### 16.6 Structure and literals
 
@@ -639,8 +639,7 @@ class ClassNameTest : ControlRoomTest() {
     @RunOnVertxContext
     @Test
     @TestSecurity
-    // @TestSecurity(user = ID_ATTRIBUTE_SYSTEM) // Variant for requesting a specific identity
-    // @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING) // activate specific platform roles
+    // @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING) // when the test needs roles
     fun methodNameTest(asserter: UniAsserter) {
         // Given
 
@@ -668,10 +667,7 @@ class ClassNameTest : ControlRoomTest() {
   The objective states the expected or unacceptable scenario in business terms —
   for example `fail on unknown identity provider` — not a technical description of
   the input or exception.
-- **Security.** `@TestSecurity` without a user or ID is the default: security is
-  enabled and the identity is anonymous. Add `@TestSecurityRoles(...)` only when
-  the test needs specific roles, and `@TestSecurity(user = ID_ATTRIBUTE_SYSTEM)`
-  only when it needs the system identity.
+- **Security.** Set up the test-security annotations as described in §16.5.
 - **Literals.** Use existing constants for paths, header names and query-parameter
   names; do not duplicate them as literals.
 - **Every domain state transition has a test.** The state models (ADR-0012,
