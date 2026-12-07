@@ -898,6 +898,8 @@ class SecurityHelpers @Inject constructor(
         SessionOperations.withStatelessSession { _ ->
             authenticationProfileService.get()
                 .onItem().transformToUni { profile ->
+                    val newEmail = idToken.claim<String>(Claims.email).getOrNull()?.takeIf { it.isValidEmail() }
+
                     // Have an item already. Check to see if the issuer matches.
                     if (profile.issuer != idToken.issuer || profile.issuerSubject != idToken.subject) {
                         Uni.createFrom().failure(
@@ -907,14 +909,14 @@ class SecurityHelpers @Inject constructor(
                         profile.name != idToken.claim<String>("name").getOrNull() ||
                         profile.familyName != idToken.claim<String>(Claims.family_name).getOrNull() ||
                         profile.givenName != idToken.claim<String>(Claims.given_name).getOrNull() ||
-                        profile.email != idToken.claim<String>(Claims.email).getOrNull()
+                        profile.email != newEmail
                     ) {
                         // This is a bit of a horrible implementation. Might be a cleaner way to do it
                         // if looking at changed properties.
                         profile.name = idToken.claim<String>("name").getOrNull()
                         profile.familyName = idToken.claim<String>(Claims.family_name).getOrNull()
                         profile.givenName = idToken.claim<String>(Claims.given_name).getOrNull()
-                        profile.email = idToken.claim<String>(Claims.email).getOrNull()
+                        profile.email = newEmail
                         authenticationProfileService.updatePersonalInformation(profile)
                     } else {
                         Uni.createFrom().item(profile)
