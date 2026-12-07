@@ -15,6 +15,8 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package ai.hamoni.control_room.data
 
 import ai.hamoni.common.core.annotation.AccessScope
@@ -25,14 +27,21 @@ import jakarta.persistence.Column
 import jakarta.persistence.Id
 import jakarta.persistence.MappedSuperclass
 import jakarta.persistence.Version
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.nullable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonTransformingSerializer
 import kotlinx.serialization.json.jsonObject
 import org.eclipse.microprofile.openapi.annotations.media.Schema
+import org.hibernate.Hibernate
 import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
 import org.hibernate.annotations.UuidGenerator
@@ -151,7 +160,7 @@ abstract class CommonCollection {
 /**
  * A standard serializer implementation
  */
-abstract class FilteringSerializer<T>(
+abstract class ScopedFilteringSerializer<T>(
     serializer: KSerializer<T>,
     private val readOnlyFields: Set<String> = emptySet(),
     private val writeOnlyFields: Set<String> = emptySet(),
@@ -162,4 +171,34 @@ abstract class FilteringSerializer<T>(
 
     override fun transformSerialize(element: JsonElement): JsonElement =
         JsonObject(element.jsonObject.filterKeys { it !in writeOnlyFields })
+}
+
+/**
+ * A serializer that can handle lazy property initialisation. Does not need to directly serialize to JSON.
+ */
+abstract class LazyAwareListSerializer<T>(
+    serializer: KSerializer<T>,
+) : KSerializer<List<T>?> {
+    private val delegateSerializer = ListSerializer(serializer)
+    override val descriptor: SerialDescriptor = delegateSerializer.descriptor.nullable
+
+    override fun serialize(
+        encoder: Encoder,
+        value: List<T>?
+    ) {
+        if (!Hibernate.isInitialized(value) || value == null) {
+            encoder.encodeNull()
+        } else {
+            encoder.encodeNotNullMark()
+            encoder.encodeSerializableValue(delegateSerializer, value)
+        }
+    }
+
+    override fun deserialize(decoder: Decoder): List<T>? {
+        return if (decoder.decodeNotNullMark()) {
+            decoder.decodeSerializableValue(delegateSerializer)
+        } else {
+            decoder.decodeNull()
+        }
+    }
 }

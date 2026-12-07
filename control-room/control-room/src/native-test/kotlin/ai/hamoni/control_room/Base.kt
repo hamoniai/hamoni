@@ -26,16 +26,16 @@ import io.restassured.config.RedirectConfig
 import io.restassured.filter.cookie.CookieFilter
 import io.restassured.filter.log.LogDetail
 import io.restassured.http.ContentType
-import io.restassured.http.Cookie
-import io.restassured.http.Cookies
-import io.restassured.response.Response
 import io.restassured.response.ValidatableResponse
-import io.restassured.specification.RequestSpecification
 import jakarta.ws.rs.core.HttpHeaders
-import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.fail
+import org.hamcrest.Matchers.aMapWithSize
 import org.hamcrest.Matchers.anyOf
+import org.hamcrest.Matchers.emptyOrNullString
+import org.hamcrest.Matchers.greaterThan
 import org.hamcrest.Matchers.`is`
 import org.hamcrest.Matchers.matchesPattern
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.BeforeAll
 import java.net.URI
@@ -66,6 +66,11 @@ abstract class ControlRoomIntegrationTest {
          */
         private val LOGIN_FORM_ACTION = Regex("""action="([^"]*login-actions/authenticate[^"]*)"""")
 
+        /**
+         * The cookie filter shared by every request in the test suite.
+         */
+        private val COOKIE_FILTER = CookieFilter()
+
         private lateinit var knownOrganisations: List<String>
         private lateinit var knownConfigurationProperties: Map<String, String?>
 
@@ -79,27 +84,22 @@ abstract class ControlRoomIntegrationTest {
                 .encoderConfig(EncoderConfig.encoderConfig().defaultContentCharset(StandardCharsets.UTF_8))
                 .logConfig(LogConfig.logConfig().enableLoggingOfRequestAndResponseIfValidationFails(LogDetail.ALL))
                 .redirect(RedirectConfig.redirectConfig().followRedirects(false))
-            RestAssured.filters(CookieFilter())
+            RestAssured.filters(COOKIE_FILTER)
 
             knownOrganisations = given()
                 .`when`().get("${API_PATH}test/organisations")
                 .then().statusCode(HttpStatus.OK.statusCode)
+                .body("size()", greaterThan(0))
                 .extract().jsonPath().getList("$", String::class.java)
-            assertThat(knownOrganisations).isNotEmpty
 
             knownConfigurationProperties = given()
                 .`when`().get("${API_PATH}test/configurationProperties")
                 .then().statusCode(HttpStatus.OK.statusCode)
+                .body("$", aMapWithSize<String, Any?>(greaterThan(0)))
                 .extract().jsonPath().getMap<String, Any?>("$")
                 .mapValues { (_, value) -> value as? String }
-            assertThat(knownConfigurationProperties["quarkus.oidc.auth-server-url"]).isNotBlank
         }
     }
-
-    /**
-     * The cookies collected during the current authentication flow.
-     */
-    private var cookieJar = Cookies()
 
     /**
      * The organisations known to the application, the default organisation first.
@@ -120,14 +120,6 @@ abstract class ControlRoomIntegrationTest {
         get() = knownConfigurationProperties
 
     /**
-     * The Keycloak base URL read from the application configuration at startup.
-     */
-    protected val keycloakUrl: String
-        get() = checkNotNull(knownConfigurationProperties["quarkus.oidc.auth-server-url"]) {
-            "quarkus.oidc.auth-server-url is not configured"
-        }
-
-    /**
      * The identity providers of an organisation, or the default organisation when no identifier is supplied.
      */
     protected fun identityProviders(organisationId: String?): ValidatableResponse =
@@ -139,52 +131,50 @@ abstract class ControlRoomIntegrationTest {
             }
             .`when`()
             .get("${AUTH_PATH}identityProviders")
-            .remember()
             .then()
             .statusCode(HttpStatus.OK.statusCode)
 
     /**
-     * Start the login without a return URL and validate the identity provider redirect.
+     * Start the login without a return URL and return the response for the caller to extract the authorization URL.
      *
-     * The provider defaults to the first provider of the default organisation. The caller extracts the authorization
-     * URL from the response.
+     * The provider defaults to the first provider of the default organisation.
      */
     protected fun startLogin(providerId: String? = null): ValidatableResponse =
         given()
             .`when`()
             .queryParam("provider", providerId ?: defaultProviderId())
             .get(LOGIN_PATH)
-            .remember()
             .then()
 
     /**
-     * Authenticate against Keycloak, invoke the application callback and return the application session cookie.
+     * Authenticate against Keycloak, invoke the application callback and return the session token.
      *
-     * Keycloak is outside the application under test, so this is a self-contained login. The login is started here;
-     * callers do not pass the authorization URL around. The Keycloak URL itself is discovered at startup from
+     * Keycloak is outside the application under test, so this is a self-contained login. The login is started here
+     * when no authorization URL is supplied. The Keycloak URL itself is discovered at startup from
      * `quarkus.oidc.auth-server-url` (dev services changes the port on each start).
      *
-     * If using RestAssured, then the cookie will already be in the cookie jar. If testing bearer auth, then
-     * the bare token is returned.
+     * The cookie filter keeps the application session for normal RestAssured use. The returned value is the session
+     * token, for callers that need to send it as a bearer token.
      *
      * @param credentials the username to password pair
-     * @return the application session cookie; its value is the token that may be used as a bearer token
+     * @param url the authorization URL when the login has already been started
+     * @return the application session token
      */
     protected fun authenticateUser(credentials: Pair<String, String>, url: String? = null): String {
         // If we have a valid URL, then use that, if not, need to start the login process
-        val loginUrl = url ?: startLogin()
-            .statusCode(
-                anyOf(`is`(HttpStatus.FOUND.statusCode), `is`(HttpStatus.SEE_OTHER.statusCode))
-            )
-            .header(HttpHeaders.LOCATION, notNullValue())
-            .extract()
-            .header(HttpHeaders.LOCATION);
+        val loginUrl: String =
+            url ?: startLogin()
+                .statusCode(
+                    anyOf(`is`(HttpStatus.FOUND.statusCode), `is`(HttpStatus.SEE_OTHER.statusCode))
+                )
+                .header(HttpHeaders.LOCATION, notNullValue())
+                .extract()
+                .header(HttpHeaders.LOCATION)
 
-        val loginPage =
+        val loginPage: String =
             given()
                 .redirects().follow(true)
                 .`when`().get(loginUrl)
-                .remember()
                 .then()
                 .statusCode(HttpStatus.OK.statusCode)
                 .contentType(ContentType.HTML)
@@ -192,79 +182,64 @@ abstract class ControlRoomIntegrationTest {
                 .extract().asString()
 
         // The login page has already checked, just do the extract.
-        val formAction = LOGIN_FORM_ACTION.find(loginPage)
-            ?.groupValues
-            ?.get(1)
-            ?.replace("&amp;", "&") ?: error("unreachable")
+        val formAction =
+            LOGIN_FORM_ACTION.find(loginPage)
+                ?.groupValues
+                ?.get(1)
+                ?.replace("&amp;", "&")
+                ?: fail("the identity provider login form action was not found")
 
-        val response =
-            request()
+        val callbackUrl: String =
+            given()
                 .header("Referer", loginUrl)
                 .formParam("username", credentials.first)
                 .formParam("password", credentials.second)
                 .formParam("credentialId", "")
                 .`when`()
                 .post(URI(loginUrl).resolve(formAction).toString())
-                .remember()
+                .then()
+                .statusCode(anyOf(`is`(HttpStatus.FOUND.statusCode), `is`(HttpStatus.SEE_OTHER.statusCode)))
+                .header(HttpHeaders.LOCATION, notNullValue())
+                .extract()
+                .header(HttpHeaders.LOCATION)
 
-        // FIXME from here
-        assertThat(response.statusCode).isIn(HttpStatus.FOUND.statusCode, HttpStatus.SEE_OTHER.statusCode)
-
-        val callbackUrl =
-            checkNotNull(response.header("Location")) { "the authorization code redirect is missing" }
-        val callback =
-            request()
+        val loginRedirectUrl: String =
+            given()
                 .redirects().follow(false)
-                .`when`().get(callbackUrl)
-                .remember()
-        assertThat(callback.statusCode).isIn(HttpStatus.FOUND.statusCode, HttpStatus.SEE_OTHER.statusCode)
+                .`when`()
+                .get(callbackUrl)
+                .then()
+                .statusCode(anyOf(`is`(HttpStatus.FOUND.statusCode), `is`(HttpStatus.SEE_OTHER.statusCode)))
+                .header(HttpHeaders.LOCATION, notNullValue())
+                .extract()
+                .header(HttpHeaders.LOCATION)
 
         // Follow the login redirect because it will create an authentication profile if one does not exist
-        val loginRedirect =
-            request()
-                .redirects().follow(false)
-                .`when`().get(checkNotNull(callback.header("Location")) { "the login redirect is missing" })
-                .remember()
-        assertThat(loginRedirect.statusCode).isIn(
-            HttpStatus.FOUND.statusCode,
-            HttpStatus.SEE_OTHER.statusCode
-        )
-        assertThat(loginRedirect.header("Location")).isEqualTo(LANDING_PATH)
+        given()
+            .redirects().follow(false)
+            .`when`()
+            .get(loginRedirectUrl)
+            .then()
+            .statusCode(anyOf(`is`(HttpStatus.FOUND.statusCode), `is`(HttpStatus.SEE_OTHER.statusCode)))
+            .header(HttpHeaders.LOCATION, `is`(LANDING_PATH))
 
-        return sessionCookie()
+        return sessionToken()
     }
 
     /**
-     * A request specification carrying the cookies collected so far.
+     * The application session token from the shared cookie filter.
      */
-    private fun request(): RequestSpecification = given().cookies(cookieJar)
-
-    /**
-     * Keep the cookies returned by the response for the next request.
-     */
-    private fun Response.remember(): Response {
-        val merged = (cookieJar.asList() + detailedCookies.asList()).associateBy { it.name }
-        cookieJar = Cookies(merged.values.toList())
-        return this
+    private fun sessionToken(): String {
+        val session = COOKIE_FILTER.getCookies().asList().firstOrNull { it.name.startsWith("q_session") }
+        return session?.value ?: throw IllegalStateException("the application session cookie was not issued")
     }
-
-    /**
-     * The application session cookie.
-     */
-    private fun sessionCookie(): Cookie =
-        checkNotNull(cookieJar.asList().firstOrNull { it.name.startsWith("q_session") }) {
-            "the application session cookie was not issued"
-        }
 
     /**
      * The first identity provider of the default organisation.
      */
-    private fun defaultProviderId(): String {
-        val providers =
-            identityProviders(defaultOrganisationId)
-                .extract().jsonPath().getList<Map<String, Any>>("$")
-        return checkNotNull(providers.firstOrNull()?.get("id") as? String) {
-            "the default organisation has no identity providers"
-        }
-    }
+    private fun defaultProviderId(): String =
+        identityProviders(defaultOrganisationId)
+            .body("size()", greaterThan(0))
+            .body("[0].id", not(emptyOrNullString()))
+            .extract().path("[0].id")
 }

@@ -43,7 +43,7 @@ import kotlin.jvm.optionals.getOrNull
 @ApplicationScoped
 @IfBuildProfile(anyOf = ["dev", "test"])
 @Path("/test")
-class TestResources @Inject internal constructor(
+class TestResource @Inject internal constructor(
     private val configurationService: ConfigurationService,
     private val organisationRepository: Organisation.Repo
 ) {

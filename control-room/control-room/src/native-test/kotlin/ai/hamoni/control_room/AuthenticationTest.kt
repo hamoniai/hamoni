@@ -20,11 +20,11 @@ package ai.hamoni.control_room
 import io.quarkus.test.junit.QuarkusIntegrationTest
 import io.restassured.RestAssured.given
 import jakarta.ws.rs.core.HttpHeaders
-import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.anyOf
+import org.hamcrest.Matchers.emptyOrNullString
 import org.hamcrest.Matchers.greaterThan
-import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.`is`
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -44,29 +44,31 @@ class LoginTest : ControlRoomIntegrationTest() {
     @DisplayName("auth/success - ensure a user can authenticate against the default organisation")
     fun authenticateAgainstDefaultOrganisation() {
         // stage 1 - get the identity providers for the default organisation
-        val providerId: String = identityProviders(defaultOrganisationId)
+        val providerId: String =
+            identityProviders(defaultOrganisationId)
                 .body("size()", greaterThan(0))
                 .extract().path("[0].id")
 
         // stage 2 - start login
-       val loginUrl =  startLogin(providerId)
-            .statusCode(
-                anyOf(`is`(HttpStatus.FOUND.statusCode), `is`(HttpStatus.SEE_OTHER.statusCode))
-            )
-            .header(HttpHeaders.LOCATION, notNullValue())
-           .extract()
-           .header(HttpHeaders.LOCATION);
+        val loginUrl: String =
+            startLogin(providerId)
+                .statusCode(
+                    anyOf(`is`(HttpStatus.FOUND.statusCode), `is`(HttpStatus.SEE_OTHER.statusCode))
+                )
+                .header(HttpHeaders.LOCATION, notNullValue())
+                .extract()
+                .header(HttpHeaders.LOCATION)
 
         // stage 3 - authenticate user
-        val token = authenticateUser(CRED_ORGANISATION_OWNER, loginUrl)
+        authenticateUser(CRED_ORGANISATION_OWNER, loginUrl)
 
-        // stage 4 - use the token
-        val profile = given().cookie(token.name, token.value).get("${AUTH_PATH}profile")
-
-        // Then the authenticated profile is returned
-        assertThat(profile.statusCode).isEqualTo(HttpStatus.OK.statusCode)
-        assertThat(profile.jsonPath().getString("id")).isNotBlank()
-        assertThat(profile.jsonPath().getString("issuer")).isNotBlank()
+        // stage 4 - use the session
+        given()
+            .get("${AUTH_PATH}profile")
+            .then()
+            .statusCode(HttpStatus.OK.statusCode)
+            .body("id", not(emptyOrNullString()))
+            .body("issuer", not(emptyOrNullString()))
     }
 
     /**
@@ -80,38 +82,30 @@ class LoginTest : ControlRoomIntegrationTest() {
     @DisplayName("auth/success - ensure an API client can authenticate with a bearer token")
     fun authenticateApiClient() {
         // stage 1 - get the identity providers for the default organisation
-        // Given the default organisation
-        // When the identity providers are requested
-        val providers =
+        val providerId: String =
             identityProviders(defaultOrganisationId)
-                .extract().jsonPath().getList<Map<String, Any>>("$")
-
-        // Then the default organisation exposes at least one identity provider
-        assertThat(providers).isNotEmpty
-        val providerId = providers.first()["id"] as String
+                .body("size()", greaterThan(0))
+                .extract().path("[0].id")
 
         // stage 2 - start login
-        // Given the identity provider and no return URL
-        // When the login is started
-        val authorizationUrl = startLogin(providerId).extract().header(HttpHeaders.LOCATION)
-
-        // Then the identity provider redirect is returned
-        assertThat(authorizationUrl).isNotBlank()
+        val loginUrl: String =
+            startLogin(providerId)
+                .statusCode(
+                    anyOf(`is`(HttpStatus.FOUND.statusCode), `is`(HttpStatus.SEE_OTHER.statusCode))
+                )
+                .header(HttpHeaders.LOCATION, notNullValue())
+                .extract()
+                .header(HttpHeaders.LOCATION)
 
         // stage 3 - authenticate user
-        // Given a known organisation owner credential
-        // When the credential is submitted and the callback is invoked
-        val token = authenticateUser(CRED_ORGANISATION_OWNER)
-
-        // Then the callback issued a token
-        assertThat(token.value).isNotBlank()
+        val token = authenticateUser(CRED_ORGANISATION_OWNER, loginUrl)
 
         // stage 4 - call the API as an external client
-        // When the profile is requested with the token as a bearer token
-        val profile = given().auth().oauth2(token.value).get("${AUTH_PATH}profile")
-
-        // Then the authenticated profile is returned
-        assertThat(profile.statusCode).isEqualTo(HttpStatus.OK.statusCode)
-        assertThat(profile.jsonPath().getString("id")).isNotBlank()
+        given()
+            .auth().oauth2(token)
+            .get("${AUTH_PATH}profile")
+            .then()
+            .statusCode(HttpStatus.OK.statusCode)
+            .body("id", not(emptyOrNullString()))
     }
 }

@@ -42,9 +42,16 @@ import jakarta.persistence.Table
 import jakarta.persistence.Transient
 import jakarta.persistence.UniqueConstraint
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.nullable
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import org.hibernate.Hibernate
 import java.util.*
 
 /*
@@ -131,13 +138,14 @@ class AuthenticationProfile(
 ) : KeyedEntity(),
     PermissibleEntity {
     @field:AttributeScope(read = AccessScope.FULL)
-    @ElementCollection
     @CollectionTable(
         name = "authnprofile_organisations",
         schema = PLATFORM_SCHEMA,
         joinColumns = [JoinColumn(name = "authnprofile_id")],
         foreignKey = ForeignKey(name = "fk_authnprofile_organisations")
     )
+    @ElementCollection
+    @Serializable(with = AuthenticationProfileOrganisationsSerializer::class)
     var organisations: List<AuthenticationProfileOrganisation>? = null
 
     /**
@@ -173,10 +181,16 @@ class AuthenticationProfile(
 /**
  * Custom serializer to filter out read-only/write-only fields.
  */
-object AuthenticationProfileSerializer : FilteringSerializer<AuthenticationProfile>(
+object AuthenticationProfileSerializer : ScopedFilteringSerializer<AuthenticationProfile>(
     AuthenticationProfile.generatedSerializer(),
     setOf("id", "created", "updated")
 )
+
+/**
+ * Custom serializer for the organisations field
+ */
+object AuthenticationProfileOrganisationsSerializer :
+    LazyAwareListSerializer<AuthenticationProfileOrganisation>(AuthenticationProfileOrganisation.serializer())
 
 /**
  * Projection of authentication profile.
@@ -212,8 +226,8 @@ enum class AuthenticationProfileHydration {
  * scope: global
  *
  */
-@Serializable
 @Embeddable
+@Serializable
 class AuthenticationProfileOrganisation(
     @Column(name = "id", nullable = false, updatable = false, comment = "The organisation identifier")
     @Serializable(with = UUIDSerializer::class)
@@ -303,7 +317,7 @@ class IdentityProviderIndex(
 /**
  * Custom serializer to filter out read-only/write-only fields.
  */
-object IdentityProviderIndexSerializer : FilteringSerializer<IdentityProviderIndex>(
+object IdentityProviderIndexSerializer : ScopedFilteringSerializer<IdentityProviderIndex>(
     IdentityProviderIndex.generatedSerializer(),
     setOf("id", "created", "updated")
 )

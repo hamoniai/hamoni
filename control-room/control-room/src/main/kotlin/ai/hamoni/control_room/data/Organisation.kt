@@ -385,7 +385,7 @@ class Organisation(
 /**
  * Custom serializer to filter out read-only/write-only fields.
  */
-object OrganisationSerializer : FilteringSerializer<Organisation>(
+object OrganisationSerializer : ScopedFilteringSerializer<Organisation>(
     Organisation.generatedSerializer(),
     setOf("id", "created", "updated")
 )
@@ -487,7 +487,7 @@ class OrganisationIdentityProvider(
 /**
  * Custom serializer to filter out read-only/write-only fields.
  */
-object OrganisationIdentityProviderSerializer : FilteringSerializer<OrganisationIdentityProvider>(
+object OrganisationIdentityProviderSerializer : ScopedFilteringSerializer<OrganisationIdentityProvider>(
     OrganisationIdentityProvider.generatedSerializer(),
     setOf("id", "created", "updated"),
     writeOnlyFields = setOf("clientSecret")

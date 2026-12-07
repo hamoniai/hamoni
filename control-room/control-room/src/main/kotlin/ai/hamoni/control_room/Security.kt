@@ -899,7 +899,7 @@ class SecurityHelpers @Inject constructor(
             authenticationProfileService.get()
                 .onItem().transformToUni { profile ->
                     // Have an item already. Check to see if the issuer matches.
-                    if (profile.issuer == idToken.issuer && profile.issuerSubject == idToken.subject) {
+                    if (profile.issuer != idToken.issuer || profile.issuerSubject != idToken.subject) {
                         Uni.createFrom().failure(
                             SecurityException(::getAndSyncAuthenticationProfile, "user issuer/subject mismatch")
                         )
