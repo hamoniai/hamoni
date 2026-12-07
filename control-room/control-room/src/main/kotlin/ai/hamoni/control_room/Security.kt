@@ -202,6 +202,33 @@ constructor(
      */
     val relationshipToPermissionMapping: Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>> =
         mapOf(
+            // No special concerns
+            AuthenticationProfile::class to mapOf(
+                // Maps to the platform provisioning role
+                Relationship.STEWARD to setOf(
+                    Permission.CREATE,
+                    Permission.DELETE,
+                    Permission.READ,
+                    Permission.READ_FULL,
+                    Permission.UPDATE,
+                    Permission.UPDATE_FULL
+                ),
+                // Maps to the 'self' - can read the enabled status, but not update. Also needs the 'create' permission
+                // to avoid a privilege escalation. This is safe because owner is only granted if the current user
+                // equals the object id.
+                Relationship.OWNER to setOf(
+                    Permission.CREATE,
+                    Permission.READ,
+                    Permission.READ_FULL,
+                    Permission.UPDATE,
+                ),
+                // Maps to a person that is allowed to read the basic information
+                Relationship.AFFILIATED to setOf(
+                    Permission.READ
+                ),
+                // No relation.
+                Relationship.NONE to emptySet()
+            ),
             // This permission map has special cases when in multi-organisation with self-provisioning enabled.
             Organisation::class to mapOf(
                 // Maps to the platform provisioning role
@@ -242,12 +269,7 @@ constructor(
      */
     fun checkObjectPermission(permission: Permission, clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Unit> =
         // Make sure we have an authenticated user
-        if (securityIdentity.isAnonymous ||
-            !(
-                securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] == true ||
-                    securityIdentity.attributes[ID_ATTRIBUTE_ID] is UUID
-                )
-        ) {
+        if (securityIdentity.isAnonymous || (securityIdentity.attributes[ID_ATTRIBUTE_ID_TYPE] as? IdType) == null) {
             Uni.createFrom().failure(NotAuthorisedException(::checkObjectPermission, "not authenticated"))
         } else if (id == null && permission != Permission.CREATE) {
             // And that IDs are always specified
@@ -309,7 +331,7 @@ constructor(
     /**
      * Get the current Authentication Profile id from the SecurityIdentity.
      */
-    fun getAuthenticationProfileId(): UUID? = securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] as UUID?
+    fun getAuthenticationProfileId(): UUID? = securityIdentity.attributes[ID_ATTRIBUTE_ID] as UUID?
 
     /**
      * Evaluate the relationship of the current user to the object.
@@ -320,10 +342,15 @@ constructor(
      * The result of this method should be cached with multi-component cache key:
      * <organisationId> : organisation : <organisationId> : <principalId>
      *
+     * Notes for implementors:
+     * 1. A system identity can only have roles in [SecurityIdentity.getRoles] since it does not have an identifier
+     *    to match organisation/team/etc roles.
+     *
      */
     private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Relationship> =
         when (clazz) {
             Organisation::class -> getObjectRelationshipOrganisation(id)
+            AuthenticationProfile::class -> getObjectRelationshipAuthenticationProfile(id)
 
             else -> Uni.createFrom().failure {
                 ServiceException(
@@ -336,30 +363,63 @@ constructor(
     /**
      * Evaluate the relationship of the current user to the organisation.
      */
+    private fun getObjectRelationshipAuthenticationProfile(id: UUID?): Uni<Relationship> =
+        if (isCurrentUserSystem()) {
+            when {
+                Role.PFM_AUTHENTICATION_PROFILE_ADMIN.name in securityIdentity.roles -> Relationship.STEWARD
+                else -> Relationship.NONE
+            }.let {
+                Uni.createFrom().item(it)
+            }
+        } else {
+            // The creation path will never be allowed here as it is automatic, therefore the ID must always be
+            // non-null.
+            val apId = getAuthenticationProfileId()
+
+            // If the current user is the owner, return owner else return the owner relationship, else nothing
+            // The display evaluation of names in the same organisation is not guarded here. (TODO)
+            when {
+                id != null && apId == id -> Relationship.OWNER
+                else -> Relationship.NONE
+            }.let {
+                Uni.createFrom().item(it)
+            }
+        }
+
+        /**
+     * Evaluate the relationship of the current user to the organisation.
+     */
     private fun getObjectRelationshipOrganisation(id: UUID?): Uni<Relationship> =
-        when {
-            id == null -> Uni.createFrom().failure(
-                ServiceException(::checkObjectPermission, "id is required for all Organisation access")
-            )
+        if (isCurrentUserSystem()) {
+            // Static roles are likely to be small, i.e. < 2. As such, it's not worth trying to convert the roles
+            // to an enum and then checking using a hash set. Just do a basic string check.
+            when {
+                Role.PFM_ORGANISATION_PROVISIONING.name in securityIdentity.roles -> Relationship.STEWARD
+                Role.ORG_ORGANISATION_OWNER.name in securityIdentity.roles -> Relationship.OWNER
+                Role.ORG_ORGANISATION_USER.name in securityIdentity.roles -> Relationship.AFFILIATED
+                else -> Relationship.NONE
+            }.let {
+                Uni.createFrom().item(it)
+            }
+        } else {
+            when {
+                id == null -> Uni.createFrom().failure(
+                    ServiceException(::checkObjectPermission, "id is required for all Organisation access")
+                )
 
-            // Create with self-provisioning may be a problem with this check because the created organisation
-            // will have a different it. However, let's see, it might need a specific security helper anyway due to
-            // the insert permissions.
-            id.toString() != tenantResolver.resolveTenantId() -> Uni.createFrom().failure(
-                SecurityException(::checkObjectPermission, "request access organisation outside of scope")
-            )
+                // Create will always match the tenant id as the SecurityHelpers will create a new request context.
+                id.toString() != tenantResolver.resolveTenantId() -> Uni.createFrom().failure(
+                    SecurityException(::checkObjectPermission, "request access organisation outside of scope")
+                )
 
-            // Provisioning API (when on security identity it is granted as a platform grant or a system account)
-            securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString()) ->
-                Uni.createFrom().item(Relationship.STEWARD)
+                // Provisioning API - this might only be on platform users, need to check later
+                securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString()) ->
+                    Uni.createFrom().item(Relationship.STEWARD)
 
-            // Organisation owner granted to the system account
-            isCurrentUserSystem() && securityIdentity.roles.contains(Role.ORG_ORGANISATION_OWNER.toString()) ->
-                Uni.createFrom().item(Relationship.OWNER)
-
-            // Other conditions need completing, will be an SQL query, that defaults to None.
-            // TODO: specific query Default case, no relationship
-            else -> Uni.createFrom().item(Relationship.NONE)
+                // Other conditions need completing, will be an SQL query, that defaults to None.
+                // TODO: specific query Default case, no relationship
+                else -> Uni.createFrom().item(Relationship.NONE)
+            }
         }
 
     /**
@@ -376,7 +436,7 @@ constructor(
     }
 
     private fun isCurrentUserSystem(): Boolean =
-        (securityIdentity.attributes[ID_ATTRIBUTE_SYSTEM] as? Boolean) == true &&
+        (securityIdentity.attributes[ID_ATTRIBUTE_ID_TYPE] as? IdType) == IdType.SYSTEM &&
                 securityIdentity.attributes[ID_ATTRIBUTE_ON_BEHALF_OF] is Principal
 }
 
@@ -679,6 +739,10 @@ class PlatformSecurityIdentityAugmentor : SecurityIdentityAugmentor {
                         ID_ATTRIBUTE_ID,
                         UUID_NAMESPACE_DOMAIN_AND_NAME.v5("${p.issuer}|${p.subject}")
                     )
+                    .addAttribute(
+                        ID_ATTRIBUTE_ID_TYPE,
+                        IdType.USER
+                    )
                     .build()
                     .let {
                         Uni.createFrom().item(it)
@@ -764,6 +828,12 @@ class SecurityHelpers @Inject constructor(
      */
     private val databaseUpdaterInstance: Instance<DatabaseUpdater>
 ) {
+    companion object {
+        private object preAuthenticationPrincipal : Principal {
+            override fun getName() = "pre-authentication"
+        }
+    }
+
     /**
      * Create an organisation. Used for provisioning. This is special because when creating an organisation, iy
      * must be done with a request context of that organisation (due to the multi-tenant configuration). Therefore,
@@ -904,13 +974,14 @@ class SecurityHelpers @Inject constructor(
                 if (null != idx) {
                     executePrivilegedRequestForOrganisation(
                         idx.organisationId.toString(),
-                        Role.PFM_ORGANISATION_PROVISIONING // FIXME: should aval to org admin
+                        Role.ORG_ORGANISATION_OWNER,
+                        isPreAuth = true
                     ) {
                         organisationService.getIdentityProvider(idx.id!!, true)
                     }
                 } else {
                     Uni.createFrom().failure {
-                        EntityNotFoundException(::getIdentityProviderById, "Identity provider with id $id")
+                        EntityNotFoundException(::getIdentityProviderById, "No identity provider with id '$id'")
                     }
                 }
             }
@@ -928,6 +999,8 @@ class SecurityHelpers @Inject constructor(
      *
      * Design choice is to chain sequentally rather than parallel because this result should be cached, and we don't
      * want the complexity of parallel runs.
+     *
+     * This should always be unauthenticated, but the user might be supplying credentials. Ignore that for now.
      */
     internal fun listIdentityProviders(): Uni<List<OrganisationIdentityProviderHeaderWithDisplayPreference>> {
         val defaultOrganisationId = configurationService.defaultOrganisationId.toString()
@@ -935,7 +1008,11 @@ class SecurityHelpers @Inject constructor(
 
         // No need to check if the default organisation is enabled, it should always be the case.
         val defaultOrganisationIdps =
-            executePrivilegedRequestForOrganisation(defaultOrganisationId, Role.ORG_ORGANISATION_OWNER) {
+            executePrivilegedRequestForOrganisation(
+                defaultOrganisationId,
+                Role.ORG_ORGANISATION_OWNER,
+                isPreAuth = true
+            ) {
                 organisationService.getIdentityProviders(true)
                     .onItem().transform { idps ->
                         idps.map { idp ->
@@ -951,18 +1028,24 @@ class SecurityHelpers @Inject constructor(
                     if (!configurationService.isMultiOrganisation && idps.isNotEmpty()) {
                         // Not multi-organisation, so set the default flag to false and determine if we need to
                         // highlight the first.
-                        // FIXME: this needs authorising?
-                        organisationService.getSetting(OrganisationSettingKey.HighlightFirstAuthenticationMethod)
-                            .onItem().transform { highlight ->
-                                idps.mapIndexed { index, idp ->
-                                    OrganisationIdentityProviderHeaderWithDisplayPreference(
-                                        idp.id,
-                                        idp.name,
-                                        false,
-                                        highlight && index == 0
-                                    )
+                        executePrivilegedRequestForOrganisation(
+                            defaultOrganisationId,
+                            Role.ORG_ORGANISATION_USER,
+                            isPreAuth = true
+                        ) {
+                            organisationService
+                                .getSetting(OrganisationSettingKey.HighlightFirstAuthenticationMethod)
+                                .onItem().transform { highlight ->
+                                    idps.mapIndexed { index, idp ->
+                                        OrganisationIdentityProviderHeaderWithDisplayPreference(
+                                            idp.id,
+                                            idp.name,
+                                            false,
+                                            highlight && index == 0
+                                        )
+                                    }
                                 }
-                            }
+                        }
                     } else if (idps.isNotEmpty()) {
                         // is multi-organisation, default stays as true, no highlighting.
                         Uni.createFrom().item(idps)
@@ -981,7 +1064,11 @@ class SecurityHelpers @Inject constructor(
             )
         } else {
             // Need to query the non default organisation. Requires READ on organisation.
-            executePrivilegedRequestForOrganisation(currentOrganisationId) {
+            executePrivilegedRequestForOrganisation(
+                currentOrganisationId,
+                Role.ORG_ORGANISATION_OWNER,
+                isPreAuth = true
+            ) {
                 organisationService.state()
                     .onItem().transformToUni { state ->
                         if (state == OrganisationState.ACTIVE) {
@@ -1047,21 +1134,32 @@ class SecurityHelpers @Inject constructor(
          */
         organisationId: String,
         vararg roles: Role,
+        /**
+         * Set this if calling from a point before authentication to avoid the resolution of the deferred identity
+         * which might cause hangs.
+         */
+        isPreAuth: Boolean = false,
         uniSupplier: Supplier<Uni<T>>,
     ): Uni<T> =
-        currentIdentityAssociation.deferredIdentity
+        if (isPreAuth) {
+            Uni.createFrom().nullItem()
+        } else {
+            currentIdentityAssociation.deferredIdentity
+        }
             .onItem().transformToUni { securityIdentity ->
                 // Capture the request context to restore after the end of the Uni, and create a new context.
                 val requestContext = Arc.container().requestContext()
                 val previousState = requestContext.stateIfActive
-                val previousPrincipal = securityIdentity.principal
                 requestContext.activate()
 
                 val systemIdentity = QuarkusSecurityIdentity.builder()
-                    .setPrincipal { ID_ATTRIBUTE_SYSTEM } // set to identify, but not relied upon
+                    .setPrincipal { IdType.SYSTEM.name } // set to identify, but not relied upon
                     .addRoles(roles.map { it.toString() }.toSet())
-                    .addAttribute(ID_ATTRIBUTE_SYSTEM, true)
-                    .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, previousPrincipal)
+                    .addAttribute(ID_ATTRIBUTE_ID_TYPE, IdType.SYSTEM)
+                    .addAttribute(
+                        ID_ATTRIBUTE_ON_BEHALF_OF,
+                        securityIdentity?.principal ?: preAuthenticationPrincipal
+                    )
                     .setAnonymous(false)
                     .build()
 

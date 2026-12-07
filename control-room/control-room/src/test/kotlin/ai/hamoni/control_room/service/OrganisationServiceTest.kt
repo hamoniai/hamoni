@@ -19,7 +19,6 @@ package ai.hamoni.control_room.service
 
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.control_room.ControlRoomTest
-import ai.hamoni.control_room.ID_ATTRIBUTE_SYSTEM
 import ai.hamoni.control_room.Role
 import ai.hamoni.control_room.TestSecurityRoles
 import ai.hamoni.control_room.TestTenant
@@ -35,7 +34,6 @@ import io.quarkus.test.junit.TestProfile
 import io.quarkus.test.security.TestSecurity
 import io.quarkus.test.vertx.RunOnVertxContext
 import io.quarkus.test.vertx.UniAsserter
-import io.smallrye.mutiny.Uni
 import jakarta.inject.Inject
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -75,7 +73,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("addIdentityProvider/authorised: store and read back a provider")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun addIdentityProviderAuthorised(asserter: UniAsserter) {
@@ -96,7 +94,8 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("addIdentityProvider/unauthorised: reject an unauthorised provider creation")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     @RunOnVertxContext
     fun addIdentityProviderUnauthorised(asserter: UniAsserter) {
         // Given
@@ -112,7 +111,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("create/authorised: take the organisation identifier from the tenant")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun createAuthorisedTenantIdentifier(asserter: UniAsserter) {
@@ -129,7 +128,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("create/authorised: set timestamps on the organisation and its settings")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun createAuthorisedTimestamps(asserter: UniAsserter) {
@@ -152,7 +151,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("create/authorised: store the organisation's identity providers")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun createAuthorisedProviders(asserter: UniAsserter) {
@@ -173,7 +172,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("create/authorised: store every identity provider")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun createAuthorisedAllProviders(asserter: UniAsserter) {
@@ -198,7 +197,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("create/authorised: store every setting")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun createAuthorisedAllSettings(asserter: UniAsserter) {
@@ -229,7 +228,8 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("create/unauthorised: not persist an unauthorised organisation")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     @RunOnVertxContext
     fun createUnauthorised(asserter: UniAsserter) {
         // Given
@@ -245,7 +245,8 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("state/unauthorised: reject an unauthorised state read")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     @RunOnVertxContext
     fun stateUnauthorisedRejected(asserter: UniAsserter) {
         // Given
@@ -261,7 +262,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("state/authorised: not created for an unknown organisation")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedNotCreated(asserter: UniAsserter) {
@@ -279,7 +280,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("state/authorised: not initialised when the schema has no organisation")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedNotInitialised(asserter: UniAsserter) {
@@ -296,7 +297,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("state/authorised: confirm the state of a newly created organisation is active.")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedActive(asserter: UniAsserter) {
@@ -314,7 +315,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("state/authorised: confirm the state of a newly created organisation is disabled.")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedDisabled(asserter: UniAsserter) {
@@ -332,7 +333,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("state/authorised: report an error when more than one organisation row exists.")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun stateAuthorisedError(asserter: UniAsserter) {

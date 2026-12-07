@@ -75,7 +75,7 @@ class OidcTenantConfigResolverTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: login without provider is rejected")
     fun resolveUnauthorisedLoginWithoutProvider(asserter: UniAsserter) {
@@ -90,7 +90,7 @@ class OidcTenantConfigResolverTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: invalid provider identifier is rejected")
     fun resolveUnauthorisedInvalidProvider(asserter: UniAsserter) {
@@ -105,7 +105,7 @@ class OidcTenantConfigResolverTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: unknown provider is rejected")
     fun resolveUnauthorisedUnknownProvider(asserter: UniAsserter) {
@@ -124,7 +124,7 @@ class OidcTenantConfigResolverTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: known provider resolves configuration")
     fun resolveUnauthorisedKnownProvider(asserter: UniAsserter) {
@@ -149,7 +149,7 @@ class OidcTenantConfigResolverTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @RunOnVertxContext
     @DisplayName("resolve/unauthorised: non-login path resolves no tenant")
     fun resolveUnauthorisedNonLoginPath(asserter: UniAsserter) {
@@ -370,6 +370,7 @@ class RestAuthenticationChallengeTest {
  * identity providers with the current organisation's providers.
  */
 @QuarkusTest
+@TestSecurity
 class SecurityHelpersTest : ControlRoomTest() {
 
     private val defaultOrganisationId =

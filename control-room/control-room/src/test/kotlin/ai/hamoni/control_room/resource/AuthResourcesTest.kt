@@ -19,11 +19,11 @@ package ai.hamoni.control_room.resource
 
 import ai.hamoni.control_room.API_PATH
 import ai.hamoni.control_room.ControlRoomTest
-import ai.hamoni.control_room.ID_ATTRIBUTE_SYSTEM
 import ai.hamoni.control_room.LANDING_PATH
 import ai.hamoni.control_room.LOGIN_PATH
 import ai.hamoni.control_room.OidcTenantConfigResolver
 import ai.hamoni.control_room.SecurityHelpers
+import ai.hamoni.control_room.TestSecurityRoles
 import ai.hamoni.control_room.data.AuthenticationProfile
 import ai.hamoni.control_room.data.AuthenticationProfileHydration
 import ai.hamoni.control_room.data.AuthenticationProfileOrganisation
@@ -60,7 +60,8 @@ class AuthResourcesTest : ControlRoomTest() {
     private val providerId = UUID.fromString("22222222-2222-2222-2222-222222222222")
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     fun `a login without a return url redirects to the landing path`() {
         // Given
         givenKnownProvider()
@@ -79,7 +80,8 @@ class AuthResourcesTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     fun `a local return url redirects to that path`() {
         // Given
         givenKnownProvider()
@@ -100,7 +102,8 @@ class AuthResourcesTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     fun `a non-local return url is rejected`() {
         // Given
         givenKnownProvider()
@@ -118,7 +121,8 @@ class AuthResourcesTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     fun `a protocol-relative return url is rejected`() {
         // Given
         givenKnownProvider()
@@ -190,7 +194,8 @@ class AuthResourcesTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     fun `the current profile is returned`() {
         // Given
         every { authenticationProfileService.get(emptySet()) } returns
@@ -208,7 +213,8 @@ class AuthResourcesTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     fun `the current profile organisations are returned`() {
         // Given
         val profile =
@@ -239,7 +245,8 @@ class AuthResourcesTest : ControlRoomTest() {
     }
 
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
+    @TestSecurityRoles
     fun `logout clears the local session`() {
         // Given
         every { authenticationService.logout() } returns Uni.createFrom().voidItem()

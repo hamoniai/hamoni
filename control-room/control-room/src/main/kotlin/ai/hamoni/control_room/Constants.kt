@@ -141,7 +141,30 @@ const val ID_ATTRIBUTE_ID = "id"
 const val ID_ATTRIBUTE_ON_BEHALF_OF = "onBehalfOf"
 
 /**
- * Role to identify the system credential. We do not rely on the name of the credential being this value because
- * it could be that the system providing the identity information could have set that value.
+ * Role to identify the agent credential.
  */
-const val ID_ATTRIBUTE_SYSTEM = "system"
+const val ID_ATTRIBUTE_ID_TYPE = "type"
+
+/**
+ * The ID type for non login users
+ */
+enum class IdType {
+    /**
+     * Role to identify the agent credential.
+     */
+    @SerialName("agent")
+    AGENT,
+
+    /**
+     * Role to identify the system credential. We do not rely on the name of the credential being this value because
+     * it could be that the system providing the identity information could have set that value.
+     */
+    @SerialName("system")
+    SYSTEM,
+
+    /**
+     * A regular OIDC user
+     */
+    @SerialName("user")
+    USER
+}

@@ -109,14 +109,15 @@ abstract class ControlRoomTest {
 }
 
 /**
- * Add roles to the security identity for a test.
+ * Create a Hamoni security identity for a test.
  *
- * This complements [TestSecurity]: the roles listed here are added to the identity that the
- * augmentor builds for the test. The annotation may be placed on the test class or method.
+ * Use this with [TestSecurity]: [TestSecurity] on its own is an anonymous identity, while this
+ * annotation creates a Hamoni user carrying the listed [roles]. The identity defaults to the
+ * system user type; set [type] only when the test is about another [IdType].
  */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class TestSecurityRoles(vararg val roles: Role)
+annotation class TestSecurityRoles(vararg val roles: Role, val type: IdType = IdType.SYSTEM)
 
 /**
  * A config source to se the default organisation id for each test run
@@ -141,17 +142,21 @@ class DefaultOrganisationConfigSource : ConfigSource {
 @Priority(Interceptor.Priority.APPLICATION)
 class ApplicationTestSecurityIdentityAugmentor : TestSecurityIdentityAugmentor {
     override fun augment(identity: SecurityIdentity, annotations: Array<out Annotation?>): SecurityIdentity =
-        if (identity.isAnonymous) {
-            identity
-        } else if (identity.principal.name == ID_ATTRIBUTE_SYSTEM) {
+        if (annotations.filterIsInstance<TestSecurityRoles>().count() > 0) {
+            // [TestSecurity] on its own is anonymous; [TestSecurityRoles] upgrades it.
+            val idAnnotation = annotations.filterIsInstance<TestSecurityRoles>().first()
+
             QuarkusSecurityIdentity.builder()
-                .setPrincipal { ID_ATTRIBUTE_SYSTEM }
+                .setPrincipal { idAnnotation.type.name }
                 .addRoles(identity.roles + getTestRoles(annotations))
-                .addAttribute(ID_ATTRIBUTE_SYSTEM, true)
+                .addAttribute(ID_ATTRIBUTE_ID_TYPE, idAnnotation.type)
                 .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, identity)
                 .setAnonymous(false)
                 .build()
+        } else if (identity.isAnonymous) {
+            identity
         } else {
+            // erase anything strange
             QuarkusSecurityIdentity.builder()
                 .setPrincipal(identity.principal)
                 .setAnonymous(true)
@@ -225,7 +230,7 @@ class ShowcaseTest : ControlRoomTest() {
     @DisplayName("<method>>/<state or condition>: description")
     @RunOnVertxContext
     @Test
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity // anonymous; add @TestSecurityRoles for a Hamoni user
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     fun showcaseTest(asserter: UniAsserter) {
         // Given

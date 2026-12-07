@@ -240,7 +240,7 @@ class OrganisationService @Inject internal constructor(
         SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
 
-            platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
+            platformAuthoriser.checkObjectReadFull<Organisation>(tenantUuid)
                 .onItem().transformToUni {
                     if (null != enabled) {
                         organisationIdentityProviderRepository.find(

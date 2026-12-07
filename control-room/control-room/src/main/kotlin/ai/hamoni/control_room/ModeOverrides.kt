@@ -73,7 +73,7 @@ class DevOidcTenantConfigResolver @Inject constructor(securityHelpers: SecurityH
         requestContext: OidcRequestContext<OidcTenantConfig>,
     ): Uni<OidcTenantConfig?> =
         super.resolve(routingContext, requestContext)
-            .onItem().transform { null }
+            .onItem().transformToUni { _ -> Uni.createFrom().nullItem() }
 }
 
 /**

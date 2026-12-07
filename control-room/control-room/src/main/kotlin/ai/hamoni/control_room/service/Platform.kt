@@ -25,6 +25,7 @@ import ai.hamoni.common.platform.PlatformConfig
 import ai.hamoni.control_room.PlatformAuthoriser
 import ai.hamoni.control_room.checkObjectCreate
 import ai.hamoni.control_room.checkObjectRead
+import ai.hamoni.control_room.checkObjectReadFull
 import ai.hamoni.control_room.checkObjectUpdate
 import ai.hamoni.control_room.data.AuthenticationProfile
 import ai.hamoni.control_room.data.AuthenticationProfileHydration
@@ -117,11 +118,11 @@ class AuthenticationProfileService @Inject internal constructor(
     fun get(hydrate: Set<AuthenticationProfileHydration> = emptySet()): Uni<AuthenticationProfile> =
         platformAuthoriser.getAuthenticationProfileId()?.let { apId ->
             SessionOperations.withStatelessTransaction { _ ->
-                platformAuthoriser.checkObjectRead<AuthenticationProfile>(apId)
+                platformAuthoriser.checkObjectReadFull<AuthenticationProfile>(apId)
                     .onItem().transformToUni {
                         authenticationProfileRepository.dynamicScopeFind(apId, hydrate)
                     }
-                    .onFailure(EntityNotFoundException::class.java).transform { _ ->
+                    .onFailure(jakarta.persistence.EntityNotFoundException::class.java).transform { _ ->
                         EntityNotFoundException(::get, "authentication profile not found")
                     }
             }
@@ -180,7 +181,7 @@ class ConfigurationService @Inject constructor(
  * arguments. We do not reference the TenantResolver as this should really return the platform schema or null for this
  * service as it's a platform-scope, not organisation scope.
  *
- * Gets called during the login stage so needs to be unautehtnicated/unauthorised. Purely an index retrival.
+ * Gets called during the login stage so needs to be unauthenticated/unauthorised. Purely an index retrival.
  */
 @ApplicationScoped
 @RegisterForReflection

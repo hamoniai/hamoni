@@ -19,7 +19,6 @@ package ai.hamoni.control_room.service
 
 import ai.hamoni.common.core.exception.EntityNotFoundException
 import ai.hamoni.control_room.ControlRoomTest
-import ai.hamoni.control_room.ID_ATTRIBUTE_SYSTEM
 import ai.hamoni.control_room.Role
 import ai.hamoni.control_room.TestSecurityRoles
 import ai.hamoni.control_room.WithDatabaseProfile
@@ -56,7 +55,7 @@ class OrganisationServiceDataTest : ControlRoomTest() {
 
     @Test
     @DisplayName("getIdentityProvider/not-found: fail on an unknown identity provider")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun getIdentityProviderNotFound(asserter: UniAsserter) {
@@ -73,7 +72,7 @@ class OrganisationServiceDataTest : ControlRoomTest() {
 
     @Test
     @DisplayName("getIdentityProvider/not-found with enabled filter: fail on an unknown identity provider")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun getIdentityProviderNotFoundWithEnabled(asserter: UniAsserter) {
@@ -90,7 +89,7 @@ class OrganisationServiceDataTest : ControlRoomTest() {
 
     @Test
     @DisplayName("identityProviderIndex/not-found: fail on an unknown identity provider index")
-    @TestSecurity(user = ID_ATTRIBUTE_SYSTEM)
+    @TestSecurity
     @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
     @RunOnVertxContext
     fun identityProviderIndexNotFound(asserter: UniAsserter) {
@@ -109,5 +108,4 @@ class OrganisationServiceDataTest : ControlRoomTest() {
             assertThat(failure).isInstanceOf(EntityNotFoundException::class.java)
         }
     }
-
 }
