@@ -79,30 +79,11 @@ export class AppStateService {
         this.#appState.update((currentState) => ({
           ...currentState,
           user: user,
+          organisations: user.organisations || [],
         }));
-
-        // Get the organisations, the organisation switcher will display the curent value selected.
-        this.#authService.getProfileOrganisations().subscribe({
-          next: (data) => {
-            this.#appState.update((currentState) => ({
-              ...currentState,
-              user: user,
-              organisations: data,
-            }));
-          },
-          error: () => {
-            this.#appState.update((currentState) => ({
-              ...currentState,
-              user: user,
-              organisations: null,
-            }));
-          },
-          complete: () => {
-            this.#appStateLoaded.set(Date.now());
-          },
-        });
+        this.#appStateLoaded.set(Date.now());
       } else if (status) {
-        // Effectively loaded, bot not logged in or error. Clear the user state.
+        // Effectively loaded, but not logged in or error. Clear the user state.
         this.#appState.update((currentState) => ({
           ...currentState,
           user: null,

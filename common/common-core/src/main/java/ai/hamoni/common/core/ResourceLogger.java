@@ -62,4 +62,9 @@ public interface ResourceLogger {
     @LogMessage(level = Logger.Level.INFO)
     @Message(id = 200, format = Message.Format.MESSAGE_FORMAT, value = "Invalid data format: (''{0}'') field ''{1}'': ''{2}''")
     void formatError(String reference, String field, String message);
+
+    @LogMessage(level = Logger.Level.INFO)
+    @Message(id = 201, format = Message.Format.MESSAGE_FORMAT, value = "Invalid argument: (''{0}''): ''{1}''")
+    void invalidArgumentError(String reference, String message);
+
 }

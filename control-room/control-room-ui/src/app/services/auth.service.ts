@@ -98,7 +98,7 @@ export class AuthService {
   // okay because this is a light service. However, it may not resolve if the user is not logged in.
   // This is special, it starts on startup, which is different to most other services, but we want this done
   // as soon as possible. Need to expose the status differently because the asReadOnly() strips the http properties.
-  readonly #userResource = httpResource<User | undefined>(() => `${this.#apiBase}/profile`);
+  readonly #userResource = httpResource<User | undefined>(() => `${this.#apiBase}/profile?hydrate=organisations`);
   readonly userResource = this.#userResource.asReadonly();
   readonly userResourceStatus = this.#userResource.statusCode;
 
@@ -158,39 +158,6 @@ export class AuthService {
     return this.#http.get<IdentityProvider[]>(`${environment.apiBase}${IDENTITY_PROVIDERS_PATH}`).pipe(
       catchError((error: HttpErrorResponse) => {
         const problemDetails = getProblemDetailsFromHttpError(error, 'Unable to get identity providers');
-        this.#logging.apiCallFailed(problemDetails);
-        return throwError(() => new AppError(problemDetails.title, problemDetails.detail, { cause: error }));
-      }),
-      take(1),
-    );
-  }
-
-  /**
-   * Get the authentication profile
-   * @returns the User object
-   */
-  getProfile(hydrate?: string[]): Observable<User> {
-    return this.#http.get<User>(`${this.#apiBase}/profile`, { params: createHydrationQueryParameters(hydrate) }).pipe(
-      catchError((error: HttpErrorResponse) => {
-        const problemDetails = getProblemDetailsFromHttpError(error, 'Unable to get authentication profile');
-        this.#logging.apiCallFailed(problemDetails);
-        return throwError(() => new AppError(problemDetails.title, problemDetails.detail, { cause: error }));
-      }),
-      take(1),
-    );
-  }
-
-  /**
-   * Get the authentication profile organisations
-   * @returns the User object
-   */
-  getProfileOrganisations(): Observable<UserOrganisation[]> {
-    return this.#http.get<UserOrganisation[]>(`${this.#apiBase}/profile/organisations`).pipe(
-      catchError((error: HttpErrorResponse) => {
-        const problemDetails = getProblemDetailsFromHttpError(
-          error,
-          'Unable to get authentication profile organisations',
-        );
         this.#logging.apiCallFailed(problemDetails);
         return throwError(() => new AppError(problemDetails.title, problemDetails.detail, { cause: error }));
       }),

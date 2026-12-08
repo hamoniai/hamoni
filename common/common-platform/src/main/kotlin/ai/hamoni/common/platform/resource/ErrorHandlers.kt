@@ -48,6 +48,7 @@ import kotlin.reflect.jvm.javaMethod
 /**
  * Request ID filter to add tracking
  */
+@Suppress("unused")
 class Filters {
     private val encoder = Base64.getEncoder()
 
@@ -75,6 +76,7 @@ class Filters {
 /**
  * Exception mappers
  */
+@Suppress("unused")
 class ExceptionMappers {
     fun getRequestId(context: ContainerRequestContext) =
         (context.getProperty(REQUEST_PROPERTY_ID) as? String) ?: "<UNKNOWN>"
@@ -185,16 +187,35 @@ class ExceptionMappers {
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
     fun handleResourceNotFoundExceptionMapper(exception: NotFoundException, context: ContainerRequestContext): RestResponse<Problem> {
         val reference = getRequestId(context)
-        ResourceLogger.LOGGER.restNotFoundError(reference, context.uriInfo.requestUri.toString())
 
-        val errorStatus = RestResponse.Status.NOT_FOUND
-        val errorObject: Problem = Problem.GenericProblem(
-            "$PROBLEM_TYPE_PREFIX/not-found",
-            errorStatus.reasonPhrase,
-            errorStatus.statusCode,
-            exception.message ?: errorStatus.reasonPhrase,
-            createErrorInstance(context, errorStatus.statusCode)
-        )
+        // The Quarkus validation/parameter mapping creates this exception when there is a bad request.
+        // Detect the underlying cause. No re-routing because we don't know the field. This usually isn't a
+        // validation error, it's a constant mapping error.
+        val cause = exception.cause
+        val (errorStatus, errorObject: Problem) = if (cause is IllegalArgumentException) {
+            ResourceLogger.LOGGER.invalidArgumentError(reference, cause.message)
+
+            val es = RestResponse.Status.BAD_REQUEST
+            es to Problem.GenericProblem(
+                "$PROBLEM_TYPE_PREFIX/bad-request",
+                es.reasonPhrase,
+                es.statusCode,
+                cause.message ?: es.reasonPhrase,
+                createErrorInstance(context, es.statusCode)
+            )
+        } else {
+            ResourceLogger.LOGGER.restNotFoundError(reference, context.uriInfo.requestUri.toString())
+
+            val es = RestResponse.Status.NOT_FOUND
+            es to Problem.GenericProblem(
+                "$PROBLEM_TYPE_PREFIX/not-found",
+                es.reasonPhrase,
+                es.statusCode,
+                exception.message ?: es.reasonPhrase,
+                createErrorInstance(context, es.statusCode)
+            )
+        }
+
         return RestResponse.ResponseBuilder.create(errorStatus, errorObject)
             .type(APPLICATION_PROBLEM_JSON_UTF8_TYPE)
             .build()
