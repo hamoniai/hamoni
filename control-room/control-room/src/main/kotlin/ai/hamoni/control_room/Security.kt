@@ -398,7 +398,7 @@ constructor(
             when {
                 Role.PFM_ORGANISATION_PROVISIONING.name in securityIdentity.roles -> Relationship.STEWARD
                 Role.ORG_ORGANISATION_OWNER.name in securityIdentity.roles -> Relationship.OWNER
-                Role.ORG_ORGANISATION_USER.name in securityIdentity.roles -> Relationship.AFFILIATED
+                Role.ORG_ORGANISATION_MEMBER.name in securityIdentity.roles -> Relationship.AFFILIATED
                 else -> Relationship.NONE
             }.let {
                 Uni.createFrom().item(it)
@@ -434,7 +434,7 @@ constructor(
         // This returns organisation_user at a minimum. Result should be directly cached.
         // This checks for the static roles, and dynamic, i.e. if the person is an organisation owner
         // or if they are a team manager etc.
-        return Uni.createFrom().item(setOf(Role.ORG_ORGANISATION_USER, Role.ORG_ORGANISATION_OWNER)) // FIXME
+        return Uni.createFrom().item(setOf(Role.ORG_ORGANISATION_MEMBER, Role.ORG_ORGANISATION_OWNER)) // FIXME
     }
 
     private fun isCurrentUserSystem(): Boolean =
@@ -1041,7 +1041,7 @@ class SecurityHelpers @Inject constructor(
                     if (idps.isNotEmpty()) {
                         executePrivilegedRequestForOrganisation(
                             defaultOrganisationId,
-                            Role.ORG_ORGANISATION_USER,
+                            Role.ORG_ORGANISATION_MEMBER,
                             isPreAuth = true
                         ) {
                             organisationService

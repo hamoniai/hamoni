@@ -58,8 +58,8 @@ enum class Role {
      *
      * Scope: organisation
      */
-    @SerialName("organisation_user")
-    ORG_ORGANISATION_USER,
+    @SerialName("organisation_member")
+    ORG_ORGANISATION_MEMBER,
 
     /**
      * This is a dynamic role obtained by being the owner of one or more processes. It does not dictate process access,
