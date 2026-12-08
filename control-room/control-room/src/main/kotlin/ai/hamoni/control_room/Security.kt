@@ -851,6 +851,10 @@ class SecurityHelpers @Inject constructor(
                 ServiceException(::createOrganisation, "database schema creator not available")
             }
         } else {
+            // TODO: check that the caller is entitled to run this. In multi-org with self-provisioning, then
+            // allow if the user is a real user and authenticated, otherwise the caller must have the
+            // `PFM_ORGANISATION_PROVISIONING` already. This is a bit of a complex check because the startup calls
+            // this with an anonymous context.
             val organisationId = organisation.id.toString()
             executePrivilegedRequestForOrganisation(
                 organisationId,
