@@ -15,7 +15,6 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 package ai.hamoni.control_room.resource
 
 import ai.hamoni.common.core.APPLICATION_JSON_UTF8
@@ -45,7 +44,7 @@ import kotlin.jvm.optionals.getOrNull
 @Path("/test")
 class TestResource @Inject internal constructor(
     private val configurationService: ConfigurationService,
-    private val organisationRepository: Organisation.Repo
+    private val organisationRepository: Organisation.Repo,
 ) {
 
     /**

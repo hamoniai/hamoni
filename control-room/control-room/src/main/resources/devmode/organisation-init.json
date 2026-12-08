@@ -20,6 +20,10 @@
         {
           "key": "includeDefaultAuthenticationMethods",
           "value": "false"
+        },
+        {
+          "key": "highlightFirstAuthenticationMethod",
+          "value": "false"
         }
       ],
       "identityProviders": [

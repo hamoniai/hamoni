@@ -69,7 +69,7 @@ class DatabaseUpdater @Inject constructor(
     private val defaultFlywayContainer: FlywayContainer,
     @param:ConfigProperty(name = "quarkus.datasource.db-kind")
     private val dataSourceKind: String,
-    currentIdentityAssociation: CurrentIdentityAssociation
+    currentIdentityAssociation: CurrentIdentityAssociation,
 ) : Initialiser(currentIdentityAssociation) {
     /**
      * Discover the existing organisation schemas.
@@ -127,9 +127,9 @@ class DatabaseUpdater @Inject constructor(
             flyway.migrate()
             Unit
         }
-        .onFailure(FlywayException::class.java).invoke { e ->
-            ResourceLogger.LOGGER.databaseMigrationError(schema, e)
-        }
+            .onFailure(FlywayException::class.java).invoke { e ->
+                ResourceLogger.LOGGER.databaseMigrationError(schema, e)
+            }
 
     /**
      * Bind the migration to the Quarkus startup.
@@ -183,8 +183,7 @@ class DatabaseUpdater @Inject constructor(
     /**
      * Create or migrate the platform schema.
      */
-    private fun updatePlatform(): Uni<Unit> =
-        migrate(scope = PLATFORM_SCHEMA, schema = PLATFORM_SCHEMA)
+    private fun updatePlatform(): Uni<Unit> = migrate(scope = PLATFORM_SCHEMA, schema = PLATFORM_SCHEMA)
 }
 
 /**

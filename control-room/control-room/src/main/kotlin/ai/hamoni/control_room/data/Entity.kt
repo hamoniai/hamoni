@@ -176,29 +176,22 @@ abstract class ScopedFilteringSerializer<T>(
 /**
  * A serializer that can handle lazy property initialisation. Does not need to directly serialize to JSON.
  */
-abstract class LazyAwareListSerializer<T>(
-    serializer: KSerializer<T>,
-) : KSerializer<List<T>?> {
+abstract class LazyAwareListSerializer<T>(serializer: KSerializer<T>) : KSerializer<List<T>?> {
     private val delegateSerializer = ListSerializer(serializer)
     override val descriptor: SerialDescriptor = delegateSerializer.descriptor.nullable
 
-    override fun serialize(
-        encoder: Encoder,
-        value: List<T>?
-    ) {
+    override fun serialize(encoder: Encoder, value: List<T>?) =
         if (!Hibernate.isInitialized(value) || value == null) {
             encoder.encodeNull()
         } else {
             encoder.encodeNotNullMark()
             encoder.encodeSerializableValue(delegateSerializer, value)
         }
-    }
 
-    override fun deserialize(decoder: Decoder): List<T>? {
-        return if (decoder.decodeNotNullMark()) {
+    override fun deserialize(decoder: Decoder): List<T>? =
+        if (decoder.decodeNotNullMark()) {
             decoder.decodeSerializableValue(delegateSerializer)
         } else {
             decoder.decodeNull()
         }
-    }
 }

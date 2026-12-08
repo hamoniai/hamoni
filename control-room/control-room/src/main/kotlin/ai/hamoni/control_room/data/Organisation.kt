@@ -165,7 +165,7 @@ class Organisation(
                         FROM
                             Organisation o
                             JOIN o.settings s ON s.key = :key
-                        """.trimIndent()
+                    """.trimIndent()
 
                     getSettingsByKeysSql = """
                         SELECT
@@ -174,7 +174,7 @@ class Organisation(
                         FROM
                             Organisation o
                             JOIN o.settings s ON s.key IN (:keys)
-                        """.trimIndent()
+                    """.trimIndent()
 
                     getSettingsSql = """
                         SELECT
@@ -182,19 +182,19 @@ class Organisation(
                         FROM
                             Organisation o
                             JOIN o.settings s
-                        """.trimIndent()
+                    """.trimIndent()
 
                     insertSettingSql = """
                         INSERT INTO
-                            {h-schema}${openQuote}organisation_setting${closeQuote}(
-                                ${openQuote}organisation_id${closeQuote},
-                                ${openQuote}key${closeQuote},
-                                ${openQuote}value${closeQuote},
-                                ${openQuote}created${closeQuote},
-                                ${openQuote}updated${closeQuote}
+                            {h-schema}${openQuote}organisation_setting$closeQuote(
+                                ${openQuote}organisation_id$closeQuote,
+                                ${openQuote}key$closeQuote,
+                                ${openQuote}value$closeQuote,
+                                ${openQuote}created$closeQuote,
+                                ${openQuote}updated$closeQuote
                             )
                         VALUES(:organisationId, :key, :value, :created, :updated)
-                        """.trimIndent()
+                    """.trimIndent()
 
                     actual.withStatelessSession { session ->
                         val eventLoopContext = Vertx.currentContext()
@@ -354,7 +354,7 @@ class Organisation(
             key: String,
             value: String,
             created: Instant? = Instant.now(),
-            updated: Instant? = null
+            updated: Instant? = null,
         ): Uni<Int> =
             session
                 .onItem().transformToUni { session ->
@@ -367,7 +367,6 @@ class Organisation(
                         .setParameter("updated", updated)
                         .executeUpdate()
                 }
-
     }
 
     /**
@@ -642,6 +641,9 @@ sealed class OrganisationSettingKey<T : Any>(override val code: String, override
     /**
      * Defines if the first method on the login page is highlighted. Only applies to identity providers in
      * the current organisation.
+     *
+     * We *DO NOT* reccomend enabling this in the default domain if multi-organisation is enabled. It creates
+     * and information exposure that can expose the default organisation through enumeration.
      */
     data object HighlightFirstAuthenticationMethod :
         OrganisationSettingKey<Boolean>("highlightFirstAuthenticationMethod", true) {

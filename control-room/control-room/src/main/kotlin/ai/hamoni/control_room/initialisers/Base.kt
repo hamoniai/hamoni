@@ -15,7 +15,6 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 package ai.hamoni.control_room.initialisers
 
 import io.quarkus.security.identity.CurrentIdentityAssociation
@@ -28,9 +27,7 @@ import java.util.function.Supplier
 /**
  * Base class for all initialisers to provide some common features
  */
-abstract class Initialiser (
-    protected val currentIdentityAssociation: CurrentIdentityAssociation
-) {
+abstract class Initialiser(protected val currentIdentityAssociation: CurrentIdentityAssociation) {
 
     /**
      * Execute some a Uni in the startup sequence
@@ -38,7 +35,7 @@ abstract class Initialiser (
     fun <T> startupAsync(uniSupplier: Supplier<Uni<T>>): T =
         VertxContextSupport.subscribeAndAwait {
             executeBlocking(currentIdentityAssociation.deferredIdentity)
-                .onItem().transformToUni{ _ -> uniSupplier.get()}
+                .onItem().transformToUni { _ -> uniSupplier.get() }
         }
 
     /**

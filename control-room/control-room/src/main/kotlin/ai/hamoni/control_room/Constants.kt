@@ -166,5 +166,5 @@ enum class IdType {
      * A regular OIDC user
      */
     @SerialName("user")
-    USER
+    USER,
 }

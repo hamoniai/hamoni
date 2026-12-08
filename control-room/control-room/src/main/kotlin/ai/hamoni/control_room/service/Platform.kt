@@ -173,7 +173,6 @@ class ConfigurationService @Inject constructor(
      */
     val isMultiOrganisationSelfProvisioning: Boolean =
         multiOrganisationConfig.enabled() && multiOrganisationConfig.selfProvisioning().enabled()
-
 }
 
 /**

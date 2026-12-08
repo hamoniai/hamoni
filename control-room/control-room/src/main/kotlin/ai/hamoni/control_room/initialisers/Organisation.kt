@@ -176,7 +176,7 @@ class OrganisationInitialiser @Inject internal constructor(
     private val vertx: Vertx,
     @param:ConfigProperty(name = "hamoni.initialiser.organisation.schema") private val schemaPath: String,
     private val json: Json,
-    currentIdentityAssociation: CurrentIdentityAssociation
+    currentIdentityAssociation: CurrentIdentityAssociation,
 ) : Initialiser(currentIdentityAssociation) {
 
     /**
@@ -255,49 +255,49 @@ class OrganisationInitialiser @Inject internal constructor(
             SessionOperations.withStatelessSession { _ ->
                 organisationRepository.getOrganisationState(defaultOrganisationId)
             }
-            .onItem().transformToUni { state ->
-                when (state) {
-                    // Skip if already initialised
-                    OrganisationState.ACTIVE -> {
-                        ResourceLogger.LOGGER.organisationInitialisationUpdate(
-                            defaultOrganisationId,
-                            "already initialised",
-                        )
-                        Uni.createFrom().item(false)
-                    }
-
-                    // Disabled - should be rare
-                    OrganisationState.DISABLED -> {
-                        Uni.createFrom().failure {
-                            OrganisationInitialisationException("default organisation is disabled")
+                .onItem().transformToUni { state ->
+                    when (state) {
+                        // Skip if already initialised
+                        OrganisationState.ACTIVE -> {
+                            ResourceLogger.LOGGER.organisationInitialisationUpdate(
+                                defaultOrganisationId,
+                                "already initialised",
+                            )
+                            Uni.createFrom().item(false)
                         }
-                    }
 
-                    // Try to initialise, it might fail the Uni.
-                    OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED -> {
-                        loadInitialisation()
-                            .onItem().transformToUniAndConcatenate {
-                                securityHelpers.createOrganisation(it.organisation)
+                        // Disabled - should be rare
+                        OrganisationState.DISABLED -> {
+                            Uni.createFrom().failure {
+                                OrganisationInitialisationException("default organisation is disabled")
                             }
-                            .collect().asList()
-                            .onItem().transform { true }
-                    }
+                        }
 
-                    // Some error, do not boot.
-                    else -> {
-                        Uni.createFrom().failure {
-                            OrganisationInitialisationException("default organisation has an error")
+                        // Try to initialise, it might fail the Uni.
+                        OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED -> {
+                            loadInitialisation()
+                                .onItem().transformToUniAndConcatenate {
+                                    securityHelpers.createOrganisation(it.organisation)
+                                }
+                                .collect().asList()
+                                .onItem().transform { true }
+                        }
+
+                        // Some error, do not boot.
+                        else -> {
+                            Uni.createFrom().failure {
+                                OrganisationInitialisationException("default organisation has an error")
+                            }
                         }
                     }
                 }
-            }
-            .onFailure().invoke { e ->
-                ResourceLogger.LOGGER.organisationInitialisationError(
-                    defaultOrganisationId,
-                    e.message,
-                    e,
-                )
-            }
+                .onFailure().invoke { e ->
+                    ResourceLogger.LOGGER.organisationInitialisationError(
+                        defaultOrganisationId,
+                        e.message,
+                        e,
+                    )
+                }
         }
     }
 }

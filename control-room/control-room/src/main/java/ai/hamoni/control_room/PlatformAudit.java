@@ -18,22 +18,18 @@
 package ai.hamoni.control_room;
 
 import io.quarkus.security.identity.SecurityIdentity;
+import java.lang.invoke.MethodHandles;
 import org.jboss.logging.Logger;
 import org.jboss.logging.annotations.LogMessage;
 import org.jboss.logging.annotations.Message;
 import org.jboss.logging.annotations.MessageLogger;
 
-import java.lang.invoke.MethodHandles;
-
-/**
- * Interface for platform audit events.
- */
+/** Interface for platform audit events. */
 @MessageLogger(projectCode = "HA-CR-P")
 @SuppressWarnings("doclint:missing")
 public interface PlatformAudit {
     PlatformAudit AUDIT =
-            Logger.getMessageLogger(
-                    MethodHandles.lookup(), PlatformAudit.class, PlatformAudit.class.getPackageName());
+            Logger.getMessageLogger(MethodHandles.lookup(), PlatformAudit.class, PlatformAudit.class.getPackageName());
 
     /*
      * Authentication/authorisation

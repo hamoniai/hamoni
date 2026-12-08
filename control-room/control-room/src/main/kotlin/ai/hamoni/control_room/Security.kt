@@ -285,7 +285,8 @@ constructor(
                                 Uni.createFrom().failure {
                                     SecurityException(
                                         ::checkObjectPermission,
-                                        "permission $permission is not allowed on ${clazz.simpleName} by relationship $relationship"
+                                        "permission $permission is not allowed on ${clazz.simpleName} " +
+                                            "by relationship $relationship"
                                     )
                                 }
                             }
@@ -350,6 +351,7 @@ constructor(
     private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Relationship> =
         when (clazz) {
             Organisation::class -> getObjectRelationshipOrganisation(id)
+
             AuthenticationProfile::class -> getObjectRelationshipAuthenticationProfile(id)
 
             else -> Uni.createFrom().failure {
@@ -386,7 +388,7 @@ constructor(
             }
         }
 
-        /**
+    /**
      * Evaluate the relationship of the current user to the organisation.
      */
     private fun getObjectRelationshipOrganisation(id: UUID?): Uni<Relationship> =
@@ -437,7 +439,7 @@ constructor(
 
     private fun isCurrentUserSystem(): Boolean =
         (securityIdentity.attributes[ID_ATTRIBUTE_ID_TYPE] as? IdType) == IdType.SYSTEM &&
-                securityIdentity.attributes[ID_ATTRIBUTE_ON_BEHALF_OF] is Principal
+            securityIdentity.attributes[ID_ATTRIBUTE_ON_BEHALF_OF] is Principal
 }
 
 /**
@@ -826,10 +828,10 @@ class SecurityHelpers @Inject constructor(
      * Special use - required to create the schema when creating a new organisation. Need to use an instance
      * because in some profiles it will not be crated.
      */
-    private val databaseUpdaterInstance: Instance<DatabaseUpdater>
+    private val databaseUpdaterInstance: Instance<DatabaseUpdater>,
 ) {
     companion object {
-        private object preAuthenticationPrincipal : Principal {
+        private object PreAuthenticationPrincipal : Principal {
             override fun getName() = "pre-authentication"
         }
     }
@@ -934,9 +936,8 @@ class SecurityHelpers @Inject constructor(
                                     ServiceException(::getAndSyncAuthenticationProfile, "source id missing")
                                 )
                             } else {
-                                // No real rules and checks for names, they just need to exist,
-                                // other than that, it's just display. If the email doesn't validate, it will be dropped.
-                                // In the settings below, the names
+                                // No real rules and checks for names, they just need to exist, other than that,
+                                // it's just display. If the email doesn't validate, it will be dropped.
                                 authenticationProfileService.create(
                                     AuthenticationProfile(
                                         issuer = idToken.issuer,
@@ -1027,9 +1028,13 @@ class SecurityHelpers @Inject constructor(
             // Just return the default organisation's IDPs
             defaultOrganisationIdps
                 .onItem().transformToUni { idps ->
-                    if (!configurationService.isMultiOrganisation && idps.isNotEmpty()) {
-                        // Not multi-organisation, so set the default flag to false and determine if we need to
-                        // highlight the first.
+                    // In single-organisation, follow the highlight flag and turn off the default setting.
+                    //
+                    // In multi-organisation, default stays as true. Highlighting is allowed, however we do not
+                    // recommend turning it on in the default domain. This is because in multi-organisation mode
+                    // highlighting creates a difference in the unauthenticated response. A response to any
+                    // organisation will differ from a response directly to the default organisation.
+                    if (idps.isNotEmpty()) {
                         executePrivilegedRequestForOrganisation(
                             defaultOrganisationId,
                             Role.ORG_ORGANISATION_USER,
@@ -1037,20 +1042,17 @@ class SecurityHelpers @Inject constructor(
                         ) {
                             organisationService
                                 .getSetting(OrganisationSettingKey.HighlightFirstAuthenticationMethod)
-                                .onItem().transform { highlight ->
-                                    idps.mapIndexed { index, idp ->
-                                        OrganisationIdentityProviderHeaderWithDisplayPreference(
-                                            idp.id,
-                                            idp.name,
-                                            false,
-                                            highlight && index == 0
-                                        )
-                                    }
-                                }
                         }
-                    } else if (idps.isNotEmpty()) {
-                        // is multi-organisation, default stays as true, no highlighting.
-                        Uni.createFrom().item(idps)
+                            .onItem().transform { highlight ->
+                                idps.mapIndexed { index, idp ->
+                                    OrganisationIdentityProviderHeaderWithDisplayPreference(
+                                        idp.id,
+                                        idp.name,
+                                        configurationService.isMultiOrganisation,
+                                        highlight && index == 0
+                                    )
+                                }
+                            }
                     } else {
                         // No IDPs found
                         Uni.createFrom().failure(
@@ -1160,7 +1162,7 @@ class SecurityHelpers @Inject constructor(
                     .addAttribute(ID_ATTRIBUTE_ID_TYPE, IdType.SYSTEM)
                     .addAttribute(
                         ID_ATTRIBUTE_ON_BEHALF_OF,
-                        securityIdentity?.principal ?: preAuthenticationPrincipal
+                        securityIdentity?.principal ?: PreAuthenticationPrincipal
                     )
                     .setAnonymous(false)
                     .build()
