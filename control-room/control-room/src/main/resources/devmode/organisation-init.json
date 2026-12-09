@@ -53,7 +53,7 @@
         }
       ]
     },
-    "invitees": ["owner@hamoni-example.ai"]
+    "ownerInvitees": ["owner@hamoni-example.ai"]
   },
   "others": [
     {
@@ -73,7 +73,7 @@
           }
         ]
       },
-      "invitees": ["owner@hamoni-example.ai"]
+      "ownerInvitees": ["owner@hamoni-example.ai"]
     }
   ]
 }

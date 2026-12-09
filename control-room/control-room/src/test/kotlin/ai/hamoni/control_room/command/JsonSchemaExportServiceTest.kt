@@ -86,12 +86,12 @@ class JsonSchemaExportServiceTest {
 
         val section = definitions?.get("InitialisationSection")?.jsonObject
         val sectionRequired = section?.get("required")?.jsonArray?.map { it.jsonPrimitive.content }
-        val invitees = section?.get("properties")?.jsonObject?.get("invitees")?.jsonObject
+        val ownerInvitees = section?.get("properties")?.jsonObject?.get("ownerInvitees")?.jsonObject
 
         assertThat(sectionRequired).containsExactly("organisation")
-        assertThat(invitees?.get("type")?.jsonArray?.map { it.jsonPrimitive.content })
+        assertThat(ownerInvitees?.get("type")?.jsonArray?.map { it.jsonPrimitive.content })
             .containsExactly("array", "null")
-        assertThat(invitees?.get("items")?.jsonObject?.get("format")?.jsonPrimitive?.content)
+        assertThat(ownerInvitees?.get("items")?.jsonObject?.get("format")?.jsonPrimitive?.content)
             .isEqualTo("email")
     }
 }

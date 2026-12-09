@@ -80,8 +80,9 @@ internal object OrganisationImportSerializer :
 /**
  * One organisation and the initialisation data that belongs with it.
  *
- * [invitees] carries the email addresses to invite to the organisation when it is created. It is
- * optional: an absent or null value means nobody is invited. Issuing the invites depends on the
+ * [ownerInvitees] carries the email addresses to invite as organisation owners when the organisation
+ * is created. It is optional: an absent or null value means no owners are invited. This is bootstrap
+ * data only; there is no general invite-and-grant operation. Issuing the invites depends on the
  * invitation system (ADR-0043, ADR-0046), which is not implemented yet, so the addresses are loaded
  * and validated here but no invite is sent at startup.
  */
@@ -91,9 +92,9 @@ internal data class InitialisationSection(
     val organisation: Organisation,
 
     /**
-     * Optional email addresses to invite to this organisation when it is created.
+     * Optional email addresses to invite as organisation owners when this organisation is created.
      */
-    val invitees: List<String>? = null,
+    val ownerInvitees: List<String>? = null,
 )
 
 /**

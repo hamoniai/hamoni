@@ -64,55 +64,55 @@ class InitialisationLoaderTest {
     }
 
     @Test
-    fun `invitees are null when the field is omitted`() {
+    fun `owner invitees are null when the field is omitted`() {
         // When
         val sections = loader.readInitialisation(validDocument(), defaultOrganisationId)
 
         // Then
-        assertThat(sections[0].invitees).isNull()
+        assertThat(sections[0].ownerInvitees).isNull()
     }
 
     @Test
-    fun `invitees are null when the field is null`() {
+    fun `owner invitees are null when the field is null`() {
         // When
-        val sections = loader.readInitialisation(documentWithDefaultInvitees("null"), defaultOrganisationId)
+        val sections = loader.readInitialisation(documentWithDefaultOwnerInvitees("null"), defaultOrganisationId)
 
         // Then
-        assertThat(sections[0].invitees).isNull()
+        assertThat(sections[0].ownerInvitees).isNull()
     }
 
     @Test
-    fun `invitees are empty when the list is empty`() {
+    fun `owner invitees are empty when the list is empty`() {
         // When
-        val sections = loader.readInitialisation(documentWithDefaultInvitees("[]"), defaultOrganisationId)
+        val sections = loader.readInitialisation(documentWithDefaultOwnerInvitees("[]"), defaultOrganisationId)
 
         // Then
-        assertThat(sections[0].invitees).isEmpty()
+        assertThat(sections[0].ownerInvitees).isEmpty()
     }
 
     @Test
-    fun `invitees carry the email addresses when the list is not empty`() {
+    fun `owner invitees carry the email addresses when the list is not empty`() {
         // When
         val sections = loader.readInitialisation(
-            documentWithDefaultInvitees("""["owner@example.com","admin@example.com"]"""),
+            documentWithDefaultOwnerInvitees("""["owner@example.com","admin@example.com"]"""),
             defaultOrganisationId,
         )
 
         // Then
-        assertThat(sections[0].invitees).containsExactly("owner@example.com", "admin@example.com")
+        assertThat(sections[0].ownerInvitees).containsExactly("owner@example.com", "admin@example.com")
     }
 
     @Test
-    fun `invitees are read for the other organisations`() {
+    fun `owner invitees are read for the other organisations`() {
         // When
         val sections = loader.readInitialisation(
-            documentWithOtherInvitees("""["other@example.com"]"""),
+            documentWithOtherOwnerInvitees("""["other@example.com"]"""),
             defaultOrganisationId,
         )
 
         // Then
-        assertThat(sections[0].invitees).isNull()
-        assertThat(sections[1].invitees).containsExactly("other@example.com")
+        assertThat(sections[0].ownerInvitees).isNull()
+        assertThat(sections[1].ownerInvitees).containsExactly("other@example.com")
     }
 
     @Test
@@ -228,7 +228,7 @@ class InitialisationLoaderTest {
         }
         """.trimIndent()
 
-    private fun documentWithDefaultInvitees(invitees: String): String =
+    private fun documentWithDefaultOwnerInvitees(ownerInvitees: String): String =
         """
         {
           "schemaVersion": "test-version",
@@ -239,12 +239,12 @@ class InitialisationLoaderTest {
               "settings": [],
               "identityProviders": []
             },
-            "invitees": $invitees
+            "ownerInvitees": $ownerInvitees
           }
         }
         """.trimIndent()
 
-    private fun documentWithOtherInvitees(invitees: String): String =
+    private fun documentWithOtherOwnerInvitees(ownerInvitees: String): String =
         """
         {
           "schemaVersion": "test-version",
@@ -264,7 +264,7 @@ class InitialisationLoaderTest {
                 "settings": [],
                 "identityProviders": []
               },
-              "invitees": $invitees
+              "ownerInvitees": $ownerInvitees
             }
           ]
         }
@@ -301,7 +301,7 @@ class InitialisationLoaderTest {
                 "organisation": {
                   "type": "object"
                 },
-                "invitees": {
+                "ownerInvitees": {
                   "type": ["array", "null"],
                   "items": {
                     "type": "string",

@@ -315,7 +315,7 @@ class OrganisationInitialiserTest : ControlRoomTest() {
                 "organisation": {
                   "type": "object"
                 },
-                "invitees": {
+                "ownerInvitees": {
                   "type": ["array", "null"],
                   "items": {
                     "type": "string",

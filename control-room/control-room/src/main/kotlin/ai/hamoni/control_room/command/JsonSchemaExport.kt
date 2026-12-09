@@ -220,7 +220,7 @@ constructor(
                         }
                     )
                     put(
-                        "invitees",
+                        "ownerInvitees",
                         buildJsonObject {
                             put(
                                 "type",
