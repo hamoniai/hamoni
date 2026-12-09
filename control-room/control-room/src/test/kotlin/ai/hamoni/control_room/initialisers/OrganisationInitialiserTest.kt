@@ -314,6 +314,13 @@ class OrganisationInitialiserTest : ControlRoomTest() {
               "properties": {
                 "organisation": {
                   "type": "object"
+                },
+                "invitees": {
+                  "type": ["array", "null"],
+                  "items": {
+                    "type": "string",
+                    "format": "email"
+                  }
                 }
               }
             }

@@ -83,5 +83,15 @@ class JsonSchemaExportServiceTest {
         assertThat(additionalRequired).doesNotContain("id")
         assertThat(additionalProperties?.get("id")?.jsonObject?.get("format")?.jsonPrimitive?.content)
             .isEqualTo("uuid")
+
+        val section = definitions?.get("InitialisationSection")?.jsonObject
+        val sectionRequired = section?.get("required")?.jsonArray?.map { it.jsonPrimitive.content }
+        val invitees = section?.get("properties")?.jsonObject?.get("invitees")?.jsonObject
+
+        assertThat(sectionRequired).containsExactly("organisation")
+        assertThat(invitees?.get("type")?.jsonArray?.map { it.jsonPrimitive.content })
+            .containsExactly("array", "null")
+        assertThat(invitees?.get("items")?.jsonObject?.get("format")?.jsonPrimitive?.content)
+            .isEqualTo("email")
     }
 }

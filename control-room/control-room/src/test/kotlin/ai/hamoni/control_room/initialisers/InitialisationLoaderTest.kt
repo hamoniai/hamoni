@@ -64,6 +64,58 @@ class InitialisationLoaderTest {
     }
 
     @Test
+    fun `invitees are null when the field is omitted`() {
+        // When
+        val sections = loader.readInitialisation(validDocument(), defaultOrganisationId)
+
+        // Then
+        assertThat(sections[0].invitees).isNull()
+    }
+
+    @Test
+    fun `invitees are null when the field is null`() {
+        // When
+        val sections = loader.readInitialisation(documentWithDefaultInvitees("null"), defaultOrganisationId)
+
+        // Then
+        assertThat(sections[0].invitees).isNull()
+    }
+
+    @Test
+    fun `invitees are empty when the list is empty`() {
+        // When
+        val sections = loader.readInitialisation(documentWithDefaultInvitees("[]"), defaultOrganisationId)
+
+        // Then
+        assertThat(sections[0].invitees).isEmpty()
+    }
+
+    @Test
+    fun `invitees carry the email addresses when the list is not empty`() {
+        // When
+        val sections = loader.readInitialisation(
+            documentWithDefaultInvitees("""["owner@example.com","admin@example.com"]"""),
+            defaultOrganisationId,
+        )
+
+        // Then
+        assertThat(sections[0].invitees).containsExactly("owner@example.com", "admin@example.com")
+    }
+
+    @Test
+    fun `invitees are read for the other organisations`() {
+        // When
+        val sections = loader.readInitialisation(
+            documentWithOtherInvitees("""["other@example.com"]"""),
+            defaultOrganisationId,
+        )
+
+        // Then
+        assertThat(sections[0].invitees).isNull()
+        assertThat(sections[1].invitees).containsExactly("other@example.com")
+    }
+
+    @Test
     fun `an identifier declared for another organisation is kept`() {
         // Given
         val otherId = UUID.fromString("22222222-2222-2222-2222-222222222222")
@@ -176,6 +228,48 @@ class InitialisationLoaderTest {
         }
         """.trimIndent()
 
+    private fun documentWithDefaultInvitees(invitees: String): String =
+        """
+        {
+          "schemaVersion": "test-version",
+          "default": {
+            "organisation": {
+              "name": "Example Organisation",
+              "enabled": true,
+              "settings": [],
+              "identityProviders": []
+            },
+            "invitees": $invitees
+          }
+        }
+        """.trimIndent()
+
+    private fun documentWithOtherInvitees(invitees: String): String =
+        """
+        {
+          "schemaVersion": "test-version",
+          "default": {
+            "organisation": {
+              "name": "Example Organisation",
+              "enabled": true,
+              "settings": [],
+              "identityProviders": []
+            }
+          },
+          "others": [
+            {
+              "organisation": {
+                "name": "Other Organisation",
+                "enabled": true,
+                "settings": [],
+                "identityProviders": []
+              },
+              "invitees": $invitees
+            }
+          ]
+        }
+        """.trimIndent()
+
     private fun schema(): String =
         """
         {
@@ -206,6 +300,13 @@ class InitialisationLoaderTest {
               "properties": {
                 "organisation": {
                   "type": "object"
+                },
+                "invitees": {
+                  "type": ["array", "null"],
+                  "items": {
+                    "type": "string",
+                    "format": "email"
+                  }
                 }
               }
             }

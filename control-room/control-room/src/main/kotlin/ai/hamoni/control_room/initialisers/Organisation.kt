@@ -78,13 +78,22 @@ internal object OrganisationImportSerializer :
     JsonTransformingSerializer<Organisation>(Organisation.generatedSerializer())
 
 /**
- * One organisation and the initialisation data that belongs with it. It currently carries only the
- * organisation; users and other bootstrap data are added here later.
+ * One organisation and the initialisation data that belongs with it.
+ *
+ * [invitees] carries the email addresses to invite to the organisation when it is created. It is
+ * optional: an absent or null value means nobody is invited. Issuing the invites depends on the
+ * invitation system (ADR-0043, ADR-0046), which is not implemented yet, so the addresses are loaded
+ * and validated here but no invite is sent at startup.
  */
 @Serializable
 internal data class InitialisationSection(
     @Serializable(with = OrganisationImportSerializer::class)
     val organisation: Organisation,
+
+    /**
+     * Optional email addresses to invite to this organisation when it is created.
+     */
+    val invitees: List<String>? = null,
 )
 
 /**

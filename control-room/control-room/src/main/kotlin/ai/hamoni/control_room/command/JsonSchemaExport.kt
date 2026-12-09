@@ -219,6 +219,25 @@ constructor(
                             put("\$ref", JsonPrimitive("$REF_PREFIX$INITIALISATION_ORGANISATION"))
                         }
                     )
+                    put(
+                        "invitees",
+                        buildJsonObject {
+                            put(
+                                "type",
+                                buildJsonArray {
+                                    add(JsonPrimitive("array"))
+                                    add(JsonPrimitive("null"))
+                                }
+                            )
+                            put(
+                                "items",
+                                buildJsonObject {
+                                    put("type", JsonPrimitive("string"))
+                                    put("format", JsonPrimitive("email"))
+                                }
+                            )
+                        }
+                    )
                 }
             )
         }
