@@ -5,6 +5,9 @@
   "instructions": [
     "AGENTS.md"
   ],
+  "experimental": {
+    "subagent_depth": 2
+  },
   "permissions": [
     { "action": "external_directory", "resource": "*", "effect": "ask" },
     { "action": "external_directory", "resource": "~/.gradle/caches/*", "effect": "allow" },

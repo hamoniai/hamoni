@@ -23,7 +23,7 @@
 > privileged-request identity wording (§4.5), the Organisation Steward row (§10.2),
 > the platform-role source rule
 > (§4.6), the organisation rules (§4.9), the role-row contract
-> (§6.2.2) and the service consequences (§6.2.5); recorded the ADR-0051 wording
+> (§6.2.2) and the service consequences (§6.2.4); recorded the ADR-0051 wording
 > clarification (Principal versus `SecurityIdentity`) and the system-identity role
 > mapping as proposed records in §14; and flagged the remaining
 > inconsistencies with the existing code in §12. No governing document was edited.
@@ -211,7 +211,7 @@ id-token claims as a projection refresh. That refresh is a system projection, no
 user edit: it is not gated by a user-facing form, the annotations do not enforce it
 field by field (§4.8), and it **MUST NOT** be exposed as an HTTP write in this
 feature. It still runs through the authoriser as the identity's own `OWNER` with
-`UPDATE` (§6.2.5); it does not require `UPDATE_FULL`. The per-field scope values are
+`UPDATE` (§6.2.4); it does not require `UPDATE_FULL`. The per-field scope values are
 confirmed in §10.3.
 
 ### 4.9 Facts and policy
@@ -324,7 +324,9 @@ authorisation fact set, and the cache is a later spec.
   the table, the repository and the resolution, and its tests use fixtures.
 - **The generic role structure** — two interfaces and one embeddable holder shape,
   mirrored from the settings interfaces (`SettingsEntity` /
-  `SettingsHolderEntity`) (F11). It is **separate from `PermissibleEntity`** for now.
+  `SettingsHolderEntity`) (F11). It is built for `Organisation`
+  (`organisation_role`); the `Team` and `Project` collections are deferred. It is
+  **separate from `PermissibleEntity`** for now.
 - **`AuthenticationProfile`** — existing, no change.
 
 No new APIs.
@@ -464,31 +466,13 @@ organisation-wide, an owner change invalidates every cached authorisation entry 
 that organisation; the later cache spec must treat that granularity as the
 invalidation key.
 
-#### 6.2.3 Reconciling "one generic table" with the element collection
-
-The earlier text said "one generic **entity-roles** table". That is corrected: the
-*structure* is generic, not the physical table. An `@ElementCollection` belongs to
-its owner, so Hibernate maps **one collection table per owning entity**. What this
-feature builds, shares and defers is:
-
-| Aspect | This feature |
-| --- | --- |
-| Shared | the `RoleEntity` / `RoleHolderEntity` interfaces, the `RoleHolderType` enum and the row shape (`role`, `holderId`, `holderType`, `created`, `updated`) |
-| Built | `organisation_role`, the collection table for `Organisation` |
-| Deferred | a `Team` collection and a `Project` collection (and their tables); team-membership expansion; any other owning object |
-
-There is **no** single physical table shared across owners: a shared table would
-need an object-type discriminator and polymorphic rows, the same edge case the
-holder shape avoids. Each owning object gets its own collection table with the
-same shape.
-
-#### 6.2.4 Attribute scopes
+#### 6.2.3 Attribute scopes
 
 The attribute-scope tables and the notes that qualify them are consolidated in
 §10.3. This section does not repeat them; §10.3 is the single attribute-scope
 section, and the documentor validates the values there.
 
-#### 6.2.5 Service consequences of the attribute scopes
+#### 6.2.4 Service consequences of the attribute scopes
 
 A service **MUST** check the axis of every attribute it returns or writes: a
 response or write that includes one `FULL` attribute needs the `*_FULL` grant, even
@@ -855,13 +839,17 @@ login page is served by `OrganisationIdentityProviderHeaderWithDisplayPreference
 (`id`, `name`, default/highlight flags) — a deliberate public projection
 (ADR-0045). It is not an authorisation-controlled read of the entity, and the
 documentor **MUST NOT** count it as one. Every other read of an
-`OrganisationIdentityProvider` is on the `Organisation` scope (§6.2.5).
+`OrganisationIdentityProvider` is on the `Organisation` scope (§6.2.4).
 
 #### 10.3.3 IdentityProviderIndex
 
 * managed by "Organisation"
 
-`organisationId` is `FULL` / `NORMAL`; `id` is `NORMAL` / `NONE`.
+| Field | Read | Update |
+| --- | --- | --- |
+| `organisationId` | `FULL` | `NORMAL` |
+| `id` | `NORMAL` | `NONE` |
+
 `AutoKeyedEntity.id` currently carries no `@AttributeScope`, so it defaults to
 `NORMAL`/`NORMAL`; the annotation **MUST** be added (`read = NORMAL, update = NONE`)
 to match `KeyedEntity.id` — an identifier is generated and never updated. It is
@@ -935,7 +923,7 @@ sync (`SecurityHelpers.getAndSyncAuthenticationProfile`) is the only writer of
 `name`, `familyName`, `givenName` and `email`; it refreshes them from the id-token
 claims as a projection refresh. There is no user-facing form, and the sync is not a
 permission-governed user edit (§4.8). It still runs through the authoriser as the
-identity's own `OWNER` with `UPDATE` (§6.2.5); it does not require `UPDATE_FULL`.
+identity's own `OWNER` with `UPDATE` (§6.2.4); it does not require `UPDATE_FULL`.
 
 ### 10.4 Isolation
 
@@ -1138,7 +1126,7 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   `organisation_role` element collection with no surrogate id); it makes
   `getSettings()` `READ_FULL` (the spec makes it `READ`); it adds a
   `UserProfileService`; if present, it reads and updates the caller's own profile as
-  `OWNER` (§6.2.5); it defers
+  `OWNER` (§6.2.4); it defers
   the system-identity role mapping (the spec settles it); it says the platform-role
   sources are "pending the BA" (they are settled in §4.6). The planner owns that
   rewrite.
