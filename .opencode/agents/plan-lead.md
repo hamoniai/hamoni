@@ -1,6 +1,6 @@
 ---
 description: Plan lead — read-only on code. Coordinates the Technical Business Analyst, Solution Architect, UI/UX Designer and Technical Planner, enforces the spec quality bar, finalises the build spec and its implementation approach; its job ends at their approval.
-mode: primary
+mode: all
 permissions:
   - action: edit
     resource: "specs/**"
