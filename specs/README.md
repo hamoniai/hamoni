@@ -19,21 +19,28 @@ feature's name. Spaces are welcome — a human-readable filename is easier to sc
 than kebab-case. For example: `0001-New team creation-spec.md` and
 `0001-New team creation-impl.md`. The feature is referred to as **feature 0001**.
 
-## The spec lifecycle
+## The lifecycles
+
+### Spec
 
 | State | Meaning |
 | --- | --- |
 | **Draft** | Being written; requirements still moving. |
-| **In review** | The solution architect is challenging it; the user is answering open questions. |
-| **Approved** | Signed off by the user; carries the approval date, time and the approver's git identity. |
-| **In build** | Handed to the Build team. The soft gate: changes are discouraged, not forbidden. |
-| **Re-opened** | Explicitly re-opened on instruction; the reason and the date are recorded. |
-| **Superseded** | A later spec has replaced part of it. Kept for the record. |
+| **Approved** | The user has approved the final text; the header records the approval date, time and git identity. The spec is **sealed**: a policy lock, not a physical one. No further change without the user's explicit re-opening. |
 
-**The gate is soft.** Once approved and handed to build, a spec is changed only on
-explicit instruction; re-opening sets the state to **Re-opened** and records the
-reason. A later feature still gets its own new spec, and the older one keeps its
-text.
+Re-opening sets the spec back to **Draft** and records the reason. A later feature
+supersedes the relevant part; the older spec keeps its text.
+
+### Implementation
+
+| State | Meaning |
+| --- | --- |
+| **Not built** | The approved spec and its approach exist; no phase has been built. |
+| **Phase N built** | Phase N is built and reported. The user approves the move to the next phase. |
+| **Complete** | Every phase is built and the user has approved completion. |
+
+The user approves each move from **Phase N built** to the next phase, and the final
+move to **Complete**.
 
 ## The screens
 
@@ -73,11 +80,10 @@ be **complete and reviewed before** the implementation approach is written.
   after the screens are complete for a UI feature.
 - The **solution architect** reviews the spec and records **proposed** changes to
   `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and `CODING-STANDARDS.md` in
-  the spec's §12. The design **never edits** those documents; the implementation
-  plan carries the approved changes, and they are applied with the build. The
-  coding standards may still be updated **independently** by the Build team in a
-  separate workflow, usually on the user's instruction when a pattern they dislike
-  appears.
+  the spec's §14. The design **does not edit** those documents during the plan;
+  the plan lead applies the approved changes at the end of planning.
+- The `CODING-STANDARDS.md` may be updated by the build lead with approval from
+  the user.
 - **The plan team never edits code.**
 
 ## Design references
@@ -113,8 +119,9 @@ Every section of `SPEC-TEMPLATE.md` is filled, or explicitly recorded as a risk:
 1. creation and approval date/time;
 2. a feature summary;
 3. the spec state;
-4. a functional description, including the **personas** the feature targets and
-   whether it is UI-facing with the screens it needs (or **none: backend only**);
+4. a functional description, including the **personas** the feature targets (or
+   **not applicable**) and whether it is UI-facing with the screens it needs (or
+   **none: backend only**);
 5. **start and end states**;
 6. **architectural changes** — software structure (which files change and what to
    do), data models, state flows and API contracts;
@@ -124,15 +131,16 @@ Every section of `SPEC-TEMPLATE.md` is filled, or explicitly recorded as a risk:
 8. **functional and non-functional requirements**, written with **RFC 2119**
    keywords (`MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY`, …);
 9. **pre- and post-conditions**;
-10. **security** — which roles may access or perform what;
+10. **security** — the security access, constraints and considerations. The
+    security requirements are in the non-functional requirements;
 11. **testing scenarios** — both positive and negative;
 12. **risks, edge cases and assumptions** — anything that cannot be evaluated now;
 13. **exceptions to the architecture** — accepted deviations, with the reason and
     the user's decision;
-14. **proposed changes to the governing documents** — the changes this feature
-    proposes to `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and/or
-    `CODING-STANDARDS.md`, recorded as proposals in §12. The design never edits
-    those documents; the implementation plan carries them.
+14. **proposed changes to the governing documents** — the intended changes this
+    feature proposes to `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and/or
+    `CODING-STANDARDS.md`, recorded as proposals in §14. The design never edits
+    those documents; the plan lead applies them at the end of planning.
 
 The spec references the standards it obeys: `CODING-STANDARDS.md`,
 `ARCHITECTURE-DECISIONS.md` and `API-AND-DATABASE.md`.

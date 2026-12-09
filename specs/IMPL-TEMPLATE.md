@@ -4,11 +4,17 @@
 | --- | --- |
 | Feature | `NNNN` — <Feature title> |
 | Spec | `specs/NNNN-<Title>-spec.md` |
+| Spec state | Approved — <YYYY-MM-DD HH:MM> at <commit> |
+| Baseline | <commit> |
 | Approach | `specs/NNNN-<Title>-impl.md` |
 | Screens | <`specs/NNNN-<Title>-screens/` — complete, or none> |
-| State | Draft · Agreed · In build · Re-opened |
+| State | Draft · Agreed |
+| Implementation | Not built · Phase N built · Complete |
 | Updated | <YYYY-MM-DD HH:MM> |
 | Author | Technical planner |
+
+This approach is written only from an **Approved** spec. If the spec is not
+**Approved**, stop and raise it with the plan lead.
 
 ## 1 · Approach summary
 

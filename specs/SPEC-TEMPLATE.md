@@ -4,11 +4,10 @@
 | --- | --- |
 | Feature | `NNNN` — <Feature title> |
 | Spec | `specs/NNNN-<Title>-spec.md` |
-| State | Draft · In review · Approved · In build · Re-opened · Superseded |
+| State | Draft · Approved |
 | Created | <YYYY-MM-DD HH:MM> |
 | Approved | <YYYY-MM-DD HH:MM> — blank until approved |
 | Approved by | <git identity: name <email>> |
-| Handed to build | <YYYY-MM-DD HH:MM> — blank until the Build team receives it |
 | Plan lead | <name> |
 | Standards | `CODING-STANDARDS.md`, `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` |
 | UI reference | `screens/` (synced into the implementation project) |
@@ -35,8 +34,8 @@ records are the reference. New or changed decisions are proposed in §14.>
 
 <What the feature does, in the vocabulary of the product.>
 
-**Personas this targets:** <The team participant / The team manager / The process
-owner — and which of them this is primarily for.>
+**Personas this targets:** <The personas the feature targets, or "not applicable"
+when it has none.>
 
 **Screens:** <Whether the feature is UI-facing and the screens and states it
 needs — or "none: backend only". The plan lead decides; the screens the designer
@@ -82,8 +81,9 @@ became evident during the design, and the decision taken.>
 
 ## 8 · Requirements
 
-Requirements use **RFC 2119** keywords: **MUST**, **MUST NOT**, **SHOULD**,
-**SHOULD NOT**, **MAY**.
+The **functional requirements** are the facts the feature must satisfy; the
+**non-functional requirements** are the qualities it must have. Both use **RFC
+2119** keywords: **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, **MAY**.
 
 ### 8.1 Functional requirements
 
@@ -101,9 +101,10 @@ Requirements use **RFC 2119** keywords: **MUST**, **MUST NOT**, **SHOULD**,
 
 ## 10 · Security
 
-<The security model: the general rule and the per-entity matrices, kept here to
-verify the entity annotations. The long-running documentation is generated from
-the annotations. Reference the existing isolation decisions; do not restate them.>
+<The security access, constraints and considerations around the requirement.
+Include the per-entity matrices where the feature creates new entities. The actual
+security requirements are stated in §8.2; reference the existing isolation
+decisions and do not restate them.>
 
 ## 11 · Testing scenarios
 
@@ -127,8 +128,9 @@ or "none".>
 
 ## 14 · Proposed changes to the governing documents
 
-<Changes this feature proposes to `ARCHITECTURE-DECISIONS.md`,
-`API-AND-DATABASE.md` and/or `CODING-STANDARDS.md`, recorded here as proposals.
-The design **never edits** those documents; the implementation plan carries the
-approved changes, and they are applied with the build. One bullet per proposed
-change, naming the document and the section/record it would add or refine.>
+<The intended changes this feature proposes to `ARCHITECTURE-DECISIONS.md`,
+`API-AND-DATABASE.md` and/or `CODING-STANDARDS.md` — what to change and why, not
+the replacement prose. The design **never edits** those documents; the plan lead
+applies the changes at the end of planning, so the build session has the context.
+One bullet per proposed change, naming the document and the section/record it
+would add or refine.>
