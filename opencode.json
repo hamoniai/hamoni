@@ -40,6 +40,7 @@
     { "action": "shell", "resource": "sed *--in-place*", "effect": "ask" },
     { "action": "shell", "resource": "tail *", "effect": "allow" },
     { "action": "shell", "resource": "timeout *", "effect": "allow" },
+    { "action": "shell", "resource": "tr *", "effect": "allow" },
     { "action": "shell", "resource": "true *", "effect": "allow" },
     { "action": "shell", "resource": "uniq *", "effect": "allow" },
     { "action": "shell", "resource": "unzip *", "effect": "allow" },
