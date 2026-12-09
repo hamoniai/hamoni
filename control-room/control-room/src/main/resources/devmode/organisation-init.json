@@ -52,7 +52,8 @@
           "order": 2
         }
       ]
-    }
+    },
+    "invitees": ["owner@hamoni-example.ai"]
   },
   "others": [
     {
@@ -71,7 +72,8 @@
             "order": 0
           }
         ]
-      }
+      },
+      "invitees": ["owner@hamoni-example.ai"]
     }
   ]
 }
