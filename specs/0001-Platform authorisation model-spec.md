@@ -6,7 +6,7 @@
 | Spec | `specs/0001-Platform authorisation model-spec.md` |
 | State | Re-opened |
 | Created | 2026-11-25 17:06 |
-| Approved | 2026-12-03 09:41 |
+| Approved |  |
 | Approved by | Tim Hurman <tim.hurman@hamoni.ai> |
 | Handed to build |  |
 | Plan lead | Plan lead |
@@ -27,6 +27,9 @@
 > clarification (Principal versus `SecurityIdentity`) and the system-identity role
 > mapping as proposed records in §14; and flagged the remaining
 > inconsistencies with the existing code in §12. No governing document was edited.
+
+> **Re-opened 2026-12-09:** the 12:19 approval was premature; the spec is
+> corrected before re-approval. The user's approval is sealing.
 
 ## 1 · Feature summary
 
@@ -154,9 +157,9 @@ evaluated per request; it is never written into the credential or held for the
 session's life (F9).
 
 A `PFM_*` role can be granted to an actual user **only in the default organisation**
-(input validation on the role-assignment resources). If the user switches to a
-non-default organisation, the role is not visible: it is evaluated only in the
-default organisation, never across organisations (F8).
+(input validation on the role-assignment resources); a user who switches to a
+non-default organisation does not see it (F8). An `ORG_*` value on a user identity
+confers nothing.
 
 Role evaluation and permission evaluation can both be costly, so caching is needed;
 caching is out of scope. Permission evaluation is also expensive because the
@@ -504,7 +507,8 @@ second matrix; where they name a grant, the table is the authority.
   `OWNER`) and `createOrganisation` (passed `PFM_ORGANISATION_PROVISIONING` →
   `STEWARD`); both rows carry `READ_FULL` in §10.2.
 - `OrganisationService.get` checks `READ`; when the request hydrates
-  `identityProviders` (`FULL` read) it **MUST** also establish `READ_FULL`.
+  `identityProviders` or `roles` (both `FULL` reads) it **MUST** also establish
+  `READ_FULL`.
 - `OrganisationService.getIdentityProviders` and `getIdentityProvider` check
   `READ_FULL` (they return `identityProviders` and its `FULL` fields).
 - `OrganisationService.addIdentityProvider` checks `UPDATE` (the `identityProviders`
@@ -530,9 +534,13 @@ The flow depends on the object and service being checked, not on the API group:
   §10.1 — self (the requested identifier equals the caller's identity) is `OWNER`;
   an individual owner of the current organisation, or a holder of a future
   user-profile admin role, is `STEWARD`; otherwise `NONE` — then read the
-  permission from §10.2.3. The `OWNER` grant includes `DELETE`, which is the self
-  leave-organisation action (F30, F31). The provisioning create is out of scope and
-  has no system-identity mapping.
+  permission from §10.2.3. If a caller is both an organisation owner and the self,
+  `STEWARD` applies (all six, including `UPDATE_FULL`); there is no precedence of
+  `OWNER` over `STEWARD` (F30, F31). The self `DELETE` removes the membership
+  record (leave the organisation): referential integrity may require a soft delete /
+  membership removal rather than a physical row delete, while the authorisation
+  semantics remain `DELETE` (§10.2.3, §12). The provisioning create is out of scope
+  and has no system-identity mapping.
 - **Platform roles** reach the check through the two ways in §4.6; the mapping and
   the default-organisation condition are in §10.1, and the grant is §10.2. A check
   never escapes the tenant, and an `ORG_*` value on a **user** identity grants
@@ -650,20 +658,23 @@ is generated from the entity annotations.
 | Team — out of scope, design evidence | Affiliated | — | Member in the team's role table | — |
 | AuthenticationProfile | Steward | `SecurityIdentity.roles` contains `PFM_AUTHENTICATION_PROFILE_ADMIN` | `PFM_AUTHENTICATION_PROFILE_ADMIN` in the default organisation's role table, only when the current tenant is the default organisation | — |
 | AuthenticationProfile | Owner | — | The record's OIDC issuer and subject match the caller | — |
-| AuthenticationProfile | Affiliated | — | A linked `UserProfile` in the same organisation | — |
+| AuthenticationProfile | Affiliated | — | A linked **enabled** `UserProfile` in the same organisation | — |
 | UserProfile | Steward | — | An individual owner of the current organisation, or a holder of a future user-profile admin role (for example `ORG_USER_ADMIN`; out of scope) | — |
 | UserProfile | Owner | — | Self (the requested identifier equals the caller's identity) | — |
 
-The `UserProfile` self case is `OWNER`; no peer/`AFFILIATED` relationship is
-defined in this feature (F30).
-
 - **System user** is the internal identity minted by a privileged request
-  (`IdType.SYSTEM`). Its `SecurityIdentity.roles` are exactly the roles passed into
-  `executePrivilegedRequestForOrganisation`; it has no identity UUID, no
-  `UserProfile` and no owner row, so it never resolves the standard-user conditions
-  and has **no permission attached to the identity kind** (F17). **Standard user**
-  is a person or service identity resolved in the request's tenant. The two columns
-  are alternative routes to the same relationship, not an ordering.
+  (`IdType.SYSTEM`); its `SecurityIdentity.roles` are exactly the roles passed into
+  `executePrivilegedRequestForOrganisation`; it has no identifier and no user facts.
+  **Standard user** is a person resolved in the request's tenant. The **System user**
+  column is the internal `IdType.SYSTEM` identity only; a standard user's role comes
+  from the role table, never from `SecurityIdentity.roles`. The two columns are
+  alternative routes, not an ordering.
+- The `UserProfile` self case is `OWNER`; no peer/`AFFILIATED` relationship is
+  defined in this feature (F30). An organisation owner or future user-profile admin
+  is `STEWARD` (all six, including `UPDATE_FULL`); self is `OWNER` (`READ`,
+  `READ_FULL`, `UPDATE`, `DELETE`), so self cannot enable/disable the record but can
+  leave the organisation. If a caller is both an organisation owner and the self,
+  `STEWARD` applies; there is no precedence of `OWNER` over `STEWARD`.
 - The **effective role** column is the `getRoles()` presentation projection; it is
   never an authorisation input, is not a stored grant and does not change this
   table. The names are the `Role` serial codes (`@SerialName`); the enum constants
@@ -714,6 +725,8 @@ at startup from the deployment configuration, not checked at runtime.
   empty (the relationship is unchanged); the Steward row is unchanged. The rule is
   in §4.9.
 - The default organisation should not be disabled (F27).
+- No organisation-delete operation exists (F28); a later one must consider the
+  default organisation separately.
 - `OrganisationService.state` checks `READ_FULL`; the Steward and Owner rows both
   carry it.
 
@@ -763,7 +776,11 @@ tenant is not an organisation.
 ¹ The `OWNER` `DELETE` is the self leave-organisation action on the person's own
 profile. `UserProfile.enabled` is `NORMAL`/`FULL`, so `OWNER` cannot change it; only
 `STEWARD` (`UPDATE_FULL`) can (F31). A future user-profile admin role maps to
-`STEWARD`, so it can remove a member and enable/disable it (out of scope).
+`STEWARD`, so it can remove a member and enable/disable it (out of scope). If a
+caller is both an organisation owner and the self, `STEWARD` applies. The deletion
+removes the membership record: referential integrity may require a soft delete /
+membership removal rather than a physical row delete, while the authorisation
+semantics remain `DELETE` (§12).
 
 #### 10.2.4 Team — design evidence (out of scope)
 
@@ -952,10 +969,7 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   exists.
 - A default-organisation `PFM_AUTHENTICATION_PROFILE_ADMIN` row resolves only while
   the tenant is the default organisation: it grants `STEWARD` on the
-  `AuthenticationProfile` there, and does not resolve in another organisation. An
-  identity-carried `PFM_AUTHENTICATION_PROFILE_ADMIN` resolves in either tenant; the
-  screen hides the admin options outside the default organisation, but the screen is
-  presentation and the API remains the authority.
+  `AuthenticationProfile` there, and does not resolve in another organisation.
 - `AuthenticationProfileService.get` requires `READ_FULL`;
   `updatePersonalInformation` writes only the `NORMAL`-update fields and never
   `enabled`, `issuer` or `issuerSubject`.
@@ -978,7 +992,8 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   `DELETE` (leave); an organisation owner (`STEWARD`) passes all six; the self
   `OWNER` cannot change `enabled` (F30, F31).
 - Adding a second individual owner does not alter the first; removing the last
-  owner is refused; a duplicate add is a no-op that does not advance `updated`.
+  owner is refused; a duplicate add is rejected by the unique constraint and does
+  not advance `updated`.
 - `OrganisationService.get` requires `READ_FULL` only when it hydrates the identity
   providers; `state()` requires `READ_FULL` and passes for the Steward and Owner.
 - With `Organisation.enabled = false`, an Owner or Affiliated check is denied while
@@ -1012,8 +1027,7 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   no organisation-delete operation exists (F28).
 - A platform-schema (group A) request has no organisation tenant, so it does not
   read the default organisation's rows: a default-organisation
-  `PFM_AUTHENTICATION_PROFILE_ADMIN` row is not honoured there, while an
-  identity-carried role is.
+  `PFM_AUTHENTICATION_PROFILE_ADMIN` row is not honoured there.
 - A self `OWNER` cannot create an `AuthenticationProfile` for another identity:
   `OWNER` is resolved only when the requested identifier is the caller's own.
 - A self `OWNER` cannot change `UserProfile.enabled`; a `STEWARD` can (F31).
@@ -1051,11 +1065,11 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   membership relation.
 - **Platform-role runtime source (settled):** a runtime-assigned platform role is
   an `OrganisationRole` row on the default organisation, read only when the current
-  tenant is the default organisation (F8); in any other tenant only
-  `SecurityIdentity.roles` is honoured for a user identity. A privileged
-  provisioning request is not a counter-example: it passes
-  `PFM_ORGANISATION_PROVISIONING` into its own request (§4.5), so
-  `createOrganisation` does not require the caller's identity to carry the role.
+  tenant is the default organisation (F8); in any other tenant that row is not read.
+  The system identity's passed `SecurityIdentity.roles` are separate and are
+  honoured in its minted tenant (§4.5). A privileged provisioning request is not a
+  counter-example: it passes `PFM_ORGANISATION_PROVISIONING` into its own request,
+  so `createOrganisation` does not require the caller's identity to carry the role.
   A team-held `PFM_*` row is deferred with the team model, and no `PFM_*` row is
   written by this feature.
 - **Trust of `SecurityIdentity.roles` (assumption):** a platform role in
@@ -1107,8 +1121,8 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   provisions; `UPDATE_FULL` lets it enable or disable a non-default organisation.
   The sign-in reads are carried by the passed `ORG_ORGANISATION_OWNER` /
   `ORG_ORGANISATION_MEMBER` roles (through the system-identity mapping), and the
-  provisioning create by the passed Steward role. The organisation-delete operation
-  refuses the default organisation.
+  provisioning create by the passed Steward role. No organisation-delete operation
+  exists (F28); a later one must consider the default organisation separately.
 - **AuthenticationProfile self-create (confirmed):** the first sign-in
   (`getAndSyncAuthenticationProfile` → `AuthenticationProfileService.create`)
   creates the caller's own profile and needs `CREATE`. The `OWNER` set therefore
@@ -1164,6 +1178,10 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   `STEWARD` (`UPDATE_FULL`) and can. The provisioning create of `UserProfile` rows
   is out of scope; no system-identity mapping is defined for it — flag it if the
   create path needs one.
+- **`UserProfile` self leave (implementation concern):** the self `DELETE` removes
+  the membership record (leave the organisation). Referential integrity may require
+  mapping it to a soft delete / membership removal rather than a physical row
+  delete; the authorisation semantics remain `DELETE`.
 - **Email wording:** ADR-0056 stands as written. The `update` scope is the
   permission axis, not an edit surface; the claim sync is the only writer; there is
   no user-facing form, and the write path is not exposed (§4.8, §10.2). The
