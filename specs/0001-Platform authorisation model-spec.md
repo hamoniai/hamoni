@@ -4,9 +4,9 @@
 | --- | --- |
 | Feature | `0001` — Platform authorisation model |
 | Spec | `specs/0001-Platform authorisation model-spec.md` |
-| State | Re-opened |
+| State | Approved |
 | Created | 2026-11-25 17:06 |
-| Approved |  |
+| Approved | 2026-12-09 12:53 |
 | Approved by | Tim Hurman <tim.hurman@hamoni.ai> |
 | Handed to build |  |
 | Plan lead | Plan lead |
@@ -30,6 +30,10 @@
 
 > **Re-opened 2026-12-09:** the 12:19 approval was premature; the spec is
 > corrected before re-approval. The user's approval is sealing.
+
+> **Approved 2026-12-09 12:53** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
+> sealing; the implementation approach is written from it and no further review of
+> this spec is made.
 
 ## 1 · Feature summary
 
