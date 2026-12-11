@@ -4,17 +4,29 @@
 | --- | --- |
 | Feature | `NNNN` — <Feature title> |
 | Spec | `specs/NNNN-<Title>-spec.md` |
-| Spec state | Approved — <YYYY-MM-DD HH:MM> at <commit> |
 | Baseline | <commit> |
-| Approach | `specs/NNNN-<Title>-impl.md` |
-| Screens | <`specs/NNNN-<Title>-screens/` — complete, or none> |
-| State | Draft · Agreed |
-| Implementation | Not built · Phase N built · Complete |
-| Updated | <YYYY-MM-DD HH:MM> |
-| Author | Technical planner |
+
+**Status log.** One row per status change; the last row is the current state. The
+plan team's states are the same as the spec: `Draft`, `Ready for review`,
+`Architect review complete` and `Approved`. `Approved` is the hand-off; the build
+lead then sets `Not built`. The build states are `Phase N built`, `Phase N
+approved` and `Complete`; a phase number replaces `N`, and each phase adds a
+`Phase N built` and a `Phase N approved` row. The reason for a change is in the
+git history, not here.
+
+| Date/time | Status | Who |
+| --- | --- | --- |
+| <YYYY-MM-DD HH:MM> | Draft | <who> |
+| <YYYY-MM-DD HH:MM> | Ready for review | <who> |
+| <YYYY-MM-DD HH:MM> | Architect review complete | <who> |
+| <YYYY-MM-DD HH:MM> | Approved | <git identity> |
+| <YYYY-MM-DD HH:MM> | Not built | <build lead> |
+| <YYYY-MM-DD HH:MM> | Phase N built | <who> |
+| <YYYY-MM-DD HH:MM> | Phase N approved | <git identity> |
+| <YYYY-MM-DD HH:MM> | Complete | <git identity> |
 
 This approach is written only from an **Approved** spec. If the spec is not
-**Approved**, stop and raise it with the plan lead.
+**Approved**, stop and raise it with the BA.
 
 ## 1 · Approach summary
 
@@ -62,4 +74,15 @@ cover them.>
 
 ## 10 · Open questions
 
-<Anything the spec does not settle, for the plan lead.>
+<Anything the spec does not settle, for the BA.>
+
+## 11 · Architecture review record
+
+<The architect's feedback on this approach that the BA did not take, with the
+resolution, so a re-review does not loop. Do not record feedback that was
+accepted. If the requirement changes and an entry is no longer relevant, remove
+it.>
+
+| Architect feedback | Resolution |
+| --- | --- |
+| <feedback> | <user decision / requirement change / accepted deviation> |

@@ -4,15 +4,18 @@
 | --- | --- |
 | Feature | `NNNN` — <Feature title> |
 | Spec | `specs/NNNN-<Title>-spec.md` |
-| State | Draft · Approved |
-| Created | <YYYY-MM-DD HH:MM> |
-| Approved | <YYYY-MM-DD HH:MM> — blank until approved |
-| Approved by | <git identity: name <email>> |
-| Plan lead | <name> |
-| Standards | `CODING-STANDARDS.md`, `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` |
-| UI reference | `screens/` (synced into the implementation project) |
-| Screens | <none — backend only, or `specs/NNNN-<Title>-screens/`> |
-| Supersedes | <earlier feature NNNN, if this one replaces part of it> |
+
+**Status log.** One row per status change; the last row is the current state. The
+statuses are `Draft`, `Ready for review`, `Architect review complete` and
+`Approved`. A re-open adds a further `Draft` row. The reason for a change is in
+the git history, not here.
+
+| Date/time | Status | Who |
+| --- | --- | --- |
+| <YYYY-MM-DD HH:MM> | Draft | <who> |
+| <YYYY-MM-DD HH:MM> | Ready for review | <who> |
+| <YYYY-MM-DD HH:MM> | Architect review complete | <who> |
+| <YYYY-MM-DD HH:MM> | Approved | <git identity> |
 
 ## 1 · Feature summary
 
@@ -38,8 +41,8 @@ records are the reference. New or changed decisions are proposed in §14.>
 when it has none.>
 
 **Screens:** <Whether the feature is UI-facing and the screens and states it
-needs — or "none: backend only". The plan lead decides; the screens the designer
-produces are recorded in §7.>
+needs — or "none: backend only". The BA decides, with the coordinator's direction;
+the screens the designer produces are recorded in §7.>
 
 ## 5 · Start and end states
 
@@ -126,11 +129,21 @@ says what would resolve it.>
 <Any accepted deviation from a decision, with its reason and the user's decision —
 or "none".>
 
+### 13.1 Architecture review record
+
+<The architect's feedback the BA did not take, with the resolution, so a re-review
+does not loop. Do not record feedback that was accepted. If the requirement
+changes and an entry is no longer relevant, remove it.>
+
+| Architect feedback | Resolution |
+| --- | --- |
+| <feedback> | <user decision / requirement change / accepted deviation> |
+
 ## 14 · Proposed changes to the governing documents
 
 <The intended changes this feature proposes to `ARCHITECTURE-DECISIONS.md`,
 `API-AND-DATABASE.md` and/or `CODING-STANDARDS.md` — what to change and why, not
-the replacement prose. The design **never edits** those documents; the plan lead
-applies the changes at the end of planning, so the build session has the context.
+the replacement prose. The design **never edits** those documents; the BA applies
+the changes at the end of planning, so the build session has the context.
 One bullet per proposed change, naming the document and the section/record it
 would add or refine.>

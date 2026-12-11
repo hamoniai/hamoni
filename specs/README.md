@@ -26,7 +26,9 @@ than kebab-case. For example: `0001-New team creation-spec.md` and
 | State | Meaning |
 | --- | --- |
 | **Draft** | Being written; requirements still moving. |
-| **Approved** | The user has approved the final text; the header records the approval date, time and git identity. The spec is **sealed**: a policy lock, not a physical one. No further change without the user's explicit re-opening. |
+| **Ready for review** | The BA has completed the spec; the architect reviews it. |
+| **Architect review complete** | The architect has reviewed the spec and delivered feedback; the BA applies or records it, then asks the user for sign-off. |
+| **Approved** | The user has approved the final text; the status log records the approval date, time and git identity. The spec is **sealed**: a policy lock, not a physical one. No further change without the user's explicit re-opening. |
 
 Re-opening sets the spec back to **Draft** and records the reason. A later feature
 supersedes the relevant part; the older spec keeps its text.
@@ -35,24 +37,29 @@ supersedes the relevant part; the older spec keeps its text.
 
 | State | Meaning |
 | --- | --- |
-| **Not built** | The approved spec and its approach exist; no phase has been built. |
-| **Phase N built** | Phase N is built and reported. The user approves the move to the next phase. |
-| **Complete** | Every phase is built and the user has approved completion. |
+| **Draft** | The implementation approach is being written. |
+| **Ready for review** | The BA has completed the approach; the architect reviews it. |
+| **Architect review complete** | The architect has reviewed the approach and delivered feedback; the BA applies or records it, then asks the user to approve. |
+| **Approved** | The user has approved the plan; the plan team stops and hands over. The build lead sets **Not built**. |
+| **Not built** | The build lead has taken over; no phase has been built. |
+| **Phase N built** | Phase N is built and reported. The user approves the move to Phase N approved. |
+| **Phase N approved** | The user has approved Phase N; the next phase may start. |
+| **Complete** | Every phase is built and approved; the user has approved completion. |
 
-The user approves each move from **Phase N built** to the next phase, and the final
-move to **Complete**.
+The user approves each **Phase N built** → **Phase N approved**, and the final
+phase → **Complete**.
 
 ## The screens
 
 The **technical business analyst always starts the elicitation** — even from a
 one-line concept. Whether the feature needs screens may only become clear as the
-requirement is understood. When it does, the business analyst hands back to the
-plan lead (or hands over directly) with a **screen brief**: what is being built,
-the personas and flows, the candidate screens and states, the constraints and the
-open questions.
+requirement is understood. When it does, the business analyst hands the **screen
+brief** to the UI/UX designer (with the coordinator directing the next step): what
+is being built, the personas and flows, the candidate screens and states, the
+constraints and the open questions.
 
-The **plan lead decides whether the UI/UX designer is involved**. A purely backend
-feature has **none**, and the designer is not involved. Otherwise the **UI/UX
+The **BA decides, with the coordinator's direction, whether the UI/UX designer is
+involved**. A purely backend feature has **none**, and the designer is not involved. Otherwise the **UI/UX
 designer** produces reviewable screen designs at
 `specs/NNNN-<Title>-screens/<screen name>.html` — one file per screen, named for
 the screen (`team-list.html`, `team-detail.html`). They reference the shared CSS
@@ -63,25 +70,42 @@ and JS in `screens/` (`../../screens/assets/app.css`, `app.js`,
 The designer hands back a **screen summary**: each screen created and its purpose,
 the states and components, and any update to the requirements, assumptions,
 specification or implementation approach that became evident during the design.
-The plan lead records that summary in the spec's **screens** section, and the
-technical planner references it in the implementation approach. The screens must
+The BA records that summary in the spec's **screens** section, and the technical
+planner references it in the implementation approach. The screens must
 be **complete and reviewed before** the implementation approach is written.
 
 ## Who writes what
 
-- **All plan subagents may update the build spec.** The **plan lead** confirms it
-  meets the quality bar and sets it to *Approved* **on the user's instruction**;
-  the approver recorded is the user's **git identity** (`git config user.name` /
-  `user.email`).
+- **The BA is the primary plan-team agent.** It is the person the user interacts
+  with, it owns the requirement, the build spec and the implementation approach's
+  creation, and it executes the next step. It sets the spec and approach status
+  entries for **Draft** and **Ready for review**, records the architect's
+  **Architect review complete**, and records **Approved** with the user's **git
+  identity** (`git config user.name` / `user.email`) only on the user's explicit
+  approval.
+- **The plan coordinator** is a read-only subagent. At each stage it reads the
+  current state and tells the BA the next step: architect review, screen design,
+  user sign-off, the implementation plan, or the hand-off. It does not hold the
+  requirement or edit anything.
 - **The UI/UX designer produces the screens** under
-  `specs/NNNN-<Title>-screens/` when the plan lead decides the feature needs
-  them, and hands back the **screen summary** for the spec and the approach.
-- **Only the technical planner updates the implementation approach**, and only
-  after the screens are complete for a UI feature.
-- The **solution architect** reviews the spec and records **proposed** changes to
-  `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and `CODING-STANDARDS.md` in
-  the spec's §14. The design **does not edit** those documents during the plan;
-  the plan lead applies the approved changes at the end of planning.
+  `specs/NNNN-<Title>-screens/` when the feature needs them, and hands back the
+  **screen summary** for the spec and the approach.
+- **The technical planner writes the implementation approach** from an Approved
+  spec and complete screens. The BA manages the approach's status: `Draft` →
+  `Ready for review` → `Architect review complete` → `Approved`; the build lead
+  then sets `Not built`.
+- **The solution architect reviews both the spec and the implementation approach**
+  at their `Ready for review` stage. It sets **Architect review complete** and
+  records its feedback; it does **not** sign off — the user approves. Proposed
+  changes to `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and
+  `CODING-STANDARDS.md` go in the spec's §14; the design **does not edit** those
+  documents during the plan, and the BA applies the approved changes at the end of
+  planning.
+- **The BA records** any architect feedback that is not taken, with its resolution,
+  in the spec's **architecture review record** (§13.1) or the approach's
+  **architecture review record** (§11); accepted feedback is not recorded. The
+  architect reads those records on a re-review so it does not re-raise a resolved
+  point.
 - The `CODING-STANDARDS.md` may be updated by the build lead with approval from
   the user.
 - **The plan team never edits code.**
@@ -112,35 +136,28 @@ like:
 
 `NNNN` is the feature's ID; the spec and approach are the two files for it.
 
-## What a spec must contain
+## Filling the templates
 
-Every section of `SPEC-TEMPLATE.md` is filled, or explicitly recorded as a risk:
+The templates define their own sections. This README only says how to fill them:
 
-1. creation and approval date/time;
-2. a feature summary;
-3. the spec state;
-4. a functional description, including the **personas** the feature targets (or
-   **not applicable**) and whether it is UI-facing with the screens it needs (or
-   **none: backend only**);
-5. **start and end states**;
-6. **architectural changes** — software structure (which files change and what to
-   do), data models, state flows and API contracts;
-7. **screens** — each screen the UI/UX designer produced, its file and purpose,
-   with the designer's summary and any requirement or assumption it changed (or
-   **none** for a backend-only feature);
-8. **functional and non-functional requirements**, written with **RFC 2119**
-   keywords (`MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY`, …);
-9. **pre- and post-conditions**;
-10. **security** — the security access, constraints and considerations. The
-    security requirements are in the non-functional requirements;
-11. **testing scenarios** — both positive and negative;
-12. **risks, edge cases and assumptions** — anything that cannot be evaluated now;
-13. **exceptions to the architecture** — accepted deviations, with the reason and
-    the user's decision;
-14. **proposed changes to the governing documents** — the intended changes this
-    feature proposes to `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and/or
-    `CODING-STANDARDS.md`, recorded as proposals in §14. The design never edits
-    those documents; the plan lead applies them at the end of planning.
-
-The spec references the standards it obeys: `CODING-STANDARDS.md`,
-`ARCHITECTURE-DECISIONS.md` and `API-AND-DATABASE.md`.
+- **Every section** of `SPEC-TEMPLATE.md` and `IMPL-TEMPLATE.md` must be filled, or
+  explicitly marked **not applicable** or **recorded as a risk** — never left
+  blank.
+- **Spec screens.** A backend-only feature records **none** in §7; a UI feature
+  records each screen and its purpose, with the designer's summary. The designer's
+  summary is the record of what changed during the design.
+- **Personas.** Name the personas, or mark them **not applicable** when the
+  feature has none.
+- **Status log.** Fill it as the state changes; the last row is the current state.
+  `Approved` is the user's approval; the architect sets `Architect review
+  complete`, not a sign-off.
+- **Architecture review record.** Record the architect feedback that was **not**
+  taken, with the resolution; do not record accepted feedback; remove an entry
+  when it is no longer relevant.
+- **§14 proposed changes.** State the intended change, not the replacement prose;
+  the BA applies it at the end of planning.
+- **Implementation approach.** Fill every section; the status log starts at
+  `Draft`; §11 records the declined architect feedback. It is written only from an
+  Approved spec and complete screens.
+- **References.** The spec references the standards it obeys:
+  `CODING-STANDARDS.md`, `ARCHITECTURE-DECISIONS.md` and `API-AND-DATABASE.md`.

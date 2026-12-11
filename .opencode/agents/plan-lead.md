@@ -5,6 +5,9 @@ permissions:
   - action: edit
     resource: "specs/**"
     effect: allow
+  - action: edit
+    resource: ".opencode/agents/**"
+    effect: allow
 ---
 
 # Scope
