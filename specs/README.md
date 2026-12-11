@@ -76,6 +76,8 @@ be **complete and reviewed before** the implementation approach is written.
 
 ## Who writes what
 
+### Plan
+
 - **The BA is the primary plan-team agent.** It is the person the user interacts
   with, it owns the requirement, the build spec and the implementation approach's
   creation, and it executes the next step. It sets the spec and approach status
@@ -106,9 +108,29 @@ be **complete and reviewed before** the implementation approach is written.
   **architecture review record** (§11); accepted feedback is not recorded. The
   architect reads those records on a re-review so it does not re-raise a resolved
   point.
-- The `CODING-STANDARDS.md` may be updated by the build lead with approval from
-  the user.
+- Governance documents `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and
+  `CODING-STANDARDS.md` may be updated by the BA at the end of planning with the
+  user's approval.
 - **The plan team never edits code.**
+
+### Build
+
+- **The build lead** is the primary build agent and the person the user interacts
+  with. It updates the implementation approach's **status log** — `Not built` →
+  `Phase N built` → `Phase N approved` → `Complete` — and asks the user to approve
+  each phase and the completion.
+- **The build does not change the spec or the approach content.** In practice new
+  information and changes occur; there is no build review, change or deviation
+  record yet. Until one exists, a content change is raised to the user, not made
+  silently. Adding that record is a known gap.
+- **Quality control** reviews each phase against the approach and the spec and
+  proposes improvements; `QA_LOG.md` records the deferred and rejected proposals.
+- **Backend and frontend developers** implement their parts; **the technical
+  writer** maintains `docs/`.
+- The build lead does not edit the plan-team documents beyond the implementation
+  approach's status log.
+- Governance documents `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and
+  `CODING-STANDARDS.md` may be updated by the build lead with the user's approval.
 
 ## Design references
 

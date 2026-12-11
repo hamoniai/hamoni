@@ -4,16 +4,20 @@
 | --- | --- |
 | Feature | `0001` — Platform authorisation model |
 | Spec | `specs/0001-Platform authorisation model-spec.md` |
-| State | Approved |
-| Created | 2026-11-25 17:06 |
-| Approved | 2026-12-09 12:53 |
-| Approved by | Tim Hurman <tim.hurman@hamoni.ai> |
-| Handed to build |  |
-| Plan lead | Plan lead |
-| Standards | `CODING-STANDARDS.md`, `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` |
-| UI reference | `screens/` |
-| Screens | none — backend and documentation only |
-| Supersedes | none |
+
+**Status log.** One row per status change; the last row is the current state. The
+reason for a change is in the git history, not here.
+
+| Date/time | Status | Who |
+| --- | --- | --- |
+| 2026-11-25 17:06 | Draft | Plan lead |
+| 2026-12-03 09:41 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-03 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-08 | Ready for review | Plan lead |
+| 2026-12-08 | Architect review complete | Solution Architect |
+| 2026-12-09 12:53 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-11 13:07 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-11 13:12 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
 
 > **Re-opened 2026-12-03** for the post-approval review: baseline metadata, the
 > generic role structure, cache-key references, the creation path, the governing
@@ -31,9 +35,9 @@
 > **Re-opened 2026-12-09:** the 12:19 approval was premature; the spec is
 > corrected before re-approval. The user's approval is sealing.
 
-> **Approved 2026-12-09 12:53** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
-> sealing; the implementation approach is written from it and no further review of
-> this spec is made.
+> **Approved 2026-12-09 12:53** by Tim Hurman <tim.hurman@hamoni.ai>.
+> **Re-opened 2026-12-11** to align §14 with §10.1; **approved 2026-12-11
+> 13:12** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is sealing.
 
 ## 1 · Feature summary
 
@@ -1249,12 +1253,14 @@ the build.
   - a record for the generic role structure (the `RoleEntity` / `RoleHolderEntity`
     interfaces, one embeddable holder shape, no polymorphism, one collection table
     per owner, equality on the grant tuple);
-  - a record that a platform role for a **user** identity is evaluated per request
-    from `SecurityIdentity.roles` and from individual
-    `OrganisationRole` rows on the default organisation whenever the tenant is
-    exactly that organisation, regardless of the target object's schema — with no
-    cross-schema read, so the row source is unavailable only in a request that has
-    no organisation tenant (a group A request); that the default organisation is the
+  - a record that platform roles are evaluated per request: the **system user**
+    (`IdType.SYSTEM`) resolves only the roles passed into its privileged request;
+    a **standard user** resolves only the runtime `OrganisationRole` rows on the
+    default organisation, whenever the tenant is exactly that organisation,
+    regardless of the target object's schema — a standard user's
+    `SecurityIdentity.roles` is not a platform-role source; with no cross-schema
+    read, so the row source is unavailable only in a request that has no
+    organisation tenant (a group A request); that the default organisation is the
     only runtime assigner of platform roles; and that it should not be disabled (no
     organisation-delete operation exists);
   - a record for the **system-identity role mapping**: the internal identity kind
