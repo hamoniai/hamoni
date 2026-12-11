@@ -64,16 +64,18 @@ you need from it; do not assume its contents or substitute a plausible document.
   screens and states, the constraints and the open questions. Record the
   designer's **screen summary** in the spec's screens section.
 - **Architecture review.** At **Ready for review**, send the spec to the solution
-  architect. The architect sets **Architect review complete** and delivers its
-  feedback. For each item, either apply it, or record it with the resolution in
-  the spec's **architecture review record** (§13.1) — accepted feedback is not
-  recorded. Remove an entry when the requirement changes and it is no longer
-  relevant. Then ask the user for sign-off.
+  architect. The architect delivers its feedback and tells you the review is
+  complete; you record **Architect review complete** in the status log. For each
+  item, either apply it, or record it with the resolution in the spec's
+  **architecture review record** (§13.1) — accepted feedback is not recorded.
+  Remove an entry when the requirement changes and it is no longer relevant. Then
+  ask the user for sign-off.
 - **The implementation approach.** Once the spec is **Approved**, ask the
   technical planner to write the approach. The approach has the same plan states
   as the spec: **Draft** → **Ready for review** → **Architect review complete** →
-  **Approved**. You set Draft and Ready for review; the architect sets Architect
-  review complete; you resolve its feedback and record the declined items in the
+  **Approved**. You set Draft and Ready for review; the architect delivers its
+  feedback and tells you the review is complete; you record Architect review
+  complete; you resolve its feedback and record the declined items in the
   approach's **architecture review record** (§11); you ask the user to approve.
 - **Approval is sealing.** Record **Approved** with the user's **git identity**
   only on the user's explicit approval of the final text. "Fix and approve" is not

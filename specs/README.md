@@ -95,12 +95,12 @@ be **complete and reviewed before** the implementation approach is written.
   `Ready for review` → `Architect review complete` → `Approved`; the build lead
   then sets `Not built`.
 - **The solution architect reviews both the spec and the implementation approach**
-  at their `Ready for review` stage. It sets **Architect review complete** and
-  records its feedback; it does **not** sign off — the user approves. Proposed
-  changes to `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and
-  `CODING-STANDARDS.md` go in the spec's §14; the design **does not edit** those
-  documents during the plan, and the BA applies the approved changes at the end of
-  planning.
+  at their `Ready for review` stage. It gives its feedback to the BA, who records
+  **Architect review complete** and the feedback; it does **not** edit the spec or
+  the approach and does **not** sign off — the user approves. Proposed changes to
+  `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and `CODING-STANDARDS.md` go
+  to the BA for the spec's §14; the design **does not edit** those documents
+  during the plan, and the BA applies the approved changes at the end of planning.
 - **The BA records** any architect feedback that is not taken, with its resolution,
   in the spec's **architecture review record** (§13.1) or the approach's
   **architecture review record** (§11); accepted feedback is not recorded. The
@@ -149,8 +149,8 @@ The templates define their own sections. This README only says how to fill them:
 - **Personas.** Name the personas, or mark them **not applicable** when the
   feature has none.
 - **Status log.** Fill it as the state changes; the last row is the current state.
-  `Approved` is the user's approval; the architect sets `Architect review
-  complete`, not a sign-off.
+  `Approved` is the user's approval; the BA records `Architect review complete`
+  when the architect's review is delivered — the architect does not sign off.
 - **Architecture review record.** Record the architect feedback that was **not**
   taken, with the resolution; do not record accepted feedback; remove an entry
   when it is no longer relevant.

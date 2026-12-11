@@ -27,12 +27,17 @@ yours. Do not track the build.
 
 Read the **current state**, not a conversation:
 
-- the spec header — `State` (`Draft` / `Ready for review` / `Approved`), `Approved`
-  (date/time and git identity), the numbered facts and the user's decisions;
-- the **architecture review record** and the architect's sign-off in the spec;
+- the spec's **status log** — one row per status change; the last row is the
+  current status (`Draft` / `Ready for review` / `Architect review complete` /
+  `Approved`) and who set it; the numbered facts and the user's decisions;
+- the **architecture review records** — the spec's §13.1 and the approach's §11:
+  the architect's declined feedback and its resolution;
 - the spec's screens section (§7) and the `specs/NNNN-<Title>-screens/` directory;
-- the implementation approach header — `Spec state`, `State`
-  (`Draft`/`Agreed`).
+- the implementation approach **status log** — the last row is the current state;
+  the plan states are `Draft` / `Ready for review` / `Architect review complete` /
+  `Approved`; `Approved` is the hand-off. The build states (`Not built`, `Phase N
+  built`, `Phase N approved`, `Complete`) are the build lead's; you do not track
+  them.
 
 Do not read the implementation/build phases; they are the build lead's.
 
@@ -45,34 +50,41 @@ Return the **first** gate that applies:
 
 1. **Draft** — the spec is being written → `BA: complete the spec and set it to
    "Ready for review" when it is structurally complete`.
-2. **Ready for review** — the spec is complete and awaiting review. Apply the
-   first of:
+2. **Ready for review** — the spec is complete and awaiting the architect. Apply
+   the first of:
    a. **Screens needed but missing or incomplete** — the feature is UI-facing and
       the screens are not produced or not complete → `BA: hand the screen brief to
       the UI/UX designer` (or `designer: produce/complete the screens`).
-   b. **Architect review not done** — the screens are complete (or none) and there
-      is no architect sign-off → `BA: send the spec to the solution architect for
-      review`.
-   c. **Open architect findings** — a deviation, an open question or an unresolved
-      exception not yet recorded with a resolution → `BA: resolve it with the
-      architect, or record the resolution in the architecture review record and
-      escalate a user decision`.
-   d. **User sign-off not given** — the architect has signed off and the spec is
-      still `Ready for review` → `BA: ask the user for sign-off`.
-3. **Approved** — the spec is **final and sealed**. Then:
+   b. **Architect review not done** — the screens are complete (or none) →
+      `BA: send the spec to the solution architect for review`. The architect
+      gives the feedback to the BA; the BA records `Architect review complete`.
+3. **Architect review complete** — the architect has delivered feedback; the BA
+   resolves it. Apply the first of:
+   a. **Feedback unresolved** — an item is not applied, or is declined without a
+      recorded resolution → `BA: apply it, or record the resolution in the
+      architecture review record and escalate a user decision`.
+   b. **All feedback resolved** — `BA: ask the user for sign-off`.
+4. **Approved** — the spec is **final and sealed**. Then:
    a. **Approach missing** — `BA: ask the technical planner to write the approach`
       (only from an Approved spec and complete screens).
-   b. **Approach not agreed** — the approach is `Draft` → `BA: review the approach
-      with the planner and ask the user to agree it`.
-   c. **Approach agreed** — the approach is `Agreed` → `BA: the plan is complete;
-      hand the approved spec and approach to the build lead`. Your work ends here.
-4. **Update after Approved** — the user has asked for a change, an artifact is
+   b. **Approach Draft** — `BA: complete the approach and set it to "Ready for
+      review"`.
+   c. **Approach Ready for review** — `BA: send the approach to the solution
+      architect for review`; the architect gives the feedback to the BA; the BA
+      records `Architect review complete`.
+   d. **Approach Architect review complete** — `BA: resolve the feedback; when it
+      is resolved, ask the user to approve the plan`.
+   e. **Approach Approved** — `BA: the plan is complete; hand the approved spec and
+      approach to the build lead`. The build lead sets `Not built`. Your work ends
+      here.
+5. **Update after Approved** — the user has asked for a change, an artifact is
    changing after `Approved`, or a subagent has changed a user-settled decision →
    `Blocking: the spec is final; re-open it to Draft and record the change`. The
    spec is sealed; a change needs the user's explicit re-opening.
-5. **State error** — the planner is running while the spec is `Draft` or
-   `Ready for review`, or an approach exists for a spec that is not `Approved` →
-   `Blocking: stop the planner; the spec is not Approved`.
+6. **State error** — the planner is running while the spec is not `Approved`
+   (`Draft`, `Ready for review` or `Architect review complete`), or an approach
+   exists for a spec that is not `Approved` → `Blocking: stop the planner; the
+   spec is not Approved`.
 
 # Output
 
