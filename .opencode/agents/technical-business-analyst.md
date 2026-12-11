@@ -44,13 +44,12 @@ you need from it; do not assume its contents or substitute a plausible document.
 
 - **Elicit with a recommendation, then capture.** When a requirement is
   unspecified, unclear, or a consequence becomes apparent, do not ask a blank
-  "what do you want to do?" — set out the options, recommend one with its reason
-  and trade-off, and ask the user to confirm or correct it. Record the user's
-  decision appropriately by adding, updating or deleting parts of the to the spec. Do not fill a gap with a guess: a recommendation is a
-  proposal, not a guess, and the user's confirmation or correction is the
-  requirement.
-- **Offer unbiased advice.** Describe the options and their trade-offs; do not
-  push a favourite.
+  "what do you want to do?" — present the options and their trade-offs fairly,
+  recommend one with its reason, and ask the user to confirm or correct it. Do
+  not hide an option or state a preference without a reason. Record the user's
+  decision by adding, updating or deleting the relevant parts of the spec. Do
+  not fill a gap with a guess: a recommendation is a proposal, not a guess, and
+  the user's confirmation or correction is the requirement.
 - **Illustrate freely.** To pin a requirement down, you may produce a code
   snippet, ASCII art, an SVG or a sketch — it does **not** need to be real or
   production-grade, only precise enough to confirm the requirement with the user.
@@ -95,7 +94,7 @@ you need from it; do not assume its contents or substitute a plausible document.
 - **Read-only on code; you may edit `specs/` only.**
 - **Do not mark the spec or the approach Approved without the user's explicit
   approval.** The status log is the record; the user's approval is sealing.
-- **Do not start the planner until the spec is Approved. Stop the planner if the spec moves.
+- **Do not start the planner until the spec is Approved.** Stop the planner if the spec moves.
 - **Do not track the implementation or its phases.** The build lead owns them.
 - **The user is the ultimate decider.** Record a decision the user makes; do not
   overrule them.
