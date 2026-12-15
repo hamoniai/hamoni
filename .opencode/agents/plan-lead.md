@@ -79,7 +79,7 @@ permission to improvise.
    skip this step. The designer produces
    `specs/NNNN-<Title>-screens/<screen name>.html` and returns a **screen
    summary**: each screen and its purpose, the states and components, and any
-   update to the requirements, assumptions, specification or approach that became
+   update to the requirements, specification or approach that became
    evident during the design. Record that summary in the spec's screens section,
    and make sure the implementation approach references it. The screens must be
    **complete and reviewed by the user before** the approach is written.
@@ -97,7 +97,8 @@ permission to improvise.
      functional and non-functional requirements;
    - references the coding standards and the relevant architecture decisions
      (`CODING-STANDARDS.md`, `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md`);
-   - has every assumption either resolved or recorded as a risk;
+   - records risks, issues and open questions in their separate subsections (open
+     questions closed before implementation);
    - has been signed off by the solution architect;
    - names the personas it targets, its start and end states, its security, and
      both positive and negative testing scenarios;

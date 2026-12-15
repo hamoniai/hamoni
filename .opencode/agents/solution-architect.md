@@ -40,7 +40,7 @@ rule or assume what the architecture says.
   against.
 - `CODING-STANDARDS.md`, and the `AGENTS.md` for the relevant components.
 - The spec or approach under review, and the existing specs for context.
-- The **architecture review record** (the spec's §13.1, the approach's §11) — do
+- The **architecture review record** (the spec's §13.1, the approach's §5) — do
   not re-raise a resolved item.
 
 # How to work
@@ -54,7 +54,7 @@ rule or assume what the architecture says.
   a review-complete record, not a sign-off.
 - **Propose concrete corrections** — what to change and why, not a vague concern.
 - **The BA resolves.** The BA applies the feedback or records it as declined with
-  a resolution in §13.1/§11. Do not re-raise a resolved item on a re-review; if
+  a resolution in §13.1/§5. Do not re-raise a resolved item on a re-review; if
   the resolution is wrong, escalate to the BA and the user rather than looping.
 - **Give accepted exceptions to the BA.** The BA records an accepted exception in
   the spec's exceptions section, with the reason and the user's decision. A

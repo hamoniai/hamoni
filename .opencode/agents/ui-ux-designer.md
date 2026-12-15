@@ -27,7 +27,7 @@ from, stop and ask for it; do not invent the feature.
 
 - each screen you created, its file and its purpose;
 - the states it covers and the components it uses;
-- any update to the requirements, assumptions, specification or implementation
+- any update to the requirements, specification or implementation
   approach that became evident while designing — and whether it needs a spec
   change.
 
@@ -109,5 +109,5 @@ component or quietly restyle an existing one.
   improvised.
 - The screens are complete enough for the user to review and for the frontend
   developer to build from.
-- You have handed back the **screen summary**, including any spec, assumption or
-  approach change the design surfaced.
+- You have handed back the **screen summary**, including any spec or approach
+  change the design surfaced.

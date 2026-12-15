@@ -30,7 +30,7 @@ Read the **current state**, not a conversation:
 - the spec's **status log** — one row per status change; the last row is the
   current status (`Draft` / `Ready for review` / `Architect review complete` /
   `Approved`) and who set it; the numbered facts and the user's decisions;
-- the **architecture review records** — the spec's §13.1 and the approach's §11:
+- the **architecture review records** — the spec's §13.1 and the approach's §5:
   the architect's declined feedback and its resolution;
 - the spec's screens section (§7) and the `specs/NNNN-<Title>-screens/` directory;
 - the implementation approach **status log** — the last row is the current state;
