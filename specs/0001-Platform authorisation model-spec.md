@@ -32,6 +32,7 @@ reason for a change is in the git history, not here.
 | 2026-12-15 21:25 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
 | 2026-12-15 21:27 | Ready for review | Technical Business Analyst |
 | 2026-12-15 21:39 | Architect review complete | Solution Architect |
+| 2026-12-15 22:44 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
 
 > **Re-opened 2026-12-03** for the post-approval review: baseline metadata, the
 > generic role structure, cache-key references, the creation path, the governing
@@ -74,6 +75,9 @@ reason for a change is in the git history, not here.
 > level of `OrganisationHydration` (`HydrationSecurityLevel`): the settings
 > hydration requires full read, resolving the former issue I1. The requirement is
 > otherwise unchanged.
+
+> **Approved 2026-12-15 22:44** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
+> sealing.
 
 ## 1 · Feature summary
 
