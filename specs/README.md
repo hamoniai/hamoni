@@ -68,8 +68,8 @@ and JS in `screens/` (`../../screens/assets/app.css`, `app.js`,
 `control-room/control-room-ui/src/app/pages/home/components.html`.
 
 The designer hands back a **screen summary**: each screen created and its purpose,
-the states and components, and any update to the requirements, assumptions,
-specification or implementation approach that became evident during the design.
+the states and components, and any update to the requirements, specification or
+implementation approach that became evident during the design.
 The BA records that summary in the spec's **screens** section, and the technical
 planner references it in the implementation approach. The screens must
 be **complete and reviewed before** the implementation approach is written.

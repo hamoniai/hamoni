@@ -86,8 +86,8 @@ designer's screen summary. A backend-only feature records "none".>
 | --- | --- | --- |
 | <screen name> | `specs/NNNN-<Title>-screens/<screen name>.html` | <what it is for and the states it covers> |
 
-<Any update to the requirements, assumptions, data model, API or architecture that
-became evident during the design, and the decision taken.>
+<Any update to the requirements, data model, API or architecture that became
+evident during the design, and the decision taken.>
 
 ## 8 · Requirements
 
