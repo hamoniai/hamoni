@@ -644,15 +644,15 @@ is generated from the entity annotations.
 | Object Type | Relationship | System user condition | Standard user condition | Effective role from `getRoles` |
 | --- | --- | --- | --- | --- |
 | Organisation | Steward | `SecurityIdentity.roles` contains `PFM_ORGANISATION_PROVISIONING` | `PFM_ORGANISATION_PROVISIONING` in the default organisation's role table, only when the current tenant is the default organisation, with an enabled `UserProfile` in the default organisation | — |
-| Organisation | Owner | `SecurityIdentity.roles` contains `ORG_ORGANISATION_OWNER`, in an enabled organisation | An individual owner in the organisation's role table, with an enabled `UserProfile`, in an enabled organisation | `organisation_owner` |
-| Organisation | Affiliated | `SecurityIdentity.roles` contains `ORG_ORGANISATION_MEMBER`, in an enabled organisation | An enabled `UserProfile` entry, in an enabled organisation | `organisation_member` |
+| Organisation | Owner | `SecurityIdentity.roles` contains `ORG_ORGANISATION_OWNER` | An individual owner in the organisation's role table, with an enabled `UserProfile`, in an enabled organisation | `organisation_owner` |
+| Organisation | Affiliated | `SecurityIdentity.roles` contains `ORG_ORGANISATION_MEMBER` | An enabled `UserProfile` entry, in an enabled organisation | `organisation_member` |
 | Team — out of scope, design evidence | Steward | — | Owner in the organisation's role table, in an enabled organisation, with an enabled `UserProfile` | — |
 | Team — out of scope, design evidence | Owner | — | Owner in the team's role table, team is enabled, in an enabled organisation, with an enabled `UserProfile` | `team_manager` (`ORG_TEAM_MANAGER`) |
 | Team — out of scope, design evidence | Affiliated | — | Member in the team's role table, team is enabled, in an enabled organisation, with an enabled `UserProfile` | — |
 | AuthenticationProfile | Steward | `SecurityIdentity.roles` contains `PFM_AUTHENTICATION_PROFILE_ADMIN` | `PFM_AUTHENTICATION_PROFILE_ADMIN` in the default organisation's role table, only when the current tenant is the default organisation, with an enabled `UserProfile` in the default organisation | — |
 | AuthenticationProfile | Owner | — | The record's OIDC issuer and subject match the caller, with an enabled `AuthenticationProfile` | — |
 | AuthenticationProfile | Affiliated | — | A linked **enabled** `UserProfile` in the same enabled organisation, with an enabled caller `UserProfile` in the current organisation | — |
-| UserProfile | Steward | `SecurityIdentity.roles` contains `ORG_USER_ADMIN`, in an enabled organisation | An individual owner or an individual `ORG_USER_ADMIN` holder in the same organisation (with the caller's enabled `UserProfile`, in an enabled organisation) | `organisation_user_admin` (the `ORG_USER_ADMIN` holder) |
+| UserProfile | Steward | `SecurityIdentity.roles` contains `ORG_USER_ADMIN` | An individual owner or an individual `ORG_USER_ADMIN` holder in the same organisation (with an enabled `UserProfile`, in an enabled organisation) | `organisation_user_admin` |
 | UserProfile | Owner | — | Self (the requested identifier equals the caller's identity), with an enabled `UserProfile`, in an enabled organisation | — |
 
 - **System user** is the internal identity minted by a privileged request
@@ -667,13 +667,9 @@ is generated from the entity annotations.
   table. The names are the `Role` serial codes (`@SerialName`); the enum constants
   are `ORG_ORGANISATION_OWNER`, `ORG_ORGANISATION_MEMBER`, `ORG_TEAM_MANAGER` and
   `ORG_USER_ADMIN`, with the serial codes `organisation_owner`,
-  `organisation_member`, `team_manager` and `organisation_user_admin`. In this
-  feature `getRoles()` presents `organisation_owner` for an individual owner,
-  `organisation_member` for an enabled `UserProfile`, and `organisation_user_admin`
-  for an individual `ORG_USER_ADMIN` holder; each is presented when its condition
-  holds, and a person holding several receives all of them. An owner who does not
-  hold `ORG_USER_ADMIN` is not presented `organisation_user_admin`. (`team_manager`
-  is Team design evidence.) A role row stores the serial code (§6.2.2).
+  `organisation_member`, `team_manager` and `organisation_user_admin`. Every one is
+  presented by `getRoles()` when its conditions hold, `ORG_USER_ADMIN` included. A
+  role row stores the serial code (§6.2.2).
 - A `PFM_*` row on a non-default organisation confers nothing; a `PFM_*` row on the
   default organisation is read only when the current tenant is exactly the default
   organisation, regardless of the target object's schema. A team-held row does not
@@ -1075,7 +1071,7 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 
 | # | Issue | Impact | Rating |
 | --- | --- | --- | --- |
-| I1 | The `settings` hydration returns the setting rows including the `FULL` timestamps while `OrganisationService.get` checks `READ` only; the `roles` and `identityProviders` hydrations are upgraded to `READ_FULL` in this feature (§6.2.4). A follow-up piece of work after this feature handles the hydration authorisation levels. | A caller holding only `READ` who hydrates `settings` receives the `FULL` timestamps. | Medium |
+| I1 | The `hydrate` option can cross authorisation levels: a hydration can return `FULL` attributes (settings, roles, identityProviders) while the service checks `READ` only. A follow-up piece of work after this feature handles the hydration authorisation levels. | An authorised response can include full attributes without the `READ_FULL` grant. | Medium |
 | I2 | The provisioning entry point (`createOrganisation`) does not verify the caller's entitlement; it is `internal` and currently called only from the startup initialiser. When an endpoint exposes it, the check must run in the caller's own identity before the privileged request is minted. | If it is ever exposed, an unentitled caller could provision an organisation; currently unreachable. | Medium |
 
 ### 12.3 Open questions
