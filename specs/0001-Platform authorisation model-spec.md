@@ -212,15 +212,11 @@ relationship is fact-based (for example organisation membership) and is resolved
 the conditions in §10.1, so the resolution is a database query. Team settings are a
 separate policy example (§4.9).
 
-### 4.7 Performance rules before the cache
+### 4.7 Performance before the cache
 
-The cost and the caching position are in §4.6. Two performance rules hold
-now, before the cache:
+The cost and the caching position are in §4.6. Before the cache, one performance
+rule holds:
 
-- An authorisation check **MUST NOT** be performed once per row of a list. A list
-  is gated once, at the object or organisation level; any row narrowing is a query
-  predicate, not a per-row authorisation check (row-level authorisation is out of
-  scope).
 - The unauthenticated sign-in path performs several privileged requests per call
   (the default organisation's providers, the current organisation's settings and
   providers, and the per-provider lookup). It is on the highest-traffic,
@@ -890,12 +886,10 @@ mapping is defined for it (see §12).
 
 The role row is part of the `Organisation` aggregate; the governing type is
 `Organisation` (§4.8). The collection's `FULL` read governs access (§10.3.1); the
-row fields are the payload and are read `NORMAL` so the UI can show them. They are
-not individually updatable (`NONE`): the collection is the write unit — the
-`/organisation/roles` endpoint replaces the set (out of scope, context only).
-`NONE` on a read axis is a restriction; a `FULL` attribute (the collection, and the
-inherited `created`/`updated`) needs a matching `READ_FULL` row — the collection's
-`FULL` read has one in §10.2.1.
+row fields are the payload and are read `NORMAL`. They are not individually
+updatable (`NONE`): the collection is the write unit. A `FULL` attribute (the
+collection, and the inherited `created`/`updated`) needs a matching `READ_FULL`
+row — the collection's `FULL` read has one in §10.2.1.
 
 #### 10.3.6 AuthenticationProfile
 
@@ -1109,28 +1103,16 @@ not loop. Accepted feedback is not recorded.
 The design proposes; the implementation plan carries these; they are applied with
 the build.
 
-- **ARCHITECTURE-DECISIONS.md:**
-  - a record that all entity operations and repositories are stateless: no entity
-    or request state is held across requests. The session-operation detail
-    (`SessionOperations`, not `@Transactional`) is in `CODING-STANDARDS.md` §10.
 - **CODING-STANDARDS.md:**
   - a keyless `@ElementCollection` role row implements equality on its grant tuple
     — the documented exception to §9;
   - the persisted role code mapping: the stable `@SerialName` code, one converter
     and one serialiser;
   - the attribute-scope annotations: `@field:` placement, and `NONE` as the
-    restriction permission: no read (or no update) is allowed;
-  - the `getObjectRelationship` naming: no holder-identifier parameter, distinct
-    from the presentation `getRoles()`;
-  - an authorisation check is never performed per row of a list.
+    restriction permission: no read (or no update) is allowed.
 - **API-AND-DATABASE.md:**
-  - the `organisation_role` collection table and its shape: no surrogate
-    identifier, the unique key `(role, holder_type, holder_id)` and the holder
-    index `(holder_type, holder_id)`. Role grants are addressed by their grant
-    tuple, never by a surrogate identifier.
-  - the `user_profile` table (authorisation data; its provisioning is out of
-    scope);
-  - `OrganisationService.getSettings()` requires `READ_FULL`; `getSetting` and
-    `getSettings(keys)` require `READ`.
+  - a rule that all entity operations and repositories are stateless: no entity
+    state is held across requests (the session-operation detail is in
+    `CODING-STANDARDS.md` §10);
 
 No governing document is edited during design.
