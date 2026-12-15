@@ -28,6 +28,7 @@ reason for a change is in the git history, not here.
 | 2026-12-15 11:13 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
 | 2026-12-15 13:18 | Ready for review | Technical Business Analyst |
 | 2026-12-15 13:35 | Architect review complete | Solution Architect |
+| 2026-12-15 14:22 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
 
 > **Re-opened 2026-12-03** for the post-approval review: baseline metadata, the
 > generic role structure, cache-key references, the creation path, the governing
@@ -60,6 +61,9 @@ reason for a change is in the git history, not here.
 > specifically (generated from the code; the code is the source of truth; no
 > tooling requirement); `ORG_USER_ADMIN` is presented by `getRoles()` when its
 > conditions hold.
+
+> **Approved 2026-12-15 14:22** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
+> sealing.
 
 ## 1 · Feature summary
 
