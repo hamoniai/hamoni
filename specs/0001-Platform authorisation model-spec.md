@@ -29,6 +29,9 @@ reason for a change is in the git history, not here.
 | 2026-12-15 13:18 | Ready for review | Technical Business Analyst |
 | 2026-12-15 13:35 | Architect review complete | Solution Architect |
 | 2026-12-15 14:22 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-15 21:25 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-15 21:27 | Ready for review | Technical Business Analyst |
+| 2026-12-15 21:39 | Architect review complete | Solution Architect |
 
 > **Re-opened 2026-12-03** for the post-approval review: baseline metadata, the
 > generic role structure, cache-key references, the creation path, the governing
@@ -64,6 +67,13 @@ reason for a change is in the git history, not here.
 
 > **Approved 2026-12-15 14:22** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
 > sealing.
+
+> **Re-opened 2026-12-15 21:25** to rename the attribute-scope restriction value
+> `AccessScope.NONE` to `AccessScope.NEVER` (the code rename is in the tree), to
+> record the future role endpoints in §12.4, and to reflect the per-option security
+> level of `OrganisationHydration` (`HydrationSecurityLevel`): the settings
+> hydration requires full read, resolving the former issue I1. The requirement is
+> otherwise unchanged.
 
 ## 1 · Feature summary
 
@@ -248,8 +258,9 @@ only.
   governs itself when it implements `PermissibleEntity`.
 - `@AttributeScope(read = ..., update = ...)` — field level (`@field:`),
   optional. `AccessScope` is `NORMAL` (the `READ`/`UPDATE` grant), `FULL` (the
-  `READ_FULL`/`UPDATE_FULL` grant) or `NONE`, the restriction scope: no read, or
-  no update, is allowed on that axis. Both default to `NORMAL`.
+  `READ_FULL`/`UPDATE_FULL` grant) or `NEVER` (the restriction scope). `NEVER`
+  is an unmapped permission level; there is no `READ_NEVER`/`UPDATE_NEVER`
+  permission, so no grant can satisfy it. Both default to `NORMAL`.
 
 The **`update` scope is the permission axis, not an edit surface.** It records the
 axis on which a caller's permission is checked when a write path exists; it does
@@ -368,7 +379,8 @@ Caching itself is a later spec.
   **separate from `PermissibleEntity`** for now.
 - **`AuthenticationProfile`** — existing, no change.
 
-No new APIs.
+No new endpoints; the existing `GET /organisation` gains the additive `roles`
+hydration (§6.2.2).
 
 This level of detail is deliberate: the requirement is a data-model and
 access-method definition. The spec templates may need clarifying to accommodate it.
@@ -462,9 +474,10 @@ feature; when one is added it **MUST** remove the organisation's role rows in th
 same transaction, or the constraint **MUST** declare an `ON DELETE CASCADE`.
 
 `Organisation.roles` is read `FULL` and update `NORMAL` (§10.3.1). If an
-Organisation hydration includes `roles`, it is returned; the read permission upgrades
-to `FULL` for that hydration (note the complexity). That hydration is the in-scope
-read path for the role assignments, covered by the Owner's `READ_FULL` (F12). The
+Organisation hydration includes `roles`, it is returned; the `roles` hydration
+option declares the full read security level, so the service checks `READ_FULL`
+when it is requested (§6.2.4). That hydration is the in-scope read path for the
+role assignments, covered by the Owner's `READ_FULL` (F12). The
 `/organisation/roles` endpoint is out of scope (context only); management of the
 role collection is out of scope (§2).
 
@@ -501,32 +514,41 @@ second matrix; where they name a grant, the table is the authority.
   `organisations` (`FULL`).
 - `AuthenticationProfileService.updatePersonalInformation` **MUST** write only the
   `NORMAL`-update attributes (`name`, `familyName`, `givenName`, `email`) and
-  **MUST NOT** write `enabled` (`FULL`) or `issuer`/`issuerSubject` (`NONE`). Its
+  **MUST NOT** write `enabled` (`FULL`) or `issuer`/`issuerSubject` (`NEVER`). Its
   only caller is the claim sync; it **MUST NOT** be exposed as an HTTP write
   (§4.8).
 - `AuthenticationProfileService.create` is reached by the first sign-in sync. It
   pre-assigns the identity's own UUID and checks `CREATE`; the `OWNER` grant is the
   self-create rule in §10.2.
 - `Organisation.settings` is `READ`/`UPDATE`: `OrganisationService.getSetting` and
-  `getSettings(keys)` check `READ`. `getSettings()` checks `READ_FULL`, because it
-  returns the collection rows including the `FULL` `created`/`updated` timestamps
-  (§4.1).
+  `getSettings(keys)` check `READ`. The settings read endpoints (`GET
+  /organisation/settings` and `GET /organisation?hydrate=settings`) go through
+  `OrganisationService.get(hydrate)`; the `settings` hydration option requires full
+  read, so they check `READ_FULL` (the returned setting rows include the `FULL`
+  `created`/`updated` timestamps, §4.1).
 - `OrganisationService.state` checks `READ_FULL` (F15). Its callers are the sign-in path (passed `ORG_ORGANISATION_OWNER` →
   `OWNER`) and `createOrganisation` (passed `PFM_ORGANISATION_PROVISIONING` →
-  `STEWARD`); both rows carry `READ_FULL` in §10.2. The passed `ORG_*` role resolves
-  `NONE` when the organisation is disabled, so the sign-in `state()` read fails on a
-  disabled organisation; the provisioning Steward's condition requires only
-  existence, so it still passes.
-- `OrganisationService.get` checks `READ`; when the request hydrates
-  `identityProviders` or `roles` (both `FULL` reads) it **MUST** also establish
-  `READ_FULL`.
+  `STEWARD`); both rows carry `READ_FULL` in §10.2. The §10.1 system-user
+  condition carries no enabled-organisation condition.
+- `OrganisationService.get` takes the read level from the requested hydration
+  options: each `OrganisationHydration` option declares the read and update security
+  levels it requires (`HydrationSecurityLevel`: `readRequiresFull`,
+  `updateRequiresFull`; `settings` and `identityProviders` require full read, and
+  the added `roles` option does too). The service checks `READ_FULL` when any
+  requested option requires full read, otherwise `READ`; the check **MUST** be a
+  single relationship resolution at that level (there is no cache yet).
 - `OrganisationService.getIdentityProviders` and `getIdentityProvider` check
   `READ_FULL` (they return `identityProviders` and its `FULL` fields).
 - `OrganisationService.addIdentityProvider` checks `UPDATE` (the `identityProviders`
   update axis is `NORMAL`).
 - `OrganisationService.create` checks `CREATE` on the new organisation. The
   identity providers created with it go through `addIdentityProvider`, which checks
-  `UPDATE`; the provisioning Steward holds it, so the create path works.
+  `UPDATE`; the provisioning Steward holds it, so the create path works. The
+  returned organisation carries the `FULL`-read collections `identityProviders` and
+  `roles` (§10.3.1), so the response relies on the caller's `READ_FULL`, which the
+  provisioning Steward holds; a future self-provisioning create path (the
+  conditional `NONE` `CREATE`, §10.2.1 footnote 1) has no `READ_FULL` and must not
+  receive those collections.
 
 ### 6.3 State flows
 
@@ -556,8 +578,11 @@ Row-level authorisation is not part of this framework.
 
 ### 6.4 API contracts
 
-No new APIs (F18). Services that perform operations must call the authoriser; the
-exact service changes are in the implementation plan.
+No new endpoints (F18). The existing `GET /organisation` gains the additive `roles`
+hydration value and the `Organisation.roles` property (F12, §6.2.2); the
+`/organisation/roles` endpoint stays out of scope (§2). Services that perform
+operations must call the authoriser; the exact service changes are in the
+implementation plan.
 
 ## 7 · Screens
 
@@ -605,7 +630,9 @@ the spec references the number instead of restating the fact.
 - **F16** A person's name and email **MUST NOT** be editable by a user in Hamoni.
 - **F17** When the attribute documentation is generated, it **MUST** be generated
   from the code; the code is the source of truth.
-- **F18** No new APIs; services **MUST** call the authoriser before an operation.
+- **F18** No new endpoints; the existing `GET /organisation` gains the additive
+  `roles` hydration and `roles` property (§6.2.2); services **MUST** call the
+  authoriser before an operation.
 - **F19** The default organisation **SHOULD NOT** be disabled.
 - **F20** No organisation-delete operation exists in this feature.
 - **F21** The authoriser **MUST NOT** accept a caller-supplied identity or holder;
@@ -793,14 +820,15 @@ this feature (§10.3).
 ### 10.3 Attribute requirements
 
 This is the **single attribute-scope section**. It records the `@AttributeScope`
-value of every changed in-scope field — `NORMAL`, `FULL` or `NONE` on each axis —
+value of every changed in-scope field — `NORMAL`, `FULL` or `NEVER` on each axis —
 in one subsection per table, each naming the `PermissibleEntity` that controls
 access; an inherited field whose value does not change is marked
 `inherited/no change`. The
 annotations are not enforcement: once implemented, the code is authoritative
 (§4.8). `NORMAL` maps to `READ`/`UPDATE` in the matrix, `FULL` to
-`READ_FULL`/`UPDATE_FULL`, and `NONE` is the restriction scope: no read (or no
-update) is allowed on that axis; it is not a data permission (F2). The `update`
+`READ_FULL`/`UPDATE_FULL`, and `NEVER` is the restriction scope: no read (or no
+update) is allowed on that axis; no permission satisfies it (there is no
+`READ_NEVER`/`UPDATE_NEVER` permission; F2). The `update`
 scope is the permission axis, not an edit surface.
 
 #### 10.3.1 Organisation
@@ -819,10 +847,12 @@ scope is the permission axis, not an edit surface.
 | `updated` | inherited/no change | inherited/no change |
 | `version` | inherited/no change | inherited/no change |
 
-The `OrganisationSetting` row's `key` and `value` are `NORMAL`/`NORMAL`;
-`getSettings()` is for management and returns the non-projected entity, which includes timestamps requiring `FULL`, so it
-checks `READ_FULL`; `getSetting` and `getSettings(keys)` return values only and
-check `READ` (§6.2.4).
+The `OrganisationSetting` row's `key` and `value` are `NORMAL`/`NORMAL`; the
+settings read endpoints (`GET /organisation/settings` and
+`GET /organisation?hydrate=settings`) go through `OrganisationService.get(hydrate)`;
+the `settings` hydration option requires full read, so they check `READ_FULL` (the
+rows include the `FULL` `created`/`updated` timestamps); `getSetting` and
+`getSettings(keys)` return values only and check `READ` (§6.2.4).
 
 #### 10.3.2 OrganisationIdentityProvider
 
@@ -833,7 +863,7 @@ check `READ` (§6.2.4).
 | `name` | `NORMAL` | `NORMAL` |
 | `url` | `FULL` | `NORMAL` |
 | `clientId` | `FULL` | `NORMAL` |
-| `clientSecret` | `NONE` | `NORMAL` |
+| `clientSecret` | `NEVER` | `NORMAL` |
 | `enabled` | `FULL` | `NORMAL` |
 | `order` | `FULL` | `NORMAL` |
 | `id` | inherited/no change | inherited/no change |
@@ -855,13 +885,13 @@ scope).
 | Field | Read | Update |
 | --- | --- | --- |
 | `organisationId` | `FULL` | `NORMAL` |
-| `id` | `NORMAL` | `NONE` |
+| `id` | `NORMAL` | `NEVER` |
 | `created` | inherited/no change | inherited/no change |
 | `updated` | inherited/no change | inherited/no change |
 | `version` | inherited/no change | inherited/no change |
 
 `AutoKeyedEntity.id` currently carries no `@AttributeScope`, so it defaults to
-`NORMAL`/`NORMAL`; the annotation **MUST** be added (`read = NORMAL, update = NONE`)
+`NORMAL`/`NORMAL`; the annotation **MUST** be added (`read = NORMAL, update = NEVER`)
 to match `KeyedEntity.id` — an identifier is generated and never updated. It is
 **not** a `PermissibleEntity` and does not need to be, because every check is
 requested on `Organisation`, never on the row.
@@ -896,16 +926,16 @@ mapping is defined for it (see §12.4).
 
 | Field | Read | Update |
 | --- | --- | --- |
-| `role` | `NORMAL` | `NONE` |
-| `holderId` | `NORMAL` | `NONE` |
-| `holderType` | `NORMAL` | `NONE` |
+| `role` | `NORMAL` | `NEVER` |
+| `holderId` | `NORMAL` | `NEVER` |
+| `holderType` | `NORMAL` | `NEVER` |
 | `created` | inherited/no change | inherited/no change |
 | `updated` | inherited/no change | inherited/no change |
 
 The role row is part of the `Organisation` aggregate; the governing type is
 `Organisation` (§4.8). The collection's `FULL` read governs access (§10.3.1); the
 row fields are the payload and are read `NORMAL`. They are not individually
-updatable (`NONE` — the row fields are immutable): grants are added and removed
+updatable (`NEVER` — the row fields are immutable): grants are added and removed
 through the collection, whose `Organisation.roles` update is `NORMAL`. The
 collection's `FULL` read has a matching `READ_FULL` row in §10.2.1.
 
@@ -921,8 +951,8 @@ collection's `FULL` read has a matching `READ_FULL` row in §10.2.1.
 | `familyName` | `NORMAL` | `NORMAL` |
 | `givenName` | `NORMAL` | `NORMAL` |
 | `email` | `FULL` | `NORMAL` |
-| `issuer` | `FULL` | `NONE` |
-| `issuerSubject` | `FULL` | `NONE` |
+| `issuer` | `FULL` | `NEVER` |
+| `issuerSubject` | `FULL` | `NEVER` |
 | `enabled` | `FULL` | `FULL` |
 | `organisations` | `FULL` | `NORMAL` |
 | `id` | inherited/no change | inherited/no change |
@@ -967,15 +997,14 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 - `AuthenticationProfileService.get` requires `READ_FULL`;
   `updatePersonalInformation` writes only the `NORMAL`-update fields and never
   `enabled`, `issuer` or `issuerSubject`.
-- `OrganisationService.getSettings()` checks `READ_FULL`; `getSetting` and
-  `getSettings(keys)` check `READ`.
+- `OrganisationService.getSetting` and `getSettings(keys)` check `READ`; the
+  `settings` hydration option requires full read, so the settings read endpoints
+  check `READ_FULL`.
 - The internal system identity reads the sign-in configuration in the selected
   tenant: `ORG_ORGANISATION_OWNER` for `getIdentityProviders`/`getIdentityProvider`
   (`READ_FULL`) and `ORG_ORGANISATION_MEMBER` for `getSettings(keys)` (`READ`), and is
   denied any object operation the passed role does not grant. `state()` is a
-  normal `READ_FULL` check. On a disabled organisation those passed `ORG_*` roles
-  resolve `NONE`, so the sign-in reads are denied; the provisioning Steward's
-  `state()` check (§11.2) is a different caller and still passes.
+  normal `READ_FULL` check.
 - The system-identity mapping matches §10.1 and the permissions match §10.2: a bare
   system identity (no role) is `NONE`, and each passed role receives exactly its
   §10.1 relationship row and §10.2 permission row.
@@ -993,16 +1022,16 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   including `UPDATE_FULL`; a team-held `ORG_USER_ADMIN` row does not resolve until
   the team model exists. An individual `ORG_USER_ADMIN` row in organisation A
   resolves `STEWARD` there.
-- `OrganisationService.get` requires `READ_FULL` only when it hydrates the identity
-  providers **or roles**; `state()` requires `READ_FULL` and passes for the Steward
-  and Owner.
+- `OrganisationService.get` checks `READ_FULL` when any requested hydration option
+  requires full read (`settings`, `identityProviders` or `roles`) and `READ`
+  otherwise; `state()` requires `READ_FULL` and passes for the Steward and Owner.
 - With `Organisation.enabled = false`, an Owner or Affiliated relationship resolves
   `NONE` and the check is denied. A system identity passing
   `PFM_ORGANISATION_PROVISIONING` still receives the Steward row (including
-  `state()`'s `READ_FULL`); one passing `ORG_ORGANISATION_OWNER` or
-  `ORG_ORGANISATION_MEMBER` resolves `NONE`.
-- An Affiliated principal is denied `getSettings()` (`READ_FULL`) and passes
-  `getSetting`/`getSettings(keys)` (`READ`).
+  `state()`'s `READ_FULL`); the §10.1 system-user conditions carry no
+  enabled-organisation condition.
+- An Affiliated principal passes `getSetting`/`getSettings(keys)` (`READ`) and
+  fails `READ_FULL`.
 - A person whose `UserProfile` is disabled resolves `NONE` to the organisation and to
   their own `UserProfile`, whether or not they hold an owner role row.
 - The annotations record the attribute scopes; the attribute documentation is
@@ -1056,9 +1085,7 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   the system-identity mapping, never as a user role.
 - With `Organisation.enabled = false`, an Owner's relationship resolves `NONE` and
   is denied `READ`, `READ_FULL`, `UPDATE` and the conditional `DELETE`. A system
-  identity passing `ORG_ORGANISATION_OWNER` or `ORG_ORGANISATION_MEMBER` resolves
-  `NONE` in the same way; one passing `PFM_ORGANISATION_PROVISIONING` keeps the
-  Steward row.
+  identity passing `PFM_ORGANISATION_PROVISIONING` keeps the Steward row.
 - A person whose `UserProfile` is disabled resolves `NONE` even when they hold an
   individual `ORG_ORGANISATION_OWNER` row; that owner resolves `NONE` on the
   `UserProfile` relation as well.
@@ -1075,7 +1102,6 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 
 | # | Issue | Impact | Rating |
 | --- | --- | --- | --- |
-| I1 | The `hydrate` option can cross authorisation levels: a hydration can return `FULL` attributes (settings, roles, identityProviders) while the service checks `READ` only. A follow-up piece of work after this feature handles the hydration authorisation levels. | An authorised response can include full attributes without the `READ_FULL` grant. | Medium |
 | I2 | The provisioning entry point (`createOrganisation`) does not verify the caller's entitlement; it is `internal` and currently called only from the startup initialiser. When an endpoint exposes it, the check must run in the caller's own identity before the privileged request is minted. | If it is ever exposed, an unentitled caller could provision an organisation; currently unreachable. | Medium |
 
 ### 12.3 Open questions
@@ -1089,11 +1115,13 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 - The version increment on the `Organisation` when its settings change.
 - `UserProfile` provisioning and population; the `AFFILIATED` relationship and the `UserProfile` self `OWNER` are fixture-tested until then.
 - The Team and Project role collections and matrices; the team-held role expansion; the team model; the Team settings policy.
-- The role management interfaces (role assignment, owner management, the `/organisation/roles` endpoint) and `ORG_USER_ADMIN` assignment. Those interfaces must validate the holder (an individual holder has a `UserProfile` in the organisation; a team holder is a team of the organisation), must not write a `PFM_*` row, and must advance the organisation's `updated` when a role row changes.
+- The role management interfaces (role assignment, owner management, role-management operations under `/organisation/roles`) and `ORG_USER_ADMIN` assignment. Those interfaces must validate the holder (an individual holder has a `UserProfile` in the organisation; a team holder is a team of the organisation), must not write a `PFM_*` row, and must advance the organisation's `updated` when a role row changes.
+- The role read endpoints (presentation; not added in this feature):
+  - `GET /organisation/roles` — the specific hydration that loads only the organisation's registered role grants and returns the list (not the organisation), in the same list shape as `GET /organisation/settings`. It returns `Organisation.roles` (`FULL` read, §10.3.1); the `roles` hydration option requires full read, so it checks `READ_FULL` on `Organisation`. The main entry `GET /organisation?hydrate=roles` (multiple hydrations, returns the organisation with its roles) is delivered by this feature.
+  - `GET /auth/roles` — the caller's effective roles in the organisation, from `PlatformAuthoriser.getRoles()` (presentation only; never an authorisation input). The endpoint design is settled by the future feature: it needs the organisation context and the organisation schema, which is a business (group B/C) call, so a group A `/api/auth/*` path would need an explicit ADR-0064/API-AND-DATABASE exception; alternatively it is an organisation-scoped business endpoint carrying `X-Organisation-Id`. It returns `200` only when the organisation and the caller's profile are enabled; an unauthenticated caller is `401`, while a signed-in caller with no organisation access (no non-`NONE` relationship) is a `403`. The return is a straight output from `getRoles()`, which will perform all necessary authorisation and evaluation.
 - Project, Process and ProcessInstance may need a grant set (or more relationship values) if their additive team grants cannot be expressed as one relationship.
 - Platform-role assignment and provisioning; the default organisation disable/re-enable.
 - The cached authorisation and its invalidation.
-- The follow-up to issue I1 (the hydration authorisation levels).
 - The attribute documentation generated from the annotations (the technical writer's static page).
 
 ## 13 · Exceptions to the architecture
@@ -1130,7 +1158,7 @@ The design proposes; the BA applies the approved changes at the end of planning.
     exception to §9 and §10;
   - the persisted role code mapping: the stable `@SerialName` code, one converter
     and one serialiser;
-  - the attribute-scope annotations: `@field:` placement, and `NONE` as the
+  - the attribute-scope annotations: `@field:` placement, and `NEVER` as the
     restriction scope: no read (or no update) is allowed on that axis (it is not a
     data permission).
 - **API-AND-DATABASE.md:**
