@@ -134,6 +134,10 @@ constructor(
     @param:PersistenceUnitExtension
     private val tenantResolver: TenantResolver,
 ) {
+    /**
+     * Standard permissions. Closed world, no cross implications, i.e. having READ_FULL does not imply having FULL.
+     * However, having READ_FULL is usually the superset of all permissions in READ.
+     */
     enum class Permission {
         /**
          * Allow creation of the object

@@ -29,7 +29,6 @@ import ai.hamoni.control_room.data.IdentityProviderIndex
 import ai.hamoni.control_room.data.Organisation
 import ai.hamoni.control_room.data.OrganisationHydration
 import ai.hamoni.control_room.data.OrganisationIdentityProvider
-import ai.hamoni.control_room.data.OrganisationSetting
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
 import io.quarkus.hibernate.orm.PersistenceUnitExtension
@@ -197,8 +196,13 @@ class OrganisationService @Inject internal constructor(
     fun get(hydrate: Set<OrganisationHydration> = emptySet()): Uni<Organisation> =
         SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
+            val accessLevel = if (hydrate.any { it.readRequiresFull }) {
+                PlatformAuthoriser.Permission.READ_FULL
+            } else {
+                PlatformAuthoriser.Permission.READ
+            }
 
-            platformAuthoriser.checkObjectRead<Organisation>(tenantUuid)
+            platformAuthoriser.checkObjectPermission(accessLevel, Organisation::class, tenantUuid)
                 .onItem().transformToUni {
                     organisationRepository.dynamicScopeFind(tenantUuid, hydrate)
                 }
@@ -209,6 +213,9 @@ class OrganisationService @Inject internal constructor(
 
     /**
      * Get an organisation's identity providers.
+     *
+     * Internal method for obtaining specific identity providers. If calling from external, use the [get] method with
+     * a hydration.
      *
      * @return the organisation's identity providers
      */
@@ -230,7 +237,10 @@ class OrganisationService @Inject internal constructor(
 
     /**
      * Get single identity provider. This required Organisation Owner because it includes a lot of information that
-     * is potentially sensitive.
+     * is potentially sensitive. Internal method for obtaining a specific identity provider.
+     *
+     * Internal method for obtaining specific identity providers. If calling from external, use the [get] method with
+     * a hydration.
      *
      * @param id The identity provider ID
      * @param enabled filter for the enabled state. If null, no filter.
@@ -265,6 +275,9 @@ class OrganisationService @Inject internal constructor(
      * Get a specific setting for an organisation. Any user should be able to access the settings for an organisation
      * a lot of them control how the frontend behaves.
      *
+     * Internal method for obtaining specific settings. If calling from external, use the [get] method with
+     * a hydration.
+     *
      * @return the setting value, or the key's default if it was not specified.
      */
     fun <T : Any> getSetting(key: OrganisationSettingKey<T>): Uni<T> =
@@ -282,7 +295,10 @@ class OrganisationService @Inject internal constructor(
         }
 
     /**
-     * Get multiple settings of the same type - convenience method.
+     * Get multiple settings of the same type - convenience method for multiple settings of the same type.
+     *
+     * Internal method for obtaining specific settings. If calling from external, use the [get] method with
+     * a hydration.
      *
      * @return A map of the settings, or the default.
      */
@@ -300,23 +316,6 @@ class OrganisationService @Inject internal constructor(
                     }
 
                     keys.associateWith { key -> (values[key]?.let { v -> key.decode(v) } ?: key.default) }
-                }
-        }
-
-    /**
-     * Get an organisation's settings. The values are returned in their stored
-     * text form; the caller decodes them using the key. This service is called from the modification screen
-     * so needs full read access
-     *
-     * @return the organisation settings
-     */
-    fun getSettings(): Uni<List<OrganisationSetting>> =
-        SessionOperations.withStatelessSession { _ ->
-            val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
-
-            platformAuthoriser.checkObjectReadFull<Organisation>(tenantUuid)
-                .onItem().transformToUni {
-                    organisationRepository.getSettings()
                 }
         }
 

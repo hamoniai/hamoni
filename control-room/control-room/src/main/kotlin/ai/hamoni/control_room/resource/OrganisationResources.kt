@@ -33,6 +33,8 @@ import org.eclipse.microprofile.openapi.annotations.extensions.Extension
 import org.jboss.resteasy.reactive.RestQuery
 import org.jboss.resteasy.reactive.RestResponse
 
+private val HYDRATION_SETTINGS = setOf(OrganisationHydration.SETTINGS)
+
 /**
  * The organisation interface.
  *
@@ -45,6 +47,7 @@ import org.jboss.resteasy.reactive.RestResponse
 @Extension(name = "x-smallrye-profile-org", value = "")
 @Path("/organisation")
 class OrganisationResource @Inject constructor(private val organisationService: OrganisationService) {
+
     /**
      * Get an organisation, hydrating the related data named by the caller.
      *
@@ -87,6 +90,6 @@ class OrganisationResource @Inject constructor(private val organisationService: 
     @Path("/settings")
     @Produces(APPLICATION_JSON_UTF8)
     fun getSettings(): Uni<RestResponse<List<OrganisationSetting>>> =
-        organisationService.getSettings()
-            .onItem().transform { data -> RestResponse.ok(data) }
+        organisationService.get(HYDRATION_SETTINGS)
+            .onItem().transform { data -> RestResponse.ok(data.settings.toList()) }
 }

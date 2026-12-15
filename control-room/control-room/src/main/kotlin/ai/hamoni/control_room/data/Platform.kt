@@ -23,6 +23,7 @@ import ai.hamoni.common.core.PLATFORM_SCHEMA
 import ai.hamoni.common.core.annotation.AccessScope
 import ai.hamoni.common.core.annotation.AttributeScope
 import ai.hamoni.common.core.annotation.PermissionScope
+import ai.hamoni.common.core.data.HydrationSecurityLevel
 import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.platform.serialization.UUIDSerializer
 import io.quarkus.data.hibernate.RecordRepository
@@ -202,9 +203,12 @@ data class AuthenticationProfileHeader(
  * hydration types for AuthenticationProfileService
  */
 @Serializable
-enum class AuthenticationProfileHydration {
+enum class AuthenticationProfileHydration(
+    override val readRequiresFull: Boolean,
+    override val updateRequiresFull: Boolean,
+) : HydrationSecurityLevel {
     @SerialName("organisations")
-    ORGANISATIONS,
+    ORGANISATIONS(false, true),
 }
 
 /**

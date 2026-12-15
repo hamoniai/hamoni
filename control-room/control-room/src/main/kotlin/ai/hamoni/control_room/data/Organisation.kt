@@ -22,6 +22,7 @@ package ai.hamoni.control_room.data
 import ai.hamoni.common.core.annotation.AccessScope
 import ai.hamoni.common.core.annotation.AttributeScope
 import ai.hamoni.common.core.annotation.PermissionScope
+import ai.hamoni.common.core.data.HydrationSecurityLevel
 import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.core.data.SettingsEntity
 import ai.hamoni.common.core.data.SettingsHolderEntity
@@ -133,7 +134,6 @@ class Organisation(
         companion object {
             private lateinit var getSettingByKeySql: String
             private lateinit var getSettingsByKeysSql: String
-            private lateinit var getSettingsSql: String
             private lateinit var insertSettingSql: String
 
             /**
@@ -176,13 +176,6 @@ class Organisation(
                             JOIN o.settings s ON s.key IN (:keys)
                     """.trimIndent()
 
-                    getSettingsSql = """
-                        SELECT
-                            s
-                        FROM
-                            Organisation o
-                            JOIN o.settings s
-                    """.trimIndent()
 
                     insertSettingSql = """
                         INSERT INTO
@@ -202,7 +195,6 @@ class Organisation(
                             .item {
                                 session.createSelectionQuery(getSettingByKeySql, String::class.java)
                                 session.createSelectionQuery(getSettingsByKeysSql, Tuple::class.java)
-                                session.createSelectionQuery(getSettingsSql, OrganisationSetting::class.java)
                                 session.createNativeMutationQuery(insertSettingSql)
                                 Unit
                             }
@@ -329,42 +321,22 @@ class Organisation(
                 }
 
         /**
-         * Get all settings
-         */
-        fun getSettings(): Uni<List<OrganisationSetting>> =
-            session
-                .onItem().transformToUni { session ->
-                    session
-                        .createSelectionQuery(getSettingsSql, OrganisationSetting::class.java)
-                        .resultList
-                }
-
-        /**
-         * Accessor method for
-         */
-        fun insertSetting(organisationId: UUID, setting: OrganisationSetting): Uni<Int> =
-            insertSetting(organisationId, setting.key.code, setting.value, setting.created, setting.updated)
-
-        /**
          * Blind insert of a setting. Caller needs to ensure it does not exist. The SQL is built once at startup;
          * this method only binds the values and executes the native mutation.
          */
         fun insertSetting(
             organisationId: UUID,
-            key: String,
-            value: String,
-            created: Instant? = Instant.now(),
-            updated: Instant? = null,
+            setting: OrganisationSetting,
         ): Uni<Int> =
             session
                 .onItem().transformToUni { session ->
                     session
                         .createNativeMutationQuery(insertSettingSql)
                         .setParameter("organisationId", organisationId)
-                        .setParameter("key", key)
-                        .setParameter("value", value)
-                        .setParameter("created", created)
-                        .setParameter("updated", updated)
+                        .setParameter("key", setting.key.code)
+                        .setParameter("value", setting.value)
+                        .setParameter("created", setting.created)
+                        .setParameter("updated", setting.updated)
                         .executeUpdate()
                 }
     }
@@ -410,12 +382,16 @@ data class OrganisationHeader(
  */
 @Schema(enumeration = ["settings", "identityProviders"])
 @Serializable
-enum class OrganisationHydration {
+enum class OrganisationHydration(
+    override val readRequiresFull: Boolean,
+    override val updateRequiresFull: Boolean,
+) : HydrationSecurityLevel {
     @SerialName("settings")
-    CONFIGURATION,
+    SETTINGS(true, true),
 
     @SerialName("identityProviders")
-    IDENTITY_PROVIDERS,
+    IDENTITY_PROVIDERS(true, true),
+
 }
 
 /**

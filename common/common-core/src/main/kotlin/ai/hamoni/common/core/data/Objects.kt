@@ -19,13 +19,19 @@
 package ai.hamoni.common.core.data
 
 import ai.hamoni.common.core.shared.SettingKey
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import java.util.UUID
 
 /*
  * Objects and entities that are global. This also contains associated enums if they are used in the API.
  */
+
+/**
+ * Interface for defining which authorisation is required on read/update calls to a hydrated service
+ */
+interface HydrationSecurityLevel {
+    val readRequiresFull: Boolean
+    val updateRequiresFull: Boolean
+}
 
 /**
  * Interface that an entity that is access controlled must implement
