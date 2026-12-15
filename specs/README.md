@@ -189,8 +189,8 @@ The templates define their own sections. This README only says how to fill them:
   and descriptions of behaviour stay in the spec. State the intended change, not
   the replacement prose; the BA applies it at the end of planning.
 - **Implementation approach.** Fill every section; the status log starts at
-  `Draft`; the phases are self-contained and in the work order; §4.1 holds risks
-  and issues, §4.2 open questions, §5 the declined architect feedback. It is
+  `Draft`; the phases are self-contained and in the work order; §4.1 holds risks,
+  §4.2 issues, §4.3 open questions, §5 the declined architect feedback. It is
   written only from an Approved spec and complete screens.
 - **References.** The spec references the standards it obeys:
   `CODING-STANDARDS.md`, `ARCHITECTURE-DECISIONS.md` and `API-AND-DATABASE.md`.
