@@ -42,16 +42,9 @@ import jakarta.persistence.Table
 import jakarta.persistence.Transient
 import jakarta.persistence.UniqueConstraint
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.nullable
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
-import org.hibernate.Hibernate
 import java.util.*
 
 /*
@@ -107,11 +100,11 @@ class AuthenticationProfile(
     @Column(name = "email", nullable = true, updatable = true, unique = false, comment = "Email address")
     var email: String?,
 
-    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NONE)
+    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NEVER)
     @Column(name = "issuer", nullable = false, updatable = false, unique = false, comment = "OIDC issuer")
     var issuer: String,
 
-    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NONE)
+    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NEVER)
     @Column(
         name = "issuerSubject",
         nullable = false,

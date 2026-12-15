@@ -38,24 +38,24 @@ annotation class PermissionScope(
 )
 
 /**
- * The scope of an attribute on one axis.
+ * The scope of an attribute on one axis. This should normally be defined in alphabetical order according to the code
+ * standards. However, to make certain permission checks work, we need to ordinal in the stated order.
  */
 enum class AccessScope {
     /**
-     * The base read/update scope.
+     * Normal scope read/update is required.
      */
     NORMAL,
 
     /**
-     * The restricted full read/update scope.
+     * Full scope read/update is required.
      */
     FULL,
 
     /**
-     * Never on this axis: write-only when used for read, immutable or system-managed when used for
-     * update.
+     * Read/update is never allowed.
      */
-    NONE,
+    NEVER,
 }
 
 /**
