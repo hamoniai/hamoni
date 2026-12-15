@@ -105,7 +105,7 @@ be **complete and reviewed before** the implementation approach is written.
   during the plan, and the BA applies the approved changes at the end of planning.
 - **The BA records** any architect feedback that is not taken, with its resolution,
   in the spec's **architecture review record** (§13.1) or the approach's
-  **architecture review record** (§11); accepted feedback is not recorded. The
+  **architecture review record** (§5); accepted feedback is not recorded. The
   architect reads those records on a re-review so it does not re-raise a resolved
   point.
 - Governance documents `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and
@@ -163,8 +163,17 @@ like:
 The templates define their own sections. This README only says how to fill them:
 
 - **Every section** of `SPEC-TEMPLATE.md` and `IMPL-TEMPLATE.md` must be filled, or
-  explicitly marked **not applicable** or **recorded as a risk** — never left
-  blank.
+  explicitly marked **not applicable** or **none** — never left blank.
+- **The spec defines what changes.** Do not restate behaviour, fields, methods or
+  rules that are unchanged, unless something in the feature could otherwise assume
+  them in scope (for example a name change of a class that has classes with associated names).
+- **Requirements are numbered.** Functional requirements `F1`, `F2`, …;
+  non-functional `N1`, `N2`, …; continuous and stable. Do not state withdrawn
+  requirements.
+- **Risks, issues and open questions** are separate subsections, each a numbered
+  table. An open question is undefined; a risk is something that might happen; an
+  issue has already happened or definitely will. Close open questions before
+  implementation.
 - **Spec screens.** A backend-only feature records **none** in §7; a UI feature
   records each screen and its purpose, with the designer's summary. The designer's
   summary is the record of what changed during the design.
@@ -176,10 +185,12 @@ The templates define their own sections. This README only says how to fill them:
 - **Architecture review record.** Record the architect feedback that was **not**
   taken, with the resolution; do not record accepted feedback; remove an entry
   when it is no longer relevant.
-- **§14 proposed changes.** State the intended change, not the replacement prose;
-  the BA applies it at the end of planning.
+- **§14 proposed changes.** Only genuine governing-document changes: requirements
+  and descriptions of behaviour stay in the spec. State the intended change, not
+  the replacement prose; the BA applies it at the end of planning.
 - **Implementation approach.** Fill every section; the status log starts at
-  `Draft`; §11 records the declined architect feedback. It is written only from an
-  Approved spec and complete screens.
+  `Draft`; the phases are self-contained and in the work order; §4.1 holds risks
+  and issues, §4.2 open questions, §5 the declined architect feedback. It is
+  written only from an Approved spec and complete screens.
 - **References.** The spec references the standards it obeys:
   `CODING-STANDARDS.md`, `ARCHITECTURE-DECISIONS.md` and `API-AND-DATABASE.md`.

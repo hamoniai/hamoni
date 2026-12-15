@@ -17,6 +17,13 @@ the git history, not here.
 | <YYYY-MM-DD HH:MM> | Architect review complete | <who> |
 | <YYYY-MM-DD HH:MM> | Approved | <git identity> |
 
+**Filling this template.** The spec defines only what changes. Do not restate
+behaviour, fields, methods or rules that are unchanged, unless something in the
+feature could otherwise assume them in scope (for example a refactor of the
+class). Use the most precise form for each item. The requirements are for the
+originator of the requirement; the other sections elaborate the design and
+implications for the technical planner.
+
 ## 1 · Feature summary
 
 <One paragraph: what the feature is and why it exists.>
@@ -88,14 +95,19 @@ The **functional requirements** are the facts the feature must satisfy; the
 **non-functional requirements** are the qualities it must have. Both use **RFC
 2119** keywords: **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, **MAY**.
 
+The functional requirements are numbered `F1`, `F2`, …; the non-functional
+requirements `N1`, `N2`, …. The numbering is continuous and stable; the rest of
+the spec references the number instead of restating the fact. Do not state
+withdrawn requirements — git history records them.
+
 ### 8.1 Functional requirements
 
-- <The system MUST …>
-- <The system SHOULD …>
+- **F1** <The system MUST …>
+- **F2** <The system SHOULD …>
 
 ### 8.2 Non-functional requirements
 
-- <Performance / scalability / availability / accessibility / localisation …>
+- **N1** <Performance / scalability / availability / accessibility / localisation …>
 
 ## 9 · Pre- and post-conditions
 
@@ -119,10 +131,36 @@ decisions and do not restate them.>
 
 - <An invalid or unauthorised path that must fail as specified.>
 
-## 12 · Risks, edge cases and assumptions
+## 12 · Risks, issues and open questions
 
-<Anything that is assumed, cannot be evaluated now, or is a known edge. Each item
-says what would resolve it.>
+### 12.1 Risks
+
+<Something identified that has an impact if it occurs.>
+
+| # | Risk | Impact if it occurs | Probability | Impact |
+| --- | --- | --- | --- | --- |
+| R1 | <risk> | <impact> | Low/Medium/High | Low/Medium/High |
+
+### 12.2 Issues
+
+<Something that has already happened, or definitely will.>
+
+| # | Issue | Impact | Rating |
+| --- | --- | --- | --- |
+| I1 | <issue> | <impact> | Low/Medium/High |
+
+### 12.3 Open questions
+
+<Anything the spec does not settle. Close every open question before
+implementation.>
+
+| # | Question |
+| --- | --- |
+| Q1 | <question> |
+
+### 12.4 Concerns for later features
+
+<Things worth noting that are not relevant to this feature.>
 
 ## 13 · Exceptions to the architecture
 
@@ -141,9 +179,10 @@ changes and an entry is no longer relevant, remove it.>
 
 ## 14 · Proposed changes to the governing documents
 
-<The intended changes this feature proposes to `ARCHITECTURE-DECISIONS.md`,
-`API-AND-DATABASE.md` and/or `CODING-STANDARDS.md` — what to change and why, not
-the replacement prose. The design **never edits** those documents; the BA applies
-the changes at the end of planning, so the build session has the context.
-One bullet per proposed change, naming the document and the section/record it
-would add or refine.>
+<Only genuine changes to the governing documents: requirements and descriptions of
+behaviour belong in this spec, not in the governing documents. The intended changes
+this feature proposes to `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and/or
+`CODING-STANDARDS.md` — what to change and why, not the replacement prose. The
+design **never edits** those documents; the BA applies the changes at the end of
+planning, so the build session has the context. One bullet per proposed change,
+naming the document and the section/record it would add or refine.>

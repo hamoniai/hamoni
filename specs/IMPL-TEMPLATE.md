@@ -28,55 +28,99 @@ git history, not here.
 This approach is written only from an **Approved** spec. If the spec is not
 **Approved**, stop and raise it with the BA.
 
+**Filling this template.** Use the most precise form for each item: pseudocode for
+logic and call flow, exact SQL for new data access, tables for data and
+configuration, a file list for file changes, and "unchanged" for a method that is
+not changed. Do not restate the Approved spec: reference its sections, matrices,
+conditions, requirements and test scenarios. Reuse the existing files, classes and
+layout; introduce a new class, interface, file or build step only where the spec
+requires it. Do not plan management of data added only to support a rule, and do
+not change versions or the build/release pipeline unless the spec requires it.
+Write each phase so it can be built and reviewed on its own, in the work order:
+the need, the screens and frontend, the API, the service, the data, the tests.
+
 ## 1 · Approach summary
 
-<The shape of the change in a few sentences.>
+<What we are building and why: the need, the flow and the phases in one line
+each. The approach is a deduction from the Approved spec, not a restatement of
+it.>
 
-## 2 · Backend changes
+## 2 · Phases
 
-<Projects, files, classes and endpoints to add or change — with the specific
-change in each.>
+<The phases in order. Each phase is self-contained and repeats the sections
+below, so it can be built and reviewed without cross-reading the others. Each
+subsection in a phase should infer the contents of the next. I.e. a scope infers
+a screen, a screen requires infers change, a frontend change requires an
+API/resource change etc.>
 
-## 3 · Screens
+### Phase 1 — <name>
 
-<The screens from the spec and the designer's summary: each screen's file and
-purpose, and how the frontend implements it. "None" for a backend-only feature.>
+#### Scope
 
-| Screen | File | What to implement |
-| --- | --- | --- |
-| <screen name> | `specs/NNNN-<Title>-screens/<screen name>.html` | <components, states and interactions> |
+<What this phase delivers and why it is separate.>
 
-## 4 · Frontend changes
+#### Screens
 
-<Components, services, routes and state to add or change. Derived from the
-completed screens above; this approach is written only after they are complete.>
+<The screen files and their purpose, or "none".>
 
-## 5 · Data model and migrations
+#### Frontend changes
 
-<Tables, columns, keys and indexes; the forward-only migration(s) — or "none".>
+<Components, services, routes and state, or "none".>
 
-## 6 · API changes
+#### API / resource changes
 
-<Resources, methods, payloads and errors — or "none".>
+<Resources, methods, payloads and errors, or "none".>
 
-## 7 · Tests to implement
+#### Service changes
 
-<The positive and negative cases from the spec, mapped to the tests that will
-cover them.>
+<Services, beans and call flow; pseudocode for new logic; "unchanged" for a
+method that is not changed.>
 
-## 8 · Sequencing
+#### Data changes
 
-<What must land before what.>
+<Entities, tables, columns, keys, indexes, queries and migrations; exact SQL for
+new data access, or "none".>
 
-## 9 · Risks and uncertainties
+#### Testing
 
-<Where this plan is uncertain, and what would resolve it.>
+<The positive and negative tests for this phase, with the scenario each covers.>
 
-## 10 · Open questions
+### Phase N — <name>
 
-<Anything the spec does not settle, for the BA.>
+<Repeat the phase sections as required.>
 
-## 11 · Architecture review record
+## 3 · Overall testing
+
+<Cross-phase testing, and the traceability to the spec's test scenarios.>
+
+## 4 · Risks, issues and open questions
+
+### 4.1 Risks
+
+<Something identified that has an impact if it occurs.>
+
+| # | Risk | Impact if it occurs | Probability | Impact |
+| --- | --- | --- | --- | --- |
+| R1 | <risk> | <impact> | Low/Medium/High | Low/Medium/High |
+
+### 4.2 Issues
+
+<Something that has already happened, or definitely will.>
+
+| # | Issue | Impact | Rating |
+| --- | --- | --- | --- |
+| I1 | <issue> | <impact> | Low/Medium/High |
+
+### 4.3 Open questions
+
+<Anything the implementation does not settle. Close every open question before
+proceeding to build.>
+
+| # | Question |
+| --- | --- |
+| Q1 | <question> |
+
+## 5 · Architecture review record
 
 <The architect's feedback on this approach that the BA did not take, with the
 resolution, so a re-review does not loop. Do not record feedback that was
