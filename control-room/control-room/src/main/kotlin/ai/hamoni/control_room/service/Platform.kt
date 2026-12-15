@@ -114,6 +114,8 @@ class AuthenticationProfileService @Inject internal constructor(
      * screen display of users.
      *
      * Does not require access to any organisation. Whole profile is safe to read by the user themselves.
+     *
+     * This does not need to check the hydration level implication as it requires ful access for any read.
      */
     fun get(hydrate: Set<AuthenticationProfileHydration> = emptySet()): Uni<AuthenticationProfile> =
         platformAuthoriser.getAuthenticationProfileId()?.let { apId ->
