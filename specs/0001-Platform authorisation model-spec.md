@@ -191,7 +191,7 @@ authentication profile or user profile.
 `executePrivilegedRequestForOrganisation` performs specific scoped requests
 because it cannot check the caller context. It mints an internal system identity for
 one selected tenant; that identity's authority is exactly the roles passed to it, it
-resolves no user facts, and it is not reachable by an external caller (F17).
+resolves no user facts, and it is not reachable by an external caller (F13).
 
 ### 4.6 Roles
 
@@ -205,10 +205,6 @@ A `PFM_*` role can be granted to an actual user **only in the default organisati
 (input validation on the role-assignment resources); a user who switches to a
 non-default organisation does not see it (F8). An `ORG_*` value on a user identity
 confers nothing.
-
-Platform roles in `SecurityIdentity.roles` are trusted because they are deployment
-configuration; the deployment **MUST NOT** configure a Quarkus role mapping that
-lets a customer-controlled identity provider assert a platform role name.
 
 Role evaluation and permission evaluation can both be costly, so caching is needed;
 caching is out of scope. Permission evaluation is also expensive because the
@@ -237,7 +233,7 @@ now, before the cache:
 Two annotations record the attribute sets. They are not enforcement: once
 implemented, **the code is authoritative**, and this spec is reference history.
 The attribute documentation is generated from them; no generator, parser or
-processor is a requirement (F25). The service requests the permission on the type it is
+processor is a requirement (F17). The service requests the permission on the type it is
 after (for example `checkObjectRead<Organisation>`); there is **no runtime
 entity-to-governing-type map** — the `@PermissionScope` mapping is documentation
 only.
@@ -254,7 +250,7 @@ only.
 The **`update` scope is the permission axis, not an edit surface.** It records the
 axis on which a caller's permission is checked when a write path exists; it does
 not mean the database column is immutable, and it does not create a user-facing
-form (F23). Name, family name, given name and email are owned by the OIDC claims
+form (F16). Name, family name, given name and email are owned by the OIDC claims
 (ADR-0056): the only writer is the sign-in sync
 (`SecurityHelpers.getAndSyncAuthenticationProfile`), which refreshes them from the
 id-token claims as a projection refresh. That refresh is a system projection, not a
@@ -291,14 +287,14 @@ The specific cases:
   The exact team settings and their scope are multiple and will be detailed in the
   team design.
 - **Disabled organisation**: the Steward retains its relationship and permissions
-  on a disabled organisation (F19). Entry is refused at the next authorisation (the
+  on a disabled organisation (F14). Entry is refused at the next authorisation (the
   launch check, ADR-0044/ADR-0057) or session timeout; mapping the session and cache
   expiry events is out of scope for this spec.
 - **The default organisation should not be disabled.** If it is, platform roles can
   only be granted through other platform credentials (out of scope), and the default
   identity providers are not shown. There is no physical lock: this is a
-  recommendation with those consequences, not an invariant (F27). No
-  organisation-delete operation exists in this feature (F28); a later one must
+  recommendation with those consequences, not an invariant (F19). No
+  organisation-delete operation exists in this feature (F20); a later one must
   consider the default organisation separately.
 - **Disabled user profile**: the target's `enabled` is not a condition in the
   Steward row of §10.1. `AuthenticationProfile.enabled` (a platform ban) is
@@ -333,7 +329,7 @@ changes are in the implementation plan.
 
 The relationship is resolved by `PlatformAuthoriser.getObjectRelationship` against
 the current `SecurityIdentity`. It takes no caller-supplied holder identifier,
-because it would be a security bypass (F29). The object is passed through the
+because it would be a security bypass (F21). The object is passed through the
 `PermissibleEntity` interface: it identifies an object that can be evaluated for
 authorisation and requires it to have an identifier (an embedded collection has
 none and is not a `PermissibleEntity`). The §10.1 conditions are resolved from
@@ -349,7 +345,7 @@ Caching itself is a later spec.
 - **`UserProfile`** — organisation schema; the enabled membership of an identity
   in an organisation, keyed by the identity UUID (one row per identity per
   organisation; no cross-schema foreign key, ADR-0066). It implements
-  `PermissibleEntity` (F12): an organisation owner is its administrator by default,
+  `PermissibleEntity` (F11): an organisation owner is its administrator by default,
   but in an enterprise the owner may be a business team while user administration
   is an IT team, so user administration can be delegated through the `ORG_USER_ADMIN`
   role; an individual role-table grant of that role gives the holder `STEWARD` on
@@ -362,7 +358,7 @@ Caching itself is a later spec.
   resolution, and its tests use fixtures.
 - **The generic role structure** — two interfaces and one embeddable holder shape,
   mirrored from the settings interfaces (`SettingsEntity` /
-  `SettingsHolderEntity`) (F11). It is built for `Organisation`
+  `SettingsHolderEntity`) (F10). It is built for `Organisation`
   (`organisation_role`); the `Team` and `Project` collections are deferred. It is
   **separate from `PermissibleEntity`** for now.
 - **`AuthenticationProfile`** — existing, no change.
@@ -508,7 +504,7 @@ second matrix; where they name a grant, the table is the authority.
   returns the collection rows including the `FULL` `created`/`updated` timestamps
   (§4.1).
 - `OrganisationService.state` checks `READ_FULL`, because `enabled` is returned in
-  the state (F21). Its callers are the sign-in path (passed `ORG_ORGANISATION_OWNER` →
+  the state (F15). Its callers are the sign-in path (passed `ORG_ORGANISATION_OWNER` →
   `OWNER`) and `createOrganisation` (passed `PFM_ORGANISATION_PROVISIONING` →
   `STEWARD`); both rows carry `READ_FULL` in §10.2. The passed `ORG_*` role resolves
   `NONE` when the organisation is disabled, so the sign-in `state()` read fails on a
@@ -543,7 +539,7 @@ The flow depends on the object and service being checked, not on the API group:
   nothing.
 - **The privileged request identity** is the internal system identity; its
   relationship is the §10.1 row for the passed role (a bare identity resolves
-  `NONE`) and its permissions are §10.2 (F17). It has no identifier and no
+  `NONE`) and its permissions are §10.2 (F13). It has no identifier and no
   `UserProfile`. The identity is minted only inside
   `SecurityHelpers.executePrivilegedRequestForOrganisation`, is never
   caller-controlled, and its role grants only in the tenant it was minted for.
@@ -585,32 +581,35 @@ the spec references the number instead of restating the fact.
   organisation**; a user who switches to a non-default organisation does not see it.
 - **F9** Platform roles **MUST** be evaluated per request and **MUST NOT** be held
   for the session's life.
-- **F11** Roles are stored as grants on the object they belong to.
-- **F12** A `UserProfile` is an authorisation-checked object.
-- **F13** The organisation owner can read the role assignments.
-- **F17** A privileged operation **MUST** use only the authority it needs, scoped to
+- **F10** Roles are stored as grants on the object they belong to.
+- **F11** A `UserProfile` is an authorisation-checked object.
+- **F12** The organisation owner can read the role assignments.
+- **F13** A privileged operation **MUST** use only the authority it needs, scoped to
   one organisation.
-- **F19** A disabled organisation **MUST** deny every person a relationship to it;
+- **F14** A disabled organisation **MUST** deny every person a relationship to it;
   the platform Steward remains able to re-enable it. A person whose user profile is
   disabled **MUST** have no relationship to any organisation-scoped object.
-- **F21** Reading the organisation state **MUST** require full read permission.
-- **F23** A person's name and email **MUST NOT** be editable by a user in Hamoni.
-- **F25** The attribute documentation **MUST** be generated from the code; the code
+- **F15** Reading the organisation state **MUST** require full read permission.
+- **F16** A person's name and email **MUST NOT** be editable by a user in Hamoni.
+- **F17** The attribute documentation **MUST** be generated from the code; the code
   is the source of truth when the documentation is generated.
-- **F26** No new APIs; services **MUST** call the authoriser before an operation.
-- **F27** The default organisation **SHOULD NOT** be disabled.
-- **F28** No organisation-delete operation exists in this feature.
-- **F29** The authoriser **MUST NOT** accept a caller-supplied identity or holder;
+- **F18** No new APIs; services **MUST** call the authoriser before an operation.
+- **F19** The default organisation **SHOULD NOT** be disabled.
+- **F20** No organisation-delete operation exists in this feature.
+- **F21** The authoriser **MUST NOT** accept a caller-supplied identity or holder;
   it always evaluates the current identity.
 
 ### 8.2 Non-functional requirements
 
-- An authorisation check **MUST** not block or slow a request (ADR-0032, ADR-0033).
-- An authorisation check **MUST** be stateless: the credential identifies the caller
-  only (ADR-0047).
-- An authorisation check **MUST** be confined to the current organisation; isolation
-  is by schema (ADR-0052, ADR-0064, ADR-0066).
-- An authorisation check **MUST** use the platform's existing persistence and
+The non-functional requirements are numbered `N1`, `N2`, ….
+
+- **N1** An authorisation check **MUST** not block or slow a request (ADR-0032,
+  ADR-0033).
+- **N2** An authorisation check **MUST** be stateless: the credential identifies the
+  caller only (ADR-0047).
+- **N3** An authorisation check **MUST** be confined to the current organisation;
+  isolation is by schema (ADR-0052, ADR-0064, ADR-0066).
+- **N4** An authorisation check **MUST** use the platform's existing persistence and
   session approach; it **MUST NOT** introduce a new one.
 
 ## 9 · Pre- and post-conditions
@@ -705,8 +704,8 @@ at startup from the deployment configuration, not checked at runtime.
 self-provisioning are both enabled**. It is composed into the permission map once
 at startup from the deployment configuration, not checked at runtime.
 
-- The default organisation should not be disabled (F27).
-- No organisation-delete operation exists (F28); a later one must consider the
+- The default organisation should not be disabled (F19).
+- No organisation-delete operation exists (F20); a later one must consider the
   default organisation separately.
 - `OrganisationService.state` checks `READ_FULL`; the Steward and Owner rows both
   carry it.
@@ -786,8 +785,9 @@ value of every in-scope field — `NORMAL`, `FULL` or `NONE` on each axis — in
 subsection per table, each naming the `PermissibleEntity` that controls access. The
 annotations are not enforcement: once implemented, the code is authoritative
 (§4.8). `NORMAL` maps to `READ`/`UPDATE` in the matrix, `FULL` to
-`READ_FULL`/`UPDATE_FULL`, and `NONE` restricts the axis: no read (or no update) is
-allowed. The `update` scope is the permission axis, not an edit surface.
+`READ_FULL`/`UPDATE_FULL`, and the permission `NONE` is a restriction: no read (or
+no update) is allowed. The `update` scope is the permission axis, not an edit
+surface.
 
 #### 10.3.1 Organisation
 
@@ -799,14 +799,16 @@ allowed. The `update` scope is the permission axis, not an edit surface.
 | `enabled` | `NORMAL` | `FULL` |
 | `settings` | `NORMAL` | `NORMAL` |
 | `identityProviders` | `FULL` | `NORMAL` |
-| `roles` | `FULL` | `NORMAL` |
-| *Inherited: `id`, `created`, `updated`, `version`* | *no change* | *no change* |
+| `roles` (§6.2.2) | `FULL` | `NORMAL` |
+| `id` | inherited/no change | inherited/no change |
+| `created` | inherited/no change | inherited/no change |
+| `updated` | inherited/no change | inherited/no change |
+| `version` | inherited/no change | inherited/no change |
 
-`roles` is `FULL`/`NORMAL` (§6.2.2). The `OrganisationSetting` row's `key` and
-`value` are `NORMAL`/`NORMAL`; its `created`/`updated` are inherited. `getSettings()`
-returns the `settings` rows including the `FULL` timestamps, so it checks
-`READ_FULL`; `getSetting` and `getSettings(keys)` return values only and check
-`READ` (§6.2.4).
+The `OrganisationSetting` row's `key` and `value` are `NORMAL`/`NORMAL`;
+`getSettings()` is for management and returns the non-projected entity, which includes timestamps requiring `FULL`, so it
+checks `READ_FULL`; `getSetting` and `getSettings(keys)` return values only and
+check `READ` (§6.2.4).
 
 #### 10.3.2 OrganisationIdentityProvider
 
@@ -820,16 +822,17 @@ returns the `settings` rows including the `FULL` timestamps, so it checks
 | `clientSecret` | `NONE` | `NORMAL` |
 | `enabled` | `FULL` | `NORMAL` |
 | `order` | `FULL` | `NORMAL` |
+| `id` | inherited/no change | inherited/no change |
+| `created` | inherited/no change | inherited/no change |
+| `updated` | inherited/no change | inherited/no change |
+| `version` | inherited/no change | inherited/no change |
 
-**`clientSecret` is write-only, not unreadable.** Its read scope `NONE` is a
-restriction: no read is allowed on an authorisation-controlled path. It is enforced
-structurally — the field is not persisted (`jakarta.persistence.Transient`) and the
-entity's serialiser marks it write-only. It is not a "no code may read it" rule:
-the tenant resolver must obtain the client secret from the credential store (a
-separate, undecided mechanism), never from an attribute read of the persisted
-entity. `NONE` is not a permission and needs no matrix row; the attribute
-documentation records it as a restriction and reports only a `FULL` attribute whose
-governing matrix has no matching `READ_FULL` / `UPDATE_FULL` row.
+**`clientSecret`.** The read restriction is a no-op on the
+identity provider because the secret is not persisted there — it is held in the
+credential provider (out of scope); the field is not persisted
+(`jakarta.persistence.Transient`) and the entity's serialiser marks it write-only.
+The secret is retrieved from the credential vault when needed (internal, out of
+scope).
 
 #### 10.3.3 IdentityProviderIndex
 
@@ -839,6 +842,9 @@ governing matrix has no matching `READ_FULL` / `UPDATE_FULL` row.
 | --- | --- | --- |
 | `organisationId` | `FULL` | `NORMAL` |
 | `id` | `NORMAL` | `NONE` |
+| `created` | inherited/no change | inherited/no change |
+| `updated` | inherited/no change | inherited/no change |
+| `version` | inherited/no change | inherited/no change |
 
 `AutoKeyedEntity.id` currently carries no `@AttributeScope`, so it defaults to
 `NORMAL`/`NORMAL`; the annotation **MUST** be added (`read = NORMAL, update = NONE`)
@@ -862,6 +868,10 @@ lookup, and the attribute documentation **MUST NOT** report it as an unchecked r
 | --- | --- | --- |
 | `enabled` | `NORMAL` | `FULL` |
 | `settings` | `NORMAL` | `NORMAL` |
+| `id` | inherited/no change | inherited/no change |
+| `created` | inherited/no change | inherited/no change |
+| `updated` | inherited/no change | inherited/no change |
+| `version` | inherited/no change | inherited/no change |
 
 The provisioning create of `UserProfile` rows is out of scope; no system-identity
 mapping is defined for it (see §12).
@@ -875,7 +885,8 @@ mapping is defined for it (see §12).
 | `role` | `NORMAL` | `NONE` |
 | `holderId` | `NORMAL` | `NONE` |
 | `holderType` | `NORMAL` | `NONE` |
-| *Inherited: `created`, `updated`* | *no change* | *no change* |
+| `created` | inherited/no change | inherited/no change |
+| `updated` | inherited/no change | inherited/no change |
 
 The role row is part of the `Organisation` aggregate; the governing type is
 `Organisation` (§4.8). The collection's `FULL` read governs access (§10.3.1); the
@@ -902,7 +913,10 @@ inherited `created`/`updated`) needs a matching `READ_FULL` row — the collecti
 | `issuerSubject` | `FULL` | `NONE` |
 | `enabled` | `FULL` | `FULL` |
 | `organisations` | `FULL` | `NORMAL` |
-| *Inherited: `id`, `created`, `updated`, `version`* | *no change* | *no change* |
+| `id` | inherited/no change | inherited/no change |
+| `created` | inherited/no change | inherited/no change |
+| `updated` | inherited/no change | inherited/no change |
+| `version` | inherited/no change | inherited/no change |
 
 The **`update` scope is the permission axis, not an edit surface.** The OIDC claim
 sync (`SecurityHelpers.getAndSyncAuthenticationProfile`) is the only writer of
@@ -1005,8 +1019,8 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 - The missing caller-entitlement check on `createOrganisation` is a known gap, not
   a passing test: the entry point does not today verify the caller.
 - A `PFM_*` row on the default organisation is not read when the current tenant is
-  another organisation, and the default organisation should not be disabled (F27);
-  no organisation-delete operation exists (F28).
+  another organisation, and the default organisation should not be disabled (F19);
+  no organisation-delete operation exists (F20).
 - A platform-schema (group A) request has no organisation tenant, so it does not
   read the default organisation's rows: a default-organisation
   `PFM_AUTHENTICATION_PROFILE_ADMIN` row is not honoured there.
@@ -1036,9 +1050,6 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 - A person whose `UserProfile` is disabled resolves `NONE` even when they hold an
   individual `ORG_ORGANISATION_OWNER` row; that owner resolves `NONE` on the
   `UserProfile` relation as well.
-- The attribute documentation reports a non-permissible entity without
-  `@PermissionScope`; a `FULL` attribute without a matching matrix row is reported;
-  a `NONE` restriction is not reported.
 
 ## 12 · Risks, issues and open questions
 
@@ -1046,8 +1057,7 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 
 | # | Risk | Impact if it occurs | Probability | Impact |
 | --- | --- | --- | --- | --- |
-| R1 | A deployment configures a Quarkus role mapping that lets a customer-controlled identity provider assert a platform role name in `SecurityIdentity.roles`. | A person could assert a platform role and gain its relationship and permissions. | Low | High |
-| R2 | A corrupt organisation (more than one `organisation` row, `OrganisationState.ERROR`) is detected only by `OrganisationService.state()`; a per-call authorisation reads the matching row and does not detect the duplicate. | An owner or affiliated relationship can be resolved for a corrupt organisation while `state()` reports `ERROR`. | Low | High |
+| — | None. | | | |
 
 ### 12.2 Issues
 
@@ -1108,13 +1118,11 @@ the build.
     — the documented exception to §9;
   - the persisted role code mapping: the stable `@SerialName` code, one converter
     and one serialiser;
-  - the attribute-scope annotations: `@field:` placement, and `NONE` as a
-    restriction (no read, or no update, is allowed), not a permission;
+  - the attribute-scope annotations: `@field:` placement, and `NONE` as the
+    restriction permission: no read (or no update) is allowed;
   - the `getObjectRelationship` naming: no holder-identifier parameter, distinct
     from the presentation `getRoles()`;
-  - an authorisation check is never performed per row of a list;
-  - a write-only secret's `NONE` read is enforced by serialisation, not by a
-    permission.
+  - an authorisation check is never performed per row of a list.
 - **API-AND-DATABASE.md:**
   - the `organisation_role` collection table and its shape: no surrogate
     identifier, the unique key `(role, holder_type, holder_id)` and the holder
