@@ -127,6 +127,10 @@ class PlatformAuthoriser
 @Inject
 constructor(
     /**
+     * Required to augment the permissions based on the build/run configuration.
+     */
+    private val configurationService: ConfigurationService,
+    /**
      * Safe to inject directly here because the `@Authenticated` annotation will resolve.
      */
     private val securityIdentity: SecurityIdentity,
@@ -204,7 +208,7 @@ constructor(
     /**
      * The common set of permissions
      */
-    val relationshipToPermissionMapping: Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>> =
+    private val relationshipToPermissionMapping: Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>> =
         mapOf(
             // No special concerns
             AuthenticationProfile::class to mapOf(
@@ -258,6 +262,8 @@ constructor(
                 Relationship.NONE to emptySet()
             )
         )
+
+    private val defaultOrganisationId: String = configurationService.defaultOrganisationId.toString()
 
     /**
      * Checks read access to a specific domain object.
