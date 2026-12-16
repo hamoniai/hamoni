@@ -33,6 +33,9 @@ reason for a change is in the git history, not here.
 | 2026-12-15 21:27 | Ready for review | Technical Business Analyst |
 | 2026-12-15 21:39 | Architect review complete | Solution Architect |
 | 2026-12-15 22:44 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-16 12:28 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-16 12:30 | Ready for review | Technical Business Analyst |
+| 2026-12-16 12:34 | Architect review complete | Solution Architect |
 
 > **Re-opened 2026-12-03** for the post-approval review: baseline metadata, the
 > generic role structure, cache-key references, the creation path, the governing
@@ -78,6 +81,13 @@ reason for a change is in the git history, not here.
 
 > **Approved 2026-12-15 22:44** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
 > sealing.
+
+> **Re-opened 2026-12-16 12:28** to correct the §10.1 relationship evaluation:
+> the `AuthenticationProfile` `Owner` row drops the disabled-profile condition (the
+> relationship survives a platform ban; the ban is enforced at sign-in), the
+> `AuthenticationProfile` `Affiliated` row is removed, and a `UserProfile`
+> `Affiliated` row is added (enabled on both sides, in the current enabled
+> organisation) so affiliation is between user profiles.
 
 ## 1 · Feature summary
 
@@ -317,16 +327,25 @@ The specific cases:
   consider the default organisation separately.
 - **Disabled user profile**: the target's `enabled` is not a condition in the
   Steward row of §10.1. `AuthenticationProfile.enabled` (a platform ban) is
-  distinct from `UserProfile.enabled` (membership): a banned profile cannot sign in,
-  so the per-call check need not join the authentication profile and the sign-in
-  rejects the entry; an `AuthenticationProfile` self check runs in a group A request
-  with no organisation tenant, so it does not look up a `UserProfile`. An existing
-  session is left to timeout; that is out of scope.
+  distinct from `UserProfile.enabled` (membership). The `AuthenticationProfile`
+  `OWNER` relationship — the caller's own record — survives a disabled
+  `AuthenticationProfile`: the sign-in path refreshes the personal information from
+  the claims and the login endpoint then rejects the sign-in (the ban is enforced
+  there, not in the relationship), so the self-check needs no organisation tenant.
+  A disabled `UserProfile` has no relationship to any organisation-scoped object
+  (F14); the `UserProfile` `AFFILIATED` relationship requires an enabled
+  `UserProfile` on both sides. An existing session is left to timeout; that is out
+  of scope.
 - **`PFM_PLATFORM_ADMIN`**: no grant; it is reserved for process-runner
   allocation.
-- **AuthenticationProfile peer**: the `organisations` pointer is a cache, not
-  the authority; the peer read is the ADR-0066 access-checked identity read
-  (§10.2.2).
+- **Peer display information**: the `organisations` pointer is a cache, not the
+  authority; a peer read of a member's display information is authorised on the
+  `UserProfile` `AFFILIATED` relationship (§10.1), and any read of the platform
+  identity for it is the ADR-0066 access-checked identity read joined to the
+  **target's** enabled `UserProfile` in the current organisation, with the enabled
+  condition enforced in the join itself (ADR-0066) in addition to the `UserProfile`
+  `AFFILIATED` check (§10.2.3). There is no `AuthenticationProfile` peer
+  relationship.
 
 ## 5 · Start and end states
 
@@ -685,10 +704,10 @@ is generated from the entity annotations.
 | Team — out of scope, design evidence | Owner | — | Owner in the team's role table, team is enabled, in an enabled organisation, with an enabled `UserProfile` | `team_manager` (`ORG_TEAM_MANAGER`) |
 | Team — out of scope, design evidence | Affiliated | — | Member in the team's role table, team is enabled, in an enabled organisation, with an enabled `UserProfile` | — |
 | AuthenticationProfile | Steward | `SecurityIdentity.roles` contains `PFM_AUTHENTICATION_PROFILE_ADMIN` | `PFM_AUTHENTICATION_PROFILE_ADMIN` in the default organisation's role table, only when the current tenant is the default organisation, with an enabled `UserProfile` in the default organisation | — |
-| AuthenticationProfile | Owner | — | The record's OIDC issuer and subject match the caller, with an enabled `AuthenticationProfile` | — |
-| AuthenticationProfile | Affiliated | — | A linked **enabled** `UserProfile` in the same enabled organisation, with an enabled caller `UserProfile` in the current organisation | — |
+| AuthenticationProfile | Owner | — | The record's OIDC issuer and subject match the caller | — |
 | UserProfile | Steward | `SecurityIdentity.roles` contains `ORG_USER_ADMIN` | An individual owner or an individual `ORG_USER_ADMIN` holder in the same organisation (with an enabled `UserProfile`, in an enabled organisation) | `organisation_user_admin` |
 | UserProfile | Owner | — | Self (the requested identifier equals the caller's identity), with an enabled `UserProfile`, in an enabled organisation | — |
+| UserProfile | Affiliated | — | An enabled target `UserProfile` in the current organisation, the current organisation is enabled, and the caller's `UserProfile` in the current organisation is enabled | — |
 
 - **System user** is the internal identity minted by a privileged request
   (`IdType.SYSTEM`); its `SecurityIdentity.roles` are exactly the roles passed into
@@ -761,7 +780,7 @@ at startup from the deployment configuration, not checked at runtime.
 | --- | --- | --- | --- | --- |
 | Create | Yes | Yes¹ | — | — |
 | Delete | Yes | — | — | — |
-| Read | Yes | Yes | Yes | — |
+| Read | Yes | Yes | — | — |
 | Read Full | Yes | Yes | — | — |
 | Update | Yes | Yes | — | — |
 | Update Full | Yes | — | — | — |
@@ -775,13 +794,18 @@ create the caller's own profile and nothing else. It is not a privilege escalati
 The attribute sets are in §10.3.6: `email` is `READ_FULL`, `enabled` is
 `UPDATE_FULL`, and so on.
 
-The peer read **MUST** be the ADR-0066 access-checked identity read: the platform
-identity joined to the current organisation's enabled `UserProfile`. A platform row
-selected by identity UUID alone **MUST NOT** be returned. The self-read is
-authorised by `OWNER` (the requested identifier equals the caller's own). In this
-feature the peer case is reachable only from a future organisation-scoped profile
-endpoint, because the group A profile calls run in the platform schema where the
-tenant is not an organisation.
+The self-read is authorised by `OWNER` (the requested identifier equals the
+caller's own). There is no peer relationship on `AuthenticationProfile`: a member's
+display information is authorised on the `UserProfile` `AFFILIATED` relationship
+(§10.1, §10.2.3). In this feature the `AuthenticationProfile` calls are the
+self-read (in the platform schema) and the platform administrator's `STEWARD`; the
+peer case is a future organisation-scoped endpoint.
+
+The `OWNER` relationship does not assert `AuthenticationProfile.enabled`: a caller
+that needs that fact **MUST** read `enabled` (`READ_FULL`), and no service may
+treat a passing self-`OWNER` check as proof that the account is not banned — the
+ban is enforced at the sign-in endpoint and, for existing sessions, at session
+timeout.
 
 #### 10.2.3 UserProfile
 
@@ -791,7 +815,7 @@ tenant is not an organisation.
 | --- | --- | --- | --- | --- |
 | Create | Yes | — | — | — |
 | Delete | Yes | Yes¹ | — | — |
-| Read | Yes | Yes | — | — |
+| Read | Yes | Yes | Yes | — |
 | Read Full | Yes | Yes | — | — |
 | Update | Yes | Yes | — | — |
 | Update Full | Yes | — | — | — |
@@ -801,6 +825,15 @@ An individual `ORG_USER_ADMIN` holder maps to `STEWARD`; the team-held grant is
 deferred with the team model. If a caller is both an organisation owner and the
 self, `STEWARD` applies. Management of the profile (including the self `DELETE`
 operation) is out of scope (§2).
+
+An `AFFILIATED` caller passes `READ` and fails `READ_FULL`. A peer read of personal
+information **MUST** be the ADR-0066 access-checked identity read: the platform
+identity joined to the **target's** enabled `UserProfile` in the current
+organisation. The enabled condition is enforced in the join itself (ADR-0066), in
+addition to the `UserProfile` `AFFILIATED` check that authorises the call; a
+platform row selected by identity UUID alone **MUST NOT** be returned, and the
+response exposes only the fields needed for presentation. The peer case is a future
+organisation-scoped endpoint.
 
 #### 10.2.4 Team — design evidence (out of scope)
 
@@ -915,7 +948,7 @@ lookup, and the attribute documentation does not report it as an unchecked read.
 | Field | Read | Update |
 | --- | --- | --- |
 | `enabled` | `NORMAL` | `FULL` |
-| `settings` | `NORMAL` | `NORMAL` |
+| `settings` | `FULL` | `NORMAL` |
 | `id` | inherited/no change | inherited/no change |
 | `created` | inherited/no change | inherited/no change |
 | `updated` | inherited/no change | inherited/no change |
@@ -923,6 +956,12 @@ lookup, and the attribute documentation does not report it as an unchecked read.
 
 The provisioning create of `UserProfile` rows is out of scope; no system-identity
 mapping is defined for it (see §12.4).
+
+`UserProfile.settings` is `FULL` on read so an `AFFILIATED` member cannot read a
+peer's settings through the blanket `READ` grant (§10.2.3); Steward and Owner hold
+`READ_FULL`. Any future `UserProfile` field added for peer display **MUST** be
+checked against the `AFFILIATED` `READ` grant before its read scope is left
+`NORMAL`.
 
 #### 10.3.5 OrganisationRole
 
@@ -1040,6 +1079,16 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   their own `UserProfile`, whether or not they hold an owner role row.
 - The annotations record the attribute scopes; the attribute documentation is
   generated from them.
+- A caller whose `AuthenticationProfile` is disabled still resolves `OWNER` on
+  their own `AuthenticationProfile`, so the claim sync can refresh their personal
+  information; the ban is enforced at the login endpoint, which rejects the
+  sign-in.
+- A `UserProfile` `AFFILIATED` relationship resolves when the caller's and the
+  target's `UserProfile` are both enabled in the current enabled organisation; the
+  target's disabled `AuthenticationProfile` does not remove it.
+- A caller whose `UserProfile` is disabled still resolves `OWNER` on their own
+  `AuthenticationProfile` (the record is platform-scoped; F14 applies to
+  organisation-scoped objects).
 
 ### 11.2 Negative
 
@@ -1093,6 +1142,11 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 - A person whose `UserProfile` is disabled resolves `NONE` even when they hold an
   individual `ORG_ORGANISATION_OWNER` row; that owner resolves `NONE` on the
   `UserProfile` relation as well.
+- A `UserProfile` `AFFILIATED` relationship does not resolve when either the
+  caller's or the target's `UserProfile` is disabled, when the organisation is
+  disabled, or when there is no organisation tenant.
+- A caller with an enabled `UserProfile` in organisation A and no (or a disabled)
+  `UserProfile` in organisation B resolves `NONE` on a `UserProfile` in B.
 
 ## 12 · Risks, issues and open questions
 
@@ -1118,6 +1172,8 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 
 - The version increment on the `Organisation` when its settings change.
 - `UserProfile` provisioning and population; the `AFFILIATED` relationship and the `UserProfile` self `OWNER` are fixture-tested until then.
+- Peer display information: a future `UserProfile` representation may carry a transient display-name field populated from the platform identity by the ADR-0066 access-checked identity read (the platform identity joined to the target's enabled `UserProfile` in the current organisation, the enabled condition enforced in the join itself), authorised by the `UserProfile` `AFFILIATED` relationship. The field must be a read-only projection populated only by that join — never persisted, never written, and never a second source of truth for name or email (ADR-0056); its `@AttributeScope` and exposure, and its relation to ADR-0059's lighter-projection option, must be settled when it is added. There is no `AuthenticationProfile` peer relationship.
+- A future member list authorised by `UserProfile` `AFFILIATED` must resolve the caller-side facts (the caller's `UserProfile` and the organisation enabled) once per request, not per row, and fetch the display identity in the same query (the ADR-0066 reason for the join); the per-check query is cheap, and the cache remains out of scope.
 - The Team and Project role collections and matrices; the team-held role expansion; the team model; the Team settings policy.
 - The role management interfaces (role assignment, owner management, role-management operations under `/organisation/roles`) and `ORG_USER_ADMIN` assignment. Those interfaces must validate the holder (an individual holder has a `UserProfile` in the organisation; a team holder is a team of the organisation), must not write a `PFM_*` row, and must advance the organisation's `updated` when a role row changes.
 - The role read endpoints (presentation; not added in this feature):
