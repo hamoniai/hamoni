@@ -28,6 +28,12 @@ git history, not here.
 This approach is written only from an **Approved** spec. If the spec is not
 **Approved**, stop and raise it with the BA.
 
+**All code in this approach is pseudocode and should not be taken literally.**
+It shows the intended logic and call flow only; the existing source and
+`CODING-STANDARDS.md` govern the implementation. The builder modifies the
+existing code in place and applies the standards, architecture decisions and
+existing code style.
+
 **Filling this template.** Use the most precise form for each item: pseudocode for
 logic and call flow, exact SQL for new data access, tables for data and
 configuration, a file list for file changes, and "unchanged" for a method that is

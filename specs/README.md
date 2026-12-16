@@ -38,7 +38,7 @@ supersedes the relevant part; the older spec keeps its text.
 | State | Meaning |
 | --- | --- |
 | **Draft** | The implementation approach is being written. |
-| **Ready for review** | The BA has completed the approach; the architect reviews it. |
+| **Ready for review** | The BA has completed the approach and it has passed the BA's spec-conformance review; the architect reviews it. |
 | **Architect review complete** | The architect has reviewed the approach and delivered feedback; the BA applies or records it, then asks the user to approve. |
 | **Approved** | The user has approved the plan; the plan team stops and hands over. The build lead sets **Not built**. |
 | **Not built** | The build lead has taken over; no phase has been built. |
@@ -103,6 +103,19 @@ be **complete and reviewed before** the implementation approach is written.
   `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md` and `CODING-STANDARDS.md` go
   to the BA for the spec's §14; the design **does not edit** those documents
   during the plan, and the BA applies the approved changes at the end of planning.
+- **The BA performs the spec-conformance review of the implementation approach.**
+  Before setting the approach **Ready for review**, the BA checks the approach
+  against the Approved spec — every requirement, condition, rule, test scenario
+  and scope boundary the spec defines — and against the settled decisions and the
+  current code constraints, and resolves the findings with the planner. The
+  review runs once the planner has completed the approach, and again
+  after any substantial change; findings go back to the planner, who owns the
+  approach's text. Because the BA holds the most requirement context and the main
+  session may be long, the review may be run as an isolated BA task — a fresh BA
+  subagent briefed with the spec, the approach, the settled decisions and the
+  relevant code constraints — that reports findings to the BA; the BA resolves
+  them before the status changes. It is not the architect review and does not
+  replace it.
 - **The BA records** any architect feedback that is not taken, with its resolution,
   in the spec's **architecture review record** (§13.1) or the approach's
   **architecture review record** (§5); accepted feedback is not recorded. The
