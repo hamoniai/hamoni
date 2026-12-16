@@ -50,6 +50,7 @@ import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import jakarta.persistence.Transient
 import jakarta.persistence.Tuple
+import jakarta.persistence.UniqueConstraint
 import jakarta.persistence.query.NativeQuery
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -114,7 +115,10 @@ class Organisation(
     @CollectionTable(
         name = "organisation_setting",
         joinColumns = [JoinColumn(name = "organisation_id")],
-        foreignKey = ForeignKey(name = "fk_organisation_settings")
+        foreignKey = ForeignKey(name = "fk_organisation_settings"),
+        uniqueConstraints = [
+            UniqueConstraint(name = "uk_organisation_setting", columnNames = ["organisation_id", "key"])
+        ]
     )
     override var settings: MutableSet<OrganisationSetting> = mutableSetOf()
 
