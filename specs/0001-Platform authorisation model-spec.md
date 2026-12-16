@@ -38,6 +38,9 @@ reason for a change is in the git history, not here.
 | 2026-12-16 12:34 | Architect review complete | Solution Architect |
 | 2026-12-16 12:40 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
 | 2026-12-16 17:18 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-16 17:24 | Ready for review | Technical Business Analyst |
+| 2026-12-16 17:32 | Architect review complete | Solution Architect |
+| 2026-12-16 17:47 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
 
 > **Re-opened 2026-12-03** for the post-approval review: baseline metadata, the
 > generic role structure, cache-key references, the creation path, the governing
@@ -95,14 +98,17 @@ reason for a change is in the git history, not here.
 > sealing.
 
 > **Re-opened 2026-12-16 17:18** to correct the disabled-organisation rule for
-> the standard Steward relationship: the standard Steward conditions require an
-> enabled organisation, so a standard user holding `PFM_ORGANISATION_PROVISIONING`
-> or `PFM_AUTHENTICATION_PROFILE_ADMIN` in the default organisation resolves
-> `NONE` on a disabled organisation; only the platform Steward through a passed
-> provisioning role in a system context retains its relationship on a disabled
-> organisation so it can be re-enabled. The purpose of the person-side
-> provisioning role and the future multi-organisation management services are
-> recorded in §4.6 and §12.4.
+> the standard Steward relationship: the standard Steward conditions require the
+> default organisation (the current tenant) to be enabled, so a standard user
+> holding `PFM_ORGANISATION_PROVISIONING` or `PFM_AUTHENTICATION_PROFILE_ADMIN`
+> in the default organisation resolves `NONE` on a disabled organisation; the
+> §10.1 system-user conditions carry no enabled-organisation condition, so a
+> platform Steward through a passed provisioning role can still read the state
+> and re-enable it. The purpose of the person-side provisioning role and the
+> future multi-organisation management services are recorded in §4.6 and §12.4.
+
+> **Approved 2026-12-16 17:47** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
+> sealing.
 
 ## 1 · Feature summary
 
@@ -257,10 +263,12 @@ For `PFM_ORGANISATION_PROVISIONING`, system use of the passed role (a privileged
 request) can target **any** organisation, while a real user can hold the role only
 in the default organisation. Services that manage **other** organisations (add,
 remove, enable, disable) are intended to be available to a user holding the role
-in the default organisation only, from the default organisation's own context; the
-target organisation may itself be disabled (enable/disable is one of those
-operations). Authorising and executing those services is a future provisioning
-requirement and no management service is added by this feature (§12.4).
+in the default organisation only, with the role evaluated in the default
+organisation's context (confined to the current organisation, N3); the target
+organisation may itself be disabled (enable/disable is one of those operations).
+The authorisation and execution of those services against another organisation are
+a future provisioning requirement; this feature does not decide how the target
+operation is performed and adds no management service (§12.4).
 
 Role evaluation and permission evaluation can both be costly, so caching is needed;
 caching is out of scope. Permission evaluation is also expensive because the
@@ -342,17 +350,21 @@ The specific cases:
 - **Disabled organisation**: a standard user's relationships (Owner, Affiliated
   and Steward) require an enabled organisation (F14); on a disabled organisation
   they resolve `NONE` and entry is refused at the next authorisation (the launch
-  check, ADR-0044/ADR-0057) or session timeout. Only the platform Steward reached
-  through a passed provisioning role in a system context retains its relationship
-  and permissions on a disabled organisation (F14), so the provisioning path can
-  re-enable it. Mapping the session and cache expiry events is out of scope for this
-  spec.
+  check, ADR-0044/ADR-0057) or session timeout. The §10.1 system-user conditions
+  carry no enabled-organisation condition at all, so a privileged request keeps its
+  passed relationship and permissions on a disabled organisation; in particular the
+  platform Steward reached through the passed provisioning role can read `state()`
+  and re-enable the organisation. Mapping the session and cache expiry events is out
+  of scope for this spec.
 - **The default organisation should not be disabled.** If it is, no user context
   can enter it: the standard Steward relationship requires an enabled organisation,
-  so platform roles can only be exercised through other platform credentials (out
-  of scope), and the default identity providers are not shown. There is no physical
-  lock: this is a recommendation with those consequences, not an invariant (F19).
-  No organisation-delete operation exists in this feature (F20); a later one must
+  so a person holding the platform roles cannot exercise them from a user session
+  (other platform credentials are out of scope). The internal privileged requests
+  on the unauthenticated sign-in path — `state()` and the default identity
+  providers — are unaffected, because the system-user conditions carry no
+  enabled-organisation condition. There is no physical lock: this is a
+  recommendation with those consequences, not an invariant (F19). No
+  organisation-delete operation exists in this feature (F20); a later one must
   consider the default organisation separately.
 - **Disabled user profile**: the target's `enabled` is not a condition in the
   Steward row of §10.1. `AuthenticationProfile.enabled` (a platform ban) is
@@ -672,9 +684,9 @@ the spec references the number instead of restating the fact.
   hydration of `OrganisationService.get`, §6.2.2).
 - **F13** A privileged operation **MUST** use only the authority it needs, scoped to
   one organisation.
-- **F14** A disabled organisation **MUST** deny the Owner and Affiliated
-  relationships to every person, and the standard Steward relationship also
-  requires an enabled organisation; the platform Steward reached through a passed
+- **F14** A disabled organisation **MUST** deny the Owner, Affiliated and standard
+  Steward relationships to every person; the §10.1 system-user conditions carry no
+  enabled-organisation condition, so the platform Steward reached through a passed
   provisioning role in a system context retains its relationship so the
   organisation can be re-enabled. A person whose user profile is disabled **MUST**
   have no relationship to any organisation-scoped object.
@@ -726,25 +738,24 @@ is generated from the entity annotations.
 
 | Object Type | Relationship | System user condition | Standard user condition | Effective role from `getRoles` |
 | --- | --- | --- | --- | --- |
-| Organisation | Steward | `SecurityIdentity.roles` contains `PFM_ORGANISATION_PROVISIONING` | `PFM_ORGANISATION_PROVISIONING` in the default organisation's role table, only when the current tenant is the default organisation, in an enabled organisation, with an enabled `UserProfile` in the default organisation | — |
+| Organisation | Steward | `SecurityIdentity.roles` contains `PFM_ORGANISATION_PROVISIONING` | `PFM_ORGANISATION_PROVISIONING` in the default organisation's role table, only when the current tenant is the default organisation, the default organisation is enabled, with an enabled `UserProfile` in the default organisation | — |
 | Organisation | Owner | `SecurityIdentity.roles` contains `ORG_ORGANISATION_OWNER` | An individual owner in the organisation's role table, with an enabled `UserProfile`, in an enabled organisation | `organisation_owner` |
 | Organisation | Affiliated | `SecurityIdentity.roles` contains `ORG_ORGANISATION_MEMBER` | An enabled `UserProfile` entry, in an enabled organisation | `organisation_member` |
 | Team — out of scope, design evidence | Steward | — | Owner in the organisation's role table, in an enabled organisation, with an enabled `UserProfile` | — |
 | Team — out of scope, design evidence | Owner | — | Owner in the team's role table, team is enabled, in an enabled organisation, with an enabled `UserProfile` | `team_manager` (`ORG_TEAM_MANAGER`) |
 | Team — out of scope, design evidence | Affiliated | — | Member in the team's role table, team is enabled, in an enabled organisation, with an enabled `UserProfile` | — |
-| AuthenticationProfile | Steward | `SecurityIdentity.roles` contains `PFM_AUTHENTICATION_PROFILE_ADMIN` | `PFM_AUTHENTICATION_PROFILE_ADMIN` in the default organisation's role table, only when the current tenant is the default organisation, in an enabled organisation, with an enabled `UserProfile` in the default organisation | — |
+| AuthenticationProfile | Steward | `SecurityIdentity.roles` contains `PFM_AUTHENTICATION_PROFILE_ADMIN` | `PFM_AUTHENTICATION_PROFILE_ADMIN` in the default organisation's role table, only when the current tenant is the default organisation, the default organisation is enabled, with an enabled `UserProfile` in the default organisation | — |
 | AuthenticationProfile | Owner | — | The record's OIDC issuer and subject match the caller | — |
 | UserProfile | Steward | `SecurityIdentity.roles` contains `ORG_USER_ADMIN` | An individual owner or an individual `ORG_USER_ADMIN` holder in the same organisation (with an enabled `UserProfile`, in an enabled organisation) | `organisation_user_admin` |
 | UserProfile | Owner | — | Self (the requested identifier equals the caller's identity), with an enabled `UserProfile`, in an enabled organisation | — |
 | UserProfile | Affiliated | — | An enabled target `UserProfile` in the current organisation, the current organisation is enabled, and the caller's `UserProfile` in the current organisation is enabled | — |
 
-- The **system-user** Steward conditions carry no enabled-organisation condition;
-  the **standard-user** Steward conditions require an enabled organisation, like
-  Owner and Affiliated (F14). A person holding
+- The **system-user** conditions carry no enabled-organisation condition; the
+  **standard-user** Steward conditions require the default organisation (the
+  current tenant) to be enabled, like Owner and Affiliated (F14). A person holding
   `PFM_ORGANISATION_PROVISIONING` or `PFM_AUTHENTICATION_PROFILE_ADMIN` in the
   default organisation resolves `NONE` when the default organisation is disabled;
   a passed provisioning role in a system context still resolves `STEWARD`.
-
 - **System user** is the internal identity minted by a privileged request
   (`IdType.SYSTEM`); its `SecurityIdentity.roles` are exactly the roles passed into
   `executePrivilegedRequestForOrganisation`; it has no identifier and no user facts.
@@ -1063,8 +1074,11 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
 - A permitted check returns `Uni<Unit>` and changes no state.
 - An individual `ORG_ORGANISATION_OWNER` role row resolves the caller to `OWNER`
   when the caller's `UserProfile` is enabled and the organisation is enabled.
-- A held `PFM_ORGANISATION_PROVISIONING` role resolves `STEWARD` on an enabled
-  Organisation and receives exactly the `STEWARD` row of §10.2.
+- A person holding `PFM_ORGANISATION_PROVISIONING` in an enabled default
+  organisation, with an enabled `UserProfile`, resolves `STEWARD` and receives
+  exactly the `STEWARD` row of §10.2; a system identity passing
+  `PFM_ORGANISATION_PROVISIONING` resolves `STEWARD` on any tenant it is minted
+  for, with no enabled-organisation condition.
 - In an enabled default organisation's context, an individual `PFM_*` row in the
   `OrganisationRole` table resolves the mapped platform role, even when the target
   object is in the platform schema (`PFM_AUTHENTICATION_PROFILE_ADMIN` governs
@@ -1223,15 +1237,16 @@ Isolation is by schema (ADR-0052) with the one access-checked identity read
   - `GET /organisation/roles` — the specific hydration that loads only the organisation's registered role grants and returns the list (not the organisation), in the same list shape as `GET /organisation/settings`. It returns `Organisation.roles` (`FULL` read, §10.3.1); the `roles` hydration option requires full read, so it checks `READ_FULL` on `Organisation`. The main entry `GET /organisation?hydrate=roles` (multiple hydrations, returns the organisation with its roles) is delivered by this feature.
   - `GET /auth/roles` — the caller's effective roles in the organisation, from `PlatformAuthoriser.getRoles()` (presentation only; never an authorisation input). The endpoint design is settled by the future feature: it needs the organisation context and the organisation schema, which is a business (group B/C) call, so a group A `/api/auth/*` path would need an explicit ADR-0064/API-AND-DATABASE exception; alternatively it is an organisation-scoped business endpoint carrying `X-Organisation-Id`. It returns `200` only when the organisation and the caller's profile are enabled; an unauthenticated caller is `401`, while a signed-in caller with no organisation access (no non-`NONE` relationship) is a `403`. The return is a straight output from `getRoles()`, which will perform all necessary authorisation and evaluation.
 - Project, Process and ProcessInstance may need a grant set (or more relationship values) if their additive team grants cannot be expressed as one relationship.
-- Platform-role assignment and provisioning; the default organisation disable/re-enable.
-- Provisioning services for other organisations: a real user can hold
-  `PFM_ORGANISATION_PROVISIONING` only in the default organisation, while system
-  use of the passed role can target any organisation (§4.6). The services that
-  manage **other** organisations (add, remove, enable, disable) are intended to be
-  available to a user holding the role in the default organisation only; the target
-  organisation may be disabled. Their authorisation and execution, and the default
-  organisation disable/re-enable, are future provisioning requirements and are not
-  added by this feature.
+- Platform-role assignment and provisioning; the default organisation
+  disable/re-enable. Provisioning services for other organisations: a real user
+  can hold `PFM_ORGANISATION_PROVISIONING` only in the default organisation, while
+  system use of the passed role can target any organisation (§4.6). The services
+  that manage **other** organisations (add, remove, enable, disable) are intended
+  to be available to a user holding the role in the default organisation only, with
+  the role evaluated in the default organisation's context; the target organisation
+  may be disabled. How those operations are executed against the target
+  organisation is not decided by this feature. Their authorisation and execution
+  are future provisioning requirements and are not added by this feature.
 - The cached authorisation and its invalidation.
 - The attribute documentation generated from the annotations (the technical writer's static page).
 
@@ -1258,6 +1273,7 @@ not loop. Accepted feedback is not recorded.
 | Restore the §14 API-AND-DATABASE items for the `organisation_role` table, the `user_profile` table and `getSettings()` `READ_FULL`, and state the keyless table exception generally. | The API items are declined: the user removed them from §14 in the Cleanups; the table shapes are in §6.2 and the permission in §6.2.4. The general keyless `@ElementCollection` exception is added to the CODING-STANDARDS item in §14. |
 | Record the inherited values of `id`/`created`/`updated`/`version` in the attribute-scope section. | Declined: the user directed that unchanged inherited fields are marked `inherited/no change` and their values are not restated; the base classes in the code are the reference (§10.3). |
 | Record the removed "no authorisation check per row of a list" rule in §12.4 for later list features. | Declined: the user removed the rule (it is not strictly true); row-level authorisation is out of scope (§2, §6.3). |
+| Describe future cross-organisation provisioning as a two-step model: user-side authorisation in the default organisation, then a system-context privileged request minted for the target tenant. | Declined: the execution mechanism for acting on the target organisation is not decided by this feature and may or may not use a privileged system context; §4.6 and §12.4 state only that a real user holds the role in the default organisation and that the target operation's authorisation and execution are a future provisioning requirement. |
 
 ## 14 · Proposed changes to the governing documents
 
