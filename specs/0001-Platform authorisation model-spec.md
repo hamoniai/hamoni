@@ -36,6 +36,7 @@ reason for a change is in the git history, not here.
 | 2026-12-16 12:28 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
 | 2026-12-16 12:30 | Ready for review | Technical Business Analyst |
 | 2026-12-16 12:34 | Architect review complete | Solution Architect |
+| 2026-12-16 12:40 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
 
 > **Re-opened 2026-12-03** for the post-approval review: baseline metadata, the
 > generic role structure, cache-key references, the creation path, the governing
@@ -88,6 +89,9 @@ reason for a change is in the git history, not here.
 > `AuthenticationProfile` `Affiliated` row is removed, and a `UserProfile`
 > `Affiliated` row is added (enabled on both sides, in the current enabled
 > organisation) so affiliation is between user profiles.
+
+> **Approved 2026-12-16 12:40** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
+> sealing.
 
 ## 1 · Feature summary
 
