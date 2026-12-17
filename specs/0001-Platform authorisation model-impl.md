@@ -4,8 +4,8 @@
 | --- | --- |
 | Feature | `0001` — Platform authorisation model |
 | Spec | `specs/0001-Platform authorisation model-spec.md` |
-| Baseline | `35327b016bb809eda1eba0e2062a856ce4d8f82a` |
-| State | Draft |
+| Baseline | `d121a521d00aba03e9119c0f8ff4b1886032cc2a` |
+| State | Approved |
 
 **Status log.** One row per status change; the last row is the current state. The
 plan team's states are the same as the spec: `Draft`, `Ready for review`,
@@ -20,9 +20,10 @@ git history, not here.
 | 2026-12-15 15:00 | Draft | Technical planner |
 | 2026-12-15 15:35 | Ready for review | Technical Business Analyst |
 | 2026-12-15 15:51 | Draft | Technical Business Analyst |
+| 2026-12-17 14:13 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
 
 This approach is written from the **Approved** spec. The spec's last status-log
-row is **Approved 2026-12-15 22:44** by Tim Hurman <tim.hurman@hamoni.ai>; it is
+row is **Approved 2026-12-17 10:36** by Tim Hurman <tim.hurman@hamoni.ai>; it is
 sealed. This plan adds no requirement and removes none. It is a deduction from
 the Approved spec and references that spec rather than restating it.
 
@@ -44,15 +45,17 @@ built once in `Security.kt`, and returns `Uni<Unit>` or a failed `Uni` carrying
 Relationship resolution has two routes from spec §10.1. The **system** route
 evaluates the System user condition column from the passed `SecurityIdentity`
 roles, with no database read. The **standard** route calls one function on the
-requested object's repository, passing the requested object identifier and the
-caller context available to the authoriser (caller identity id, current tenant,
-and the configured default organisation where needed); the caller's
+requested object's repository, passing the requested object identifier, the
+caller identity id and the configured default organisation id; the current
+tenant schema is resolved by Hibernate, not passed as an argument. The caller's
 `UserProfile` is a join condition inside that repository query, never loaded by
 the authoriser and never passed as an entity. The repository query evaluates the
 Standard user condition column and returns only the strongest relationship.
-There is no facts bag, no per-check `getOrganisationState` or
-`INFORMATION_SCHEMA` probe, and no cache. `OrganisationService.state()` keeps
-`getOrganisationState` for the provisioning and sign-in paths.
+There is no facts bag, no per-relationship-check `getOrganisationState` or
+`INFORMATION_SCHEMA` probe, and no cache; `getRoles()` makes one initial
+`getOrganisationState` organisation-validity call before its role query.
+`OrganisationService.state()` keeps `getOrganisationState` for the provisioning
+and sign-in paths.
 
 The data model adds the role-grant structure (role interfaces and the keyless
 `OrganisationRole` element collection on `Organisation`), the organisation-scoped
@@ -85,14 +88,14 @@ or `UserProfile` is added.
 - `UserProfile.settings` has no read path in this feature: no
   `UserProfileHydration` enum and no `dynamicScopeFind` on `UserProfile.Repo` are
   added. `UserProfile.Repo` stays the placeholder (no added methods in Phase 1;
-  Phase 2 adds only the default `relationshipToUserProfile`), and the
+  Phase 2 adds only the default `evaluateRelationship`), and the
   authorisation queries read only `UserProfile.id`/`enabled`, never the settings
   collection. When a later feature reads the user-profile settings (for example
   the profile/preferences feature or the locale key following ADR-0062), it adds
   a `UserProfileHydration` enum and a `dynamicScopeFind` entity-graph method on
   `UserProfile.Repo`, mirroring `Organisation`/`AuthenticationProfile`; the
   settings hydration option's security level follows the `UserProfile.settings`
-  scopes (`NORMAL` read/update, spec §10.3.4).
+  scopes (`read = FULL`, `update = NORMAL`, spec §10.3.4).
 - `OrganisationService.create` handles a supplied `roles` collection on the same
   rule as `settings` and `identityProviders`: every collection is snapshotted,
   emptied before `organisationRepository.insert`, persisted manually (the existing
@@ -100,30 +103,89 @@ or `UserProfile` is added.
   restored afterwards. Role rows are inserted through a native mutation
   registered alongside `insertSettingSql`; no injected clock or custom timestamp
   is introduced (Hibernate timestamps and the existing `Instant.now()` in
-  `create` remain).
+  `create` remain). This supplied-role handling and `insertRole` native mutation
+  are the create-side persistence for the new `Organisation.roles` aggregate
+  collection, mirroring settings/identityProviders because a populated
+  `@ElementCollection` cannot ride through the stateless insert; they are not
+  role management, assignment or revocation, add no role-management API, and role
+  management remains out of scope.
 - `getRoles()` is the presentation projection of the effective-role column of
-  spec §10.1: it uses one `Organisation.Repo` presentation query, joins the
-  caller's `UserProfile` inside the query, presents `organisation_owner`,
-  `organisation_member` and `organisation_user_admin` when their conditions hold
-  (`organisation_user_admin` included, and including for an active organisation
-  owner), and has no `Team` condition because the Team model and Team role table
-  are out of scope and design evidence only (§10.1, §10.2.4). No dead
-  `team_manager` branch is added.
-- **Q1 decision — system identity and a disabled organisation.** The re-opened
-  spec matches §10.1: the system route maps the passed `SecurityIdentity.roles`
-  only and performs no organisation-state read. `PFM_ORGANISATION_PROVISIONING`
-  is granted even when the organisation is disabled, so it can re-enable it;
+  spec §10.1: it makes one initial `Organisation.Repo.getOrganisationState`
+  gate and then one `Organisation.Repo.getRolesHeld(identityId,
+  defaultOrganisationId)` query. Only `OrganisationState.ACTIVE` proceeds;
+  every denial/no-access path (system identity, root/no-organisation tenant,
+  missing caller id, any non-`ACTIVE` state, a failed state lookup and an empty
+  `getRolesHeld` result) returns a failed `Uni` carrying the common
+  `ai.hamoni.common.core.exception.SecurityException(::getRoles,
+  "organisation access denied")`, which the existing security exception mapper
+  renders as HTTP `403`, and `getRoles()` never returns an empty set. A failed
+  `getOrganisationState` lookup or a `DISABLED`/`ERROR` state logs a loud
+  warning through JBoss Logging while `NOT_CREATED`/`NOT_INITIALISED` fail
+  silently, and the response never exposes the state distinction. It presents
+  `organisation_owner`, `organisation_member`, `organisation_user_admin`
+  (including for an active organisation owner) and the two PFM effective roles
+  `organisation_provisioning` (`PFM_ORGANISATION_PROVISIONING`) and
+  `authentication_profile_admin` (`PFM_AUTHENTICATION_PROFILE_ADMIN`) when their
+  present §10.1 conditions hold (default organisation, enabled organisation,
+  enabled caller `UserProfile`, individual holder). It has no `Team` condition
+  because the Team model and Team role table are out of scope and design
+  evidence only, and no dead `team_manager` branch is added (§10.1, §10.2.4).
+- **System identity and a disabled organisation.** The system route maps the
+  passed `SecurityIdentity.roles` only and performs no organisation-state read,
+  consistent with spec §10.1 (and the corrected §6.2.4/§11).
+  `PFM_ORGANISATION_PROVISIONING` is granted even when the organisation is
+  disabled, so it can read `state()` and re-enable it;
   `ORG_ORGANISATION_OWNER`/`ORG_ORGANISATION_MEMBER` map to
-  `OWNER`/`AFFILIATED`. Entry to a disabled organisation is governed by
-  `state()`/the launch check, not by the authoriser's system route.
-- **Q2 decision — `AuthenticationProfile` self-create.** There is no conflict.
-  `getAndSyncAuthenticationProfile` → `AuthenticationProfileService.get()` (not
-  found) → `create` with the planned, non-null identity UUID →
-  `checkObjectCreate(profile)` → the self relationship route: the requested id
-  equals the caller's own identity, so `OWNER` resolves and `CREATE` is granted
-  without an existing record. The "with an enabled `AuthenticationProfile`"
-  clause is not evaluated on this path; a disabled profile cannot sign in, so it
-  cannot call the service. §11.1 #15 is tested normally.
+  `OWNER`/`AFFILIATED`. By contrast, the standard-user Steward, Owner and
+  Affiliated relationships require an enabled organisation (the standard Steward
+  requires an enabled default organisation, F14), so a person holding
+  `PFM_ORGANISATION_PROVISIONING` or `PFM_AUTHENTICATION_PROFILE_ADMIN` in a
+  disabled default organisation resolves `NONE`. Entry to a disabled organisation
+  is governed by `state()`/the launch check, not by the authoriser's system route.
+- **Cross-organisation provisioning is future and undecided.** A system use of
+  the passed `PFM_ORGANISATION_PROVISIONING` role may target any organisation,
+  while a real user can hold the role only in the default organisation; this
+  feature does not decide how services managing other organisations execute
+  against the target organisation and assumes no privileged-request model for it
+  (spec §4.6, §12.4).
+- **`AuthenticationProfile` self-`OWNER` precedence.** The `AuthenticationProfile`
+  `OWNER` relationship is the caller's own record (identifier equality) and
+  carries no disabled-profile condition: the platform ban is enforced at sign-in,
+  and the claim sync refreshes personal information first. The self-create path
+  still works via id equality before the record exists; §11.1 #15 is tested
+  normally, and a disabled `AuthenticationProfile` still resolves `OWNER` on its
+  own record (§11.1 #22). The Approved spec does not state precedence for a self
+  caller who also holds `PFM_AUTHENTICATION_PROFILE_ADMIN`: `AuthenticationProfile.Repo.evaluateRelationship`
+  evaluates both `OWNER` and `STEWARD` independently in one aggregate and returns
+  the highest relationship, so `STEWARD` wins over self-`OWNER` in the default
+  organisation; the query resolves self `OWNER` for a default-organisation caller
+  even when the default organisation or the caller's `UserProfile` is disabled
+  (the §10.1 Owner row carries no enabled condition; §11.1 #24 covers a disabled
+  caller `UserProfile`), and outside the default organisation no query runs and
+  in-memory id equality resolves `OWNER`/`NONE`.
+- **Standard Organisation null-identifier behaviour.** The standard `Organisation`
+  branch deliberately retains the existing `id == null` failure:
+  `OrganisationService.create` always sets
+  `organisation.id = UUID.fromString(tenantResolver.resolveTenantId())` before
+  `checkObjectCreate`, so an Organisation creation always knows its identifier;
+  the spec §4.4 “identifier may be null” rule applies to creation paths whose
+  identifier is not known. No existing failure is changed.
+- **Performance and happy-path ordering.** These relationship methods are called
+  frequently, so the builder optimises the condition/branch order for each
+  method's likely happy path; the pseudocode condition ordering shown in this
+  approach is illustrative, and the developer resolves the real-build ordering.
+  In general the happy path is a non-default organisation with a non-null id
+  (null ids are the create/delete cases). For `getObjectRelationshipUserProfile`
+  the happy path is that both the caller and target `UserProfile` rows exist in
+  the same organisation; it is not yet known whether `OWNER` or `AFFILIATED`
+  will be the more frequent outcome, and if teams use this relationship for
+  membership resolution, `AFFILIATED` outcomes will likely dominate `OWNER`. The
+  build makes a best guess for now and revisits this using cache statistics when
+  caching is introduced (caching itself remains out of scope for this feature).
+  The SQL query's `CASE` branch order encodes relationship precedence
+  (`STEWARD > OWNER > AFFILIATED`); the developer must not reorder branches in a
+  way that changes the result. Optimisation may be applied only to guard/predicate
+  ordering that preserves the same semantics and to the in-memory guard ordering.
 - `UserProfile.enabled` is mapped `updatable = false`, mirroring
   `AuthenticationProfile.enabled`. Management of the profile is out of scope in
   this feature, so no general merge may change the flag; a later enable/disable
@@ -155,10 +217,12 @@ or `UserProfile` is added.
     the organisation context and schema, so a group A `/api/auth/*` path needs an
     explicit ADR-0064/API-AND-DATABASE exception, or it is an organisation-scoped
     business endpoint carrying `X-Organisation-Id`. An unauthenticated caller is
-    `401`; a signed-in caller with no organisation access (no non-`NONE`
-    relationship) is `403`; `200` only when the organisation and the caller's
-    profile are enabled. The return is a straight output from `getRoles()`, which
-    performs the authorisation/evaluation.
+    `401`; a signed-in caller with no organisation access fails `getRoles()`
+    with the common `SecurityException`, which the existing security exception
+    mapper renders directly as `403`; `200` only when the organisation and the
+    caller's profile are enabled. The return is a straight output from
+    `getRoles()`, which performs the authorisation/evaluation; the endpoint does
+    not map an empty set to `403`.
   - **Settings** — `GET /organisation/settings` returns the list of settings and
     `GET /organisation?hydrate=settings` returns the organisation with its
     settings; both go through `OrganisationService.get(hydrate)`. The `settings`
@@ -191,8 +255,14 @@ annotations and the `AutoKeyedEntity.id` correction; `OrganisationHydration.ROLE
 the supplied-role handling in `OrganisationService.create` and its
 `Organisation.Repo.insertRole` mutation; and the regenerated schema.
 `OrganisationService.get(hydrate)` is unchanged; adding the `ROLES(true, false)`
-option makes its existing per-option read level require `READ_FULL`. No
-authoriser or permission evaluation change is made.
+option makes its existing per-option read level require `READ_FULL`.
+
+The supplied-role handling and `insertRole` native mutation are the create-side
+persistence for the new `Organisation.roles` aggregate collection (mirroring
+settings/identityProviders, and needed because a populated `@ElementCollection`
+cannot ride through the stateless insert). They are not role management,
+assignment or revocation, add no role-management API, and role management remains
+out of scope. No authoriser or permission evaluation change is made.
 
 #### Screens
 
@@ -399,7 +469,9 @@ schema, keyed by the identity UUID (no cross-schema foreign key), implementing
 | `enabled` | boolean, not null, `updatable = false`; `@field:AttributeScope(read = NORMAL, update = FULL)` per spec §10.3.4 |
 | `created`, `updated`, `record_version` | inherited from `KeyedEntity`; unchanged |
 
-The `settings` element collection maps to `user_profile_setting` with
+The `settings` element collection carries
+`@field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)` per
+spec §10.3.4 and maps to `user_profile_setting` with
 `user_profile_id` (FK `fk_user_profile_setting` to `user_profile.id`, no
 cascade), `key` (converted `UserProfileSettingKey`), `value` (`TEXT`, nullable),
 `created` and `updated` from `CommonCollection`, and unique
@@ -422,8 +494,10 @@ annotation definitions already exist in the baseline and are used unchanged. The
 changes are the ones §10.3 identifies as missing or changed:
 `Organisation.enabled` and `Organisation.roles` (§10.3.1), the
 `OrganisationIdentityProvider` fields (§10.3.2), `AutoKeyedEntity.id` (§10.3.3),
-`UserProfile.enabled` (§10.3.4), and `OrganisationRole.role`, `holderId` and
-`holderType` (§10.3.5). `AuthenticationProfile` already matches §10.3.6;
+`UserProfile.enabled` and `UserProfile.settings`
+(`read = AccessScope.FULL`, `update = AccessScope.NORMAL`, §10.3.4), and
+`OrganisationRole.role`, `holderId` and `holderType` (§10.3.5).
+`AuthenticationProfile` already matches §10.3.6;
 `IdentityProviderIndex.organisationId` already matches §10.3.3. `@PermissionScope`
 is added on `OrganisationRole`; `OrganisationIdentityProvider` and
 `IdentityProviderIndex` already name `Organisation`; `Organisation`,
@@ -490,20 +564,21 @@ version bump and copy-back are owned by the build and release team (ADR-0067).
   without a `roles` field remain valid; the additive import schema property is
   optional with that default.
 - Spec §11.1 #21 (annotations record the scopes): the annotation changes are
-  verified against spec §10.3 in this phase's review; the generated attribute
-  documentation is the technical writer's static page (spec §12.4) and no
-  generator or documentation test is added.
+  verified against spec §10.3 in this phase's review, including
+  `UserProfile.settings` (`read = FULL`, `update = NORMAL`); the generated
+  attribute documentation is the technical writer's static page (spec §12.4) and
+  no generator or documentation test is added.
 
 ### Phase 2 — platform authoriser and service checkpoints
 
 #### Scope
 
-Implement the authorisation behaviour from the Approved spec. This phase replaces
-the current `PlatformAuthoriser` body (including the stale class KDoc,
-`relationshipToPermissionMapping`, `getEffectivePermissionsForRelationshipToType`
-and the `checkOrganisationAccess` placeholder) with the permission map and
-relationship resolution and adds `getRoles()`. It does not add management
-operations or APIs.
+Implement the authorisation behaviour from the Approved spec. This phase updates
+the current `PlatformAuthoriser` body: keeps and augments
+`relationshipToPermissionMapping` and keeps
+`getEffectivePermissionsForRelationshipToType`, replaces the stale class KDoc and
+the `checkOrganisationAccess` placeholder with the relationship resolution, and
+adds `getRoles()`. It does not add management operations or APIs.
 
 #### Screens
 
@@ -523,31 +598,68 @@ All services keep the `SessionOperations` style; the authoriser opens no session
 of its own and performs its queries in the service's current session. Existing
 methods that are not listed are unchanged.
 
-**`Security.kt` — `PlatformAuthoriser`.** Keep the nested `Permission` and
-`Relationship` enums, `getAuthenticationProfileId()`, `isCurrentUserSystem()`
-and the six top-level helper families unchanged. Inject `ConfigurationService`,
-`Organisation.Repo`, `AuthenticationProfile.Repo` and `UserProfile.Repo`
-alongside the existing `SecurityIdentity` and `TenantResolver`; use an
-`internal` constructor as required by CODING-STANDARDS §9.
+##### PlatformAuthoriser (`Security.kt`)
 
-The existing `relationshipToPermissionMapping` property is replaced by a
-closed-world permission map built once from spec §10.2.1–§10.2.3:
+###### Constructor, enums and helpers
+
+Keep the nested `Permission` and
+`Relationship` enums, `getAuthenticationProfileId()`, `isCurrentUserSystem()`
+and the six top-level helper families unchanged. Current code already injects
+`ConfigurationService` and already has the `defaultOrganisationId` field and
+`private val relationshipToPermissionMapping`; keep them. The current `@Inject`
+constructor (not `internal`) is changed to `internal` per CODING-STANDARDS §9
+when the `Organisation.Repo`, `AuthenticationProfile.Repo` and
+`UserProfile.Repo` repository injections are added alongside the already-present
+`ConfigurationService`, `SecurityIdentity` and `TenantResolver`.
+
+The existing field is:
 
 ```kotlin
-private val permissions =
-    permissionMap(
-        conditionalGrants = configurationService.isMultiOrganisation &&
-            configurationService.isMultiOrganisationSelfProvisioning,
+private val defaultOrganisationId: String = configurationService.defaultOrganisationId.toString()
+```
+
+The default-organisation tenant decision compares
+`tenantResolver.resolveTenantId() == defaultOrganisationId` directly: no helper
+method, no UUID parsing/try-catch and no `PLATFORM_SCHEMA` comparison.
+
+###### Permission map
+
+The existing `private val relationshipToPermissionMapping:
+Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>>` property
+is kept and updated in place; no separate map or builder is introduced. Its
+shape is the existing map keyed by the `PermissibleEntity` type, then by all
+four `Relationship` keys, then by the permission set:
+
+```kotlin
+private val relationshipToPermissionMapping: Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>> =
+    mapOf(
+        Organisation::class to mapOf(
+            Relationship.STEWARD to /* §10.2.1 row */,
+            Relationship.OWNER to /* §10.2.1 row, with conditional DELETE added at load time */,
+            Relationship.AFFILIATED to /* §10.2.1 row */,
+            Relationship.NONE to /* §10.2.1 row, with conditional CREATE added at load time */,
+        ),
+        AuthenticationProfile::class to mapOf(/* four relationship keys, AFFILIATED is emptySet(), §10.2.2 rows */),
+        UserProfile::class to mapOf(/* four relationship keys, §10.2.3 rows */),
     )
 ```
 
-`permissionMap(conditionalGrants)` contains the `Organisation`,
-`AuthenticationProfile` and `UserProfile` entries from §10.2.1, §10.2.2 and
-§10.2.3, with every relationship key present (an empty set where the matrix
-grants nothing), no derived grants, the conditional grants of the §10.2.1
-footnotes applied when `conditionalGrants` is true, and no Team entry (§10.2.4
-is design evidence only). `ConfigurationService` reads are plain property reads,
-not `Uni`.
+It has entries for `Organisation`, `AuthenticationProfile` and `UserProfile`,
+each with all four relationship keys present (`STEWARD`, `OWNER`, `AFFILIATED`,
+`NONE`). `Organisation`'s §10.2.1 conditional grants — `CREATE` for `NONE` and
+`DELETE` for `OWNER` — are applied once at load/bean construction from the
+injected `ConfigurationService` using plain property reads
+(`isMultiOrganisation && isMultiOrganisationSelfProvisioning`), not per check;
+the other rows are the §10.2.2 and §10.2.3 sets. The existing
+`AuthenticationProfile` `Relationship.AFFILIATED to setOf(Permission.READ)`
+entry is removed and becomes `emptySet()` per spec §10.2.2 (no `AFFILIATED`
+grants; there is no `AuthenticationProfile` `AFFILIATED` relationship per
+§10.1). Sets are closed-world (an absent permission is absent; no grant implies
+another), `emptySet()` is used where the matrix grants nothing, and no Team
+entry is added (§10.2.4 is design evidence only). `ConfigurationService` reads
+are plain property reads, not `Uni`.
+
+###### `checkObjectPermission`
 
 `checkObjectPermission(permission, clazz, id)` — modify the existing method in
 place:
@@ -556,12 +668,16 @@ place:
    missing `IdType` fails with `NotAuthorisedException`; a null id with a
    permission other than `CREATE` fails with `IllegalArgumentException`.
 2. Call `getObjectRelationship(clazz, id)` once.
-3. Replace the call to `getEffectivePermissionsForRelationshipToType` with the
-   `permissions[clazz]` lookup; an unknown class is a `ServiceException`; an
-   absent permission is denied with a `SecurityException` (closed-world). A
-   permitted check returns `Uni.createFrom().item(Unit)` and changes no state.
+3. Keep `getEffectivePermissionsForRelationshipToType(clazz, relationship)` as
+   the lookup call: it is the dynamic permissions seam (later team settings can
+   augment the base set) and retains its unknown-class `ServiceException`; the
+   permission map is the base set it reads. An absent permission is denied with
+   a `SecurityException` (closed-world). A permitted check returns
+   `Uni.createFrom().item(Unit)` and changes no state.
 
-**`getObjectRelationship(clazz, id)` — modified in place.** The current router is
+###### `getObjectRelationship(clazz, id)` — modified in place
+
+`getObjectRelationship(clazz, id)` — modified in place. The current router is
 kept; the only change is the added `UserProfile` branch:
 
 ```kotlin
@@ -582,13 +698,20 @@ private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID
     }
 ```
 
-No shared tenant parsing and no repository dispatch sits in the router.
+No shared tenant parsing and no repository dispatch sits in the router. The
+system branches of the three object-specific methods follow spec §10.1's
+system-user condition column exactly, using `Role.*.name in
+securityIdentity.roles`: a bare system identity, any role outside the column
+(including `PFM_PLATFORM_ADMIN`) and a user identity's `SecurityIdentity.roles`
+confer `NONE`.
 
-**`getObjectRelationshipOrganisation(id)` — modified in place.** The existing
+###### `getObjectRelationshipOrganisation(id)` — modified in place
+
+The existing
 system `when` is kept, with only the tenant-scope guard added; the standard
 branch keeps the existing `id == null` and tenant-scope failures and replaces
 the existing `securityIdentity.roles.contains(...)` / `else -> NONE` tail with
-the caller-id, UUID-pattern and repository call:
+the caller-id and repository call:
 
 ```kotlin
 private fun getObjectRelationshipOrganisation(id: UUID?): Uni<Relationship> =
@@ -615,22 +738,36 @@ private fun getObjectRelationshipOrganisation(id: UUID?): Uni<Relationship> =
 
             // CHANGED: replaces the previous securityIdentity.roles.contains(...) / else -> NONE tail.
             else -> {
-                val tenantUuid = runCatching { UUID.fromString(tenantResolver.resolveTenantId()) }.getOrNull()
                 val callerId = getAuthenticationProfileId()
-                if (tenantUuid == null || callerId == null) Uni.createFrom().item(Relationship.NONE)
-                else organisationRepository.relationshipToOrganisation(
-                    id, callerId, tenantUuid, configurationService.defaultOrganisationId,
+                if (callerId == null) Uni.createFrom().item(Relationship.NONE)
+                else organisationRepository.evaluateRelationship(
+                    id, callerId, configurationService.defaultOrganisationId,
                 )
             }
         }
     }
 ```
 
-**`getObjectRelationshipAuthenticationProfile(id)` — modified in place.** The
-existing system `when` shape and the standard branch's `val apId =
-getAuthenticationProfileId()` / id-equality self check are kept; when the
-resolved tenant is an organisation UUID the standard branch calls the
-repository instead:
+###### `getObjectRelationshipAuthenticationProfile(id)` — modified in place
+
+The existing system `when` shape is kept. The standard branch compares
+`tenantResolver.resolveTenantId() == defaultOrganisationId` directly against the
+`PlatformAuthoriser.defaultOrganisationId` string field: no helper method, no
+UUID parsing/try-catch and no `PLATFORM_SCHEMA` comparison.
+
+The standard branch is replaced with the settled tenant-first flow. `OWNER`
+uses the derived id and issuer/subject are never read or passed. In the default
+organisation tenant (`tenantResolver.resolveTenantId() == defaultOrganisationId`)
+with `apId != null`, it returns
+`authenticationProfileRepository.evaluateRelationship(id, apId,
+configurationService.defaultOrganisationId)` directly: the repository query
+evaluates both `OWNER` (computed from `objectId`/`identityId`) and `STEWARD`
+independently and returns `STEWARD` when both hold, so the repository result is
+authoritative for both relationships. In any other tenant (platform schema or
+non-default organisation) no query runs and in-memory identifier equality
+(`id != null && id == apId`) gives `OWNER`, else `NONE`. The `apId == null`
+guard is first, so `apId != null` is implicit in the default-tenant branch.
+There is no `AFFILIATED` result:
 
 ```kotlin
 private fun getObjectRelationshipAuthenticationProfile(id: UUID?): Uni<Relationship> =
@@ -643,26 +780,32 @@ private fun getObjectRelationshipAuthenticationProfile(id: UUID?): Uni<Relations
         }
     } else {
         val apId = getAuthenticationProfileId()
-        val tenantUuid = runCatching { UUID.fromString(tenantResolver.resolveTenantId()) }.getOrNull()
-
         when {
-            apId == null -> Uni.createFrom().item(Relationship.NONE)
-            tenantUuid != null -> authenticationProfileRepository.relationshipToAuthenticationProfile(
-                id, apId, tenantUuid, configurationService.defaultOrganisationId,
-            )
-            else -> when { // existing self check kept when there is no organisation tenant
-                id != null && apId == id -> Relationship.OWNER
-                else -> Relationship.NONE
-            }.let {
-                Uni.createFrom().item(it)
-            }
+          tenantResolver.resolveTenantId() == defaultOrganisationId && id != null && apId != null -> authenticationProfileRepository.evaluateRelationship(
+            id, apId, configurationService.defaultOrganisationId,
+          )
+          
+          id != null && apId == id -> Uni.createFrom().item(Relationship.OWNER)
+          else -> Uni.createFrom().item(Relationship.NONE)
         }
     }
 ```
 
-**`getObjectRelationshipUserProfile(id)` — new method** following the same shape
+###### `getObjectRelationshipUserProfile(id)` — new method
+
+New method following the same shape
 as the two existing object-specific methods (system `when`; standard caller-id
-check, UUID-pattern tenant check and repository call; otherwise `NONE`):
+and root/no-organisation-tenant guards; repository call; otherwise `NONE`). The
+repository query is never invoked in the platform/root/no-organisation tenant
+(its tables exist only in an organisation schema), and that branch resolves
+`NONE`. The repository's standard relationship covers `STEWARD`, `OWNER` (self,
+enabled caller profile, enabled organisation) and `AFFILIATED` (enabled target,
+enabled caller, enabled organisation) per spec §10.1. Per the §1 performance
+note, the likely happy path for this method is both the caller and target
+`UserProfile` rows existing in the same organisation; the branch ordering shown
+below is illustrative pseudocode and the developer resolves the real-build
+ordering (optimisation must preserve semantics, including the query's
+`CASE` branch precedence):
 
 ```kotlin
 private fun getObjectRelationshipUserProfile(id: UUID?): Uni<Relationship> =
@@ -675,229 +818,407 @@ private fun getObjectRelationshipUserProfile(id: UUID?): Uni<Relationship> =
         }
     } else {
         val apId = getAuthenticationProfileId()
-        val tenantUuid = runCatching { UUID.fromString(tenantResolver.resolveTenantId()) }.getOrNull()
+        val tenant = tenantResolver.resolveTenantId()
         when {
-            apId == null || tenantUuid == null -> Uni.createFrom().item(Relationship.NONE)
-            else -> userProfileRepository.relationshipToUserProfile(id, apId, tenantUuid)
+            apId == null -> Uni.createFrom().item(Relationship.NONE)
+            tenantResolver.isRoot(tenant) -> Uni.createFrom().item(Relationship.NONE)
+            else -> userProfileRepository.evaluateRelationship(
+                id, apId, configurationService.defaultOrganisationId,
+            )
         }
     }
 ```
 
-The system branches follow spec §10.1's **System user condition** column
-exactly, using `Role.*.name in securityIdentity.roles` (the identity's roles are
-enum names; a user identity's `SecurityIdentity.roles` confers nothing because
-the standard branches never read them):
+###### `getRoles()` — modified in place
 
-- `Organisation`: if `id` is non-null and `id.toString() != tenant`, `NONE`
-  (the check never escapes the tenant); otherwise `PFM_ORGANISATION_PROVISIONING`
-  → `STEWARD`, `ORG_ORGANISATION_OWNER` → `OWNER`, `ORG_ORGANISATION_MEMBER` →
-  `AFFILIATED`, else `NONE`. No database read.
-- `AuthenticationProfile`: `PFM_AUTHENTICATION_PROFILE_ADMIN` → `STEWARD`, else
-  `NONE`.
-- `UserProfile`: `ORG_USER_ADMIN` → `STEWARD`, else `NONE`.
-- A bare system identity is `NONE`; any role not named in the column is `NONE`;
-  `PFM_PLATFORM_ADMIN` is `NONE`.
-
-The system resolution follows §10.1 and the Q1 decision in §1: it maps the passed
-roles only, performs no organisation-state read, grants the provisioning Steward
-even on a disabled organisation, and maps passed `ORG_ORGANISATION_OWNER` /
-`ORG_ORGANISATION_MEMBER` to `OWNER`/`AFFILIATED`. Entry to a disabled
-organisation is governed by `state()`/the launch check. There is no
-`getOrganisationState` or schema probe and no `findEnabled` read in the
-authoriser.
-
-**`getRoles()` — modified in place.** The current `FIXME` body is replaced with
-the presentation-query call; it returns the empty set for a system identity,
-when there is no organisation tenant (the resolved tenant id is not a UUID), or
-when the caller id is missing, and otherwise maps
-`Organisation.Repo.presentationRoles(callerId, tenantUuid)` as described in the
-Data changes section:
+The current `FIXME` body is replaced with the settled state-gated flow. Every
+denial/no-access path returns a failed `Uni` carrying the common
+`ai.hamoni.common.core.exception.SecurityException(::getRoles, "organisation
+access denied")` — the exception that maps to HTTP `403` via the existing
+security exception mapper — and `getRoles()` never returns an empty set. Use a
+small local/private `denied()` returning that failed `Uni`, and log through the
+class's JBoss Logging `Logger` facade (CODING-STANDARDS §14; not audit):
 
 ```kotlin
+private fun denied(): Uni<Set<Role>> =
+    Uni.createFrom().failure(SecurityException(::getRoles, "organisation access denied"))
+
 fun getRoles(): Uni<Set<Role>> {
-    if (isCurrentUserSystem()) return Uni.createFrom().item(emptySet())
+    if (isCurrentUserSystem()) return denied()
 
-    val tenantUuid = runCatching { UUID.fromString(tenantResolver.resolveTenantId()) }.getOrNull()
+    val tenant = tenantResolver.resolveTenantId()
     val callerId = getAuthenticationProfileId()
-    if (tenantUuid == null || callerId == null) return Uni.createFrom().item(emptySet())
+    if (tenantResolver.isRoot(tenant) || callerId == null) return denied()
 
-    return organisationRepository.presentationRoles(callerId, tenantUuid)
-        .onItem().transform { rows ->
-            if (rows.isEmpty()) emptySet()
-            else buildSet {
-                add(Role.ORG_ORGANISATION_MEMBER)
-                if (rows.any { it == Role.ORG_ORGANISATION_OWNER }) {
-                    add(Role.ORG_ORGANISATION_OWNER)
-                    add(Role.ORG_USER_ADMIN)
+    val organisationId = UUID.fromString(tenant)
+    return organisationRepository.getOrganisationState(organisationId)
+        .onFailure().invoke { LOGGER.error("getRoles: organisation state lookup failed: $organisationId", it) }
+        .onFailure().transform { SecurityException(::getRoles, "organisation access denied", it) }
+        .onItem().transformToUni { state ->
+            when (state) {
+                OrganisationState.ACTIVE -> Uni.createFrom().item(Unit)
+                OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED -> denied()
+                else -> {
+                    LOGGER.warn("getRoles: organisation $organisationId is $state")
+                    denied()
                 }
-                if (rows.any { it == Role.ORG_USER_ADMIN }) add(Role.ORG_USER_ADMIN)
             }
+        }
+        .onItem().transformToUni {
+            organisationRepository.getRolesHeld(callerId, configurationService.defaultOrganisationId)
+        }
+        .onItem().transformToUni { rows ->
+            if (rows.isEmpty()) denied()
+            else Uni.createFrom().item(buildSet {
+                // The query emits ORG_ORGANISATION_MEMBER only in the no-role
+                // sentinel row; when role rows exist it returns only those, so
+                // member is always added here. Owner expands explicitly to
+                // ORG_USER_ADMIN so the screen does not infer implications.
+                add(Role.ORG_ORGANISATION_MEMBER)
+                rows.forEach { role ->
+                    add(role)
+                    if (role == Role.ORG_ORGANISATION_OWNER) add(Role.ORG_USER_ADMIN)
+                }
+            })
         }
 }
 ```
 
-Only when the query returns rows (organisation and caller profile both enabled)
-it presents `organisation_member`, `organisation_owner` and
-`organisation_user_admin` for the §10.1 conditions; `team_manager` has no
-representable condition without the out-of-scope Team model and is not returned.
+`getOrganisationState` is the direct repository read, not
+`OrganisationService.state()` (there is no `READ_FULL` check here); it runs
+after the system/root/caller early-denial guards and before `getRolesHeld`, and
+it is the only `getOrganisationState` call in relationship resolution (no
+relationship resolution performs `getOrganisationState`, a schema probe or a
+`findEnabled` read). The `Uni` composition is serial and flat: state
+lookup/gate -> `getRolesHeld` -> final rows check/mapping. State handling:
+`ACTIVE` proceeds to `getRolesHeld`; `NOT_CREATED`/`NOT_INITIALISED` (the
+organisation does not exist) fail with `denied()` and log no loud warning;
+`DISABLED`/`ERROR` log a loud warning through the JBoss Logging facade
+(CODING-STANDARDS §14; not audit) and then fail with `denied()`; a failed
+`getOrganisationState` call also logs a loud warning (with the cause) and maps
+to the same `SecurityException` failure with the cause attached — do not leak
+state or internal-error distinctions. Empty rows from `getRolesHeld` fail with
+`denied()`; a sentinel
+row `ORG_ORGANISATION_MEMBER` means an enabled member with no roles, and role
+rows mean an enabled member with roles. The Kotlin mapping always adds
+`ORG_ORGANISATION_MEMBER` because the SQL sentinel is absent whenever role rows
+exist: this duplication is intentional for query performance, the non-null
+projection and clarity, and the sentinel query (not a nullable-role alternative)
+is kept. `getRolesHeld` still has `o.enabled = true` and the enabled-caller inner
+join; those remain as the data-level filters even though the state gate
+short-circuits non-`ACTIVE` organisations. Owner expands to `ORG_USER_ADMIN` in
+Kotlin; there is no `team_manager`.
+
+###### Removal of `checkOrganisationAccess`
 
 Remove `checkOrganisationAccess()` (no separate admission method, spec F6) and
-the stale class KDoc. Update the `SecurityHelpers` KDoc only; its
+the stale class KDoc.
+
+##### SecurityHelpers
+
+Update the `SecurityHelpers` KDoc only; its
 `executePrivilegedRequestForOrganisation` stays `private` and unchanged in
 behaviour, and the existing `ORG_*`/`PFM_*` roles at the sign-in and provisioning
-call sites stay as they are.
+call sites stay as they are. `SecurityHelpers` — unchanged code and role call
+sites.
 
-**`OrganisationService` (`service/Organisation.kt`).**
+##### OrganisationService (`service/Organisation.kt`)
 
 - `state()` — unchanged (already checks `READ_FULL` and uses
   `getOrganisationState`; `getOrganisationState` stays with this service).
 - `getSetting` and `getSettings(keys)` — unchanged (`READ`);
   `getIdentityProviders` and `getIdentityProvider` — unchanged (`READ_FULL`);
   `addIdentityProvider` — unchanged (`UPDATE`).
+
+##### AuthenticationProfileService
+
 - `AuthenticationProfileService.get` — unchanged (`READ_FULL` already);
   `create` — unchanged (pre-assigned id and `CREATE` already); the self
   relationship resolves from identifier equality, so the first-sign-in create
-  path works before the record exists (Q2 decision);
+  path works before the record exists;
   `updatePersonalInformation` — unchanged: it uses the existing
   `authenticationProfileRepository.update(profile)`, the fields `enabled`,
   `issuer` and `issuerSubject` are already `updatable = false`, and no custom
   SQL or injected clock is added.
-- `SecurityHelpers` — unchanged code and role call sites.
-- No `UserProfileService`, no `updateEnabled`, no `addOwner`/`removeOwner`, no
-  resource and no management method is added.
+
+##### Out-of-scope operations
+
+No `UserProfileService`, no `updateEnabled`, no `addOwner`/`removeOwner`, no
+resource and no management method is added.
 
 #### Data changes
 
-No new tables (Phase 1 supplies them). Add the following named queries on the
-entities that own them, executed by default methods on the existing repository
-interfaces (CODING-STANDARDS §10). Relationship functions return only the
-strongest `Relationship`; they evaluate spec §10.1's conditions, and the caller's
-`UserProfile` is joined inside the query. Parameters bind `Role` and
-`RoleHolderType` values through their converters, as the existing settings query
-binds `OrganisationSettingKey`.
+No new tables (Phase 1 supplies them). Introduce a single `PermissibleRepo`
+interface as a top-level `internal interface` in `Security.kt`, beside
+`PlatformAuthoriser` (no new file; it references
+`PlatformAuthoriser.Relationship`):
 
-**Queries.**
-
-`Organisation.relationship` on `Organisation` (standard Organisation route):
-
-```sql
-SELECT CASE
-    WHEN :tenantId = :defaultOrganisationId
-         AND EXISTS (SELECT 1 FROM Organisation o2 JOIN o2.roles r
-                     WHERE o2.id = o.id
-                       AND r.role = :provisioningRole
-                       AND r.holderType = :individual
-                       AND r.holderId = :callerId)
-        THEN 'STEWARD'
-    WHEN (:targetId IS NULL OR o.enabled = TRUE)
-         AND EXISTS (SELECT 1 FROM Organisation o2 JOIN o2.roles r
-                     WHERE o2.id = o.id
-                       AND r.role = :ownerRole
-                       AND r.holderType = :individual
-                       AND r.holderId = :callerId)
-        THEN 'OWNER'
-    WHEN (:targetId IS NULL OR o.enabled = TRUE)
-        THEN 'AFFILIATED'
-    ELSE 'NONE'
-END
-FROM Organisation o
-JOIN UserProfile caller ON caller.id = :callerId AND caller.enabled = TRUE
-WHERE o.id = :tenantId
-  AND (:targetId IS NULL OR o.id = :targetId)
+```kotlin
+internal interface PermissibleRepo {
+    fun evaluateRelationship(
+        objectId: UUID?,
+        identityId: UUID,
+        defaultOrganisationId: UUID,
+    ): Uni<PlatformAuthoriser.Relationship>
+}
 ```
 
-`Organisation.presentationRoles` on `Organisation` (for `getRoles()` only):
+It takes only the requested object id, the caller identity id and the configured
+default organisation id: no tenant id, no caller-supplied identity/holder/roles
+or holder-type parameters. `PlatformAuthoriser` passes
+`configurationService.defaultOrganisationId`; the current tenant schema still
+comes from Hibernate, not as an argument.
 
-```sql
-SELECT DISTINCT r.role
-FROM Organisation o
-JOIN UserProfile caller ON caller.id = :callerId AND caller.enabled = TRUE
-LEFT JOIN o.roles r ON r.holderType = :individual AND r.holderId = :callerId
-WHERE o.id = :tenantId AND o.enabled = TRUE
+`Organisation.Repo`, `AuthenticationProfile.Repo` and `UserProfile.Repo` each
+implement `PermissibleRepo` with the same `evaluateRelationship(objectId,
+identityId, defaultOrganisationId)` method. The agreed Organisation,
+`AuthenticationProfile` and `UserProfile` relationship HQL is below, followed by
+the agreed `getRolesHeld` sentinel query.
+
+`AuthenticationProfile.Repo.evaluateRelationship(objectId, identityId,
+defaultOrganisationId)` evaluates both `OWNER` and `STEWARD` independently in
+the same aggregate query and returns the highest relationship
+(`STEWARD`/`OWNER`/`NONE`); `objectId` is used to compute the `selfOwner` query
+parameter (`objectId != null && objectId == identityId`), not bound directly
+into HQL. In the default organisation tenant the authoriser returns the
+repository result directly (for self and other targets); outside the default
+organisation no query runs and in-memory identifier equality resolves
+`OWNER`/`NONE`. `UserProfile.Repo.evaluateRelationship(objectId,
+identityId, defaultOrganisationId)` covers the `STEWARD`, `OWNER` (self, enabled
+caller profile, enabled organisation) and `AFFILIATED` (enabled target, enabled
+caller, enabled organisation) conditions per spec §10.1; `UserProfile.Repo`
+remains the placeholder with only this default relationship method.
+
+**Repository declarations and code mapping.** Each repository declares a `@Query`
+method returning the selected relationship code as `Uni<String>` and implements
+`evaluateRelationship(objectId, identityId, defaultOrganisationId)` as a default
+override that calls it and maps the code to `PlatformAuthoriser.Relationship`
+with `runCatching { Relationship.valueOf(code) }.getOrDefault(Relationship.NONE)`
+(safe `NONE` fallback); the parameters bind as `UUID` / `UUID?` and the queries
+are declared on the repository per CODING-STANDARDS §10, not inline in services:
+
+- `Organisation.Repo.relationshipCode(identityId: UUID, defaultOrganisationId:
+  UUID): Uni<String>`; the default `evaluateRelationship` accepts and ignores
+  `objectId` (the HQL does not use it) and delegates with the two bound values.
+- `AuthenticationProfile.Repo.relationshipCode(selfOwner: Boolean,
+  identityId: UUID, defaultOrganisationId: UUID): Uni<String>`; the default
+  `evaluateRelationship(objectId: UUID?, identityId: UUID,
+  defaultOrganisationId: UUID)` computes `objectId != null && objectId ==
+  identityId` as `selfOwner`, passes it and the two ids to the helper, and maps
+  the returned code to `PlatformAuthoriser.Relationship` via `valueOf` with
+  `NONE` fallback. `selfOwner` is a Kotlin-computed boolean parameter so the HQL
+  does not compare two bind parameters; the helper passes it as
+  `:selfOwner = true`.
+- `UserProfile.Repo.relationshipCode(objectId: UUID?, identityId: UUID):
+  Uni<String>`; the three-argument `PermissibleRepo.evaluateRelationship(objectId,
+  identityId, defaultOrganisationId)` override calls it with `objectId` and
+  `identityId` only — `defaultOrganisationId` is not passed to the helper because
+  the UserProfile HQL does not reference it.
+
+**AuthenticationProfile relationship HQL (agreed).** This is the agreed single
+aggregate query for `AuthenticationProfile.Repo.evaluateRelationship` against
+spec §10.1 and the three-argument signature; it evaluates both `OWNER` and
+`STEWARD` independently and returns the higher relationship:
+
+```hql
+select
+    case max(case
+        when r.role = PFM_AUTHENTICATION_PROFILE_ADMIN
+            and o.enabled = true
+            and caller.enabled = true then 2
+        when :selfOwner = true then 1
+        else 0
+    end)
+        when 2 then 'STEWARD'
+        when 1 then 'OWNER'
+        else 'NONE'
+    end as relationship
+from Organisation o
+    left outer join o.roles r
+        on r.holderId = :identityId
+            and r.holderType = INDIVIDUAL
+            and r.role = PFM_AUTHENTICATION_PROFILE_ADMIN
+    left outer join UserProfile caller
+        on caller.id = :identityId
+where
+    o.id = :defaultOrganisationId
 ```
 
-`AuthenticationProfile.relationshipInOrganisation` on `AuthenticationProfile`
-(standard AuthenticationProfile route in an organisation tenant):
+Design points:
 
-```sql
-SELECT CASE
-    WHEN o.id = :defaultOrganisationId
-         AND caller.enabled = TRUE
-         AND EXISTS (SELECT 1 FROM Organisation o2 JOIN o2.roles r
-                     WHERE o2.id = o.id
-                       AND r.role = :authenticationProfileAdminRole
-                       AND r.holderType = :individual
-                       AND r.holderId = :callerId)
-        THEN 'STEWARD'
-    WHEN :targetId = :callerId
-        THEN 'OWNER'
-    WHEN o.enabled = TRUE
-         AND caller.enabled = TRUE
-         AND targetProfile.id IS NOT NULL
-         AND targetUserProfile.id IS NOT NULL
-         AND targetUserProfile.enabled = TRUE
-        THEN 'AFFILIATED'
-    ELSE 'NONE'
-END
-FROM Organisation o
-LEFT JOIN UserProfile caller ON caller.id = :callerId
-LEFT JOIN AuthenticationProfile targetProfile ON targetProfile.id = :targetId
-LEFT JOIN UserProfile targetUserProfile ON targetUserProfile.id = :targetId
-WHERE o.id = :tenantId
+- Both conditions are evaluated independently in the same aggregate with
+  precedence `STEWARD (2) > OWNER (1) > NONE (0)`; `STEWARD` wins when a self
+  caller also holds `PFM_AUTHENTICATION_PROFILE_ADMIN`.
+- `left outer join UserProfile caller` (not inner) and no global
+  `o.enabled = true` `WHERE`: `OWNER` still resolves when the default
+  organisation is disabled or the caller's `UserProfile` is missing/disabled;
+  the STEWARD branch carries `o.enabled = true and caller.enabled = true`.
+- `o.id = :defaultOrganisationId` keeps the current-tenant-is-default
+  organisation condition self-contained; the authoriser only calls the query
+  for the default-organisation tenant. `objectId` is used to compute the
+  `selfOwner` boolean parameter (`objectId != null && objectId == identityId`),
+  not bound into the HQL; `:selfOwner = true` is the `OWNER` condition. There is
+  no target `AuthenticationProfile` join and no issuer/subject value.
+- The query is declared with `@Query` on the repository; the default
+  `evaluateRelationship` override maps the returned `STEWARD`/`OWNER`/`NONE`
+  code to `PlatformAuthoriser.Relationship` via `Relationship.valueOf` with
+  `NONE` fallback. Zero rows / `max = NULL` map to `NONE`. `:defaultOrganisationId`
+  is supplied by the `PermissibleRepo` parameter. No authoriser-side
+  self-`OWNER` fallback is added after the query: the repository result is
+  authoritative in the default organisation, and outside it no query runs and
+  in-memory identifier equality resolves `OWNER`/`NONE`.
+
+**Organisation relationship HQL (agreed).** This is the agreed single aggregate
+query for `Organisation.Repo.evaluateRelationship` against spec §10.1 and the
+`evaluateRelationship(objectId, identityId, defaultOrganisationId)` signature:
+
+```hql
+select
+    case max(case
+        when r.role = PFM_ORGANISATION_PROVISIONING and o.id = :defaultOrganisationId then 3
+        when r.role = ORG_ORGANISATION_OWNER then 2
+        else 1
+    end)
+        when 3 then 'STEWARD'
+        when 2 then 'OWNER'
+        when 1 then 'AFFILIATED'
+        else 'NONE'
+    end as relationship
+from Organisation o
+    left outer join o.roles r
+        on r.holderId = :identityId
+            and r.holderType = INDIVIDUAL
+            and r.role in (PFM_ORGANISATION_PROVISIONING, ORG_ORGANISATION_OWNER)
+    cross join UserProfile u
+where
+    o.enabled = true
+    and u.id = :identityId
+    and u.enabled = true
 ```
 
-**AuthenticationProfile self route when there is no organisation tenant.** When
-the resolved tenant id is not a UUID there is no organisation tenant, so the
-authoriser's `getObjectRelationshipAuthenticationProfile` performs the self
-check directly, without a query: `OWNER` when the requested id equals the
-caller's own identity, otherwise `NONE`, without requiring the target row. This
-is the Q2 decision: the first-sign-in create path checks the caller's own id
-before the record exists. The `AuthenticationProfile` target row is not read on
-this route.
+The aggregate returns exactly one row, so there is no multiple-row wrap or
+repository-side precedence left to settle; `max` encodes precedence
+`STEWARD (3) > OWNER (2) > AFFILIATED (1)`, and the outer `case` emits the
+relationship code string, which the repository's default `evaluateRelationship`
+maps to `PlatformAuthoriser.Relationship` via `Relationship.valueOf(code)` (safe
+`NONE` fallback). Zero rows from the inner conditions
+produce `max = NULL` and map to `NONE`. The role and `holderType` values are HQL
+enum literals (not quoted strings and not bind parameters), and
+`:defaultOrganisationId` is supplied via the `PermissibleRepo` argument from
+`configurationService.defaultOrganisationId`. The query ignores `objectId` and
+relies on the standard-branch tenant guard and the single-organisation-row
+invariant; keep that guard. All three relationship queries and `getRolesHeld`
+are now agreed.
 
-`UserProfile.relationship` on `UserProfile` (standard UserProfile route):
+**UserProfile relationship HQL (agreed).** This is the agreed single aggregate
+query for `UserProfile.Repo.evaluateRelationship(objectId, identityId,
+defaultOrganisationId)` against spec §10.1 and the three-argument signature
+(`defaultOrganisationId` is part of the shared interface but unused here):
 
-```sql
-SELECT CASE
-    WHEN o.enabled = TRUE
-         AND EXISTS (SELECT 1 FROM Organisation o2 JOIN o2.roles r
-                     WHERE o2.id = o.id
-                       AND r.holderType = :individual
-                       AND r.holderId = :callerId
-                       AND (r.role = :ownerRole OR r.role = :userAdminRole))
-        THEN 'STEWARD'
-    WHEN o.enabled = TRUE
-         AND caller.id = :targetId
-        THEN 'OWNER'
-    ELSE 'NONE'
-END
-FROM Organisation o
-JOIN UserProfile caller ON caller.id = :callerId AND caller.enabled = TRUE
-WHERE o.id = :tenantId
+```hql
+select
+    case max(case
+        when r.role in (ORG_ORGANISATION_OWNER, ORG_USER_ADMIN) then 3
+        when caller.id = :objectId then 2
+        when target.id is not null then 1
+        else 0
+    end)
+        when 3 then 'STEWARD'
+        when 2 then 'OWNER'
+        when 1 then 'AFFILIATED'
+        else 'NONE'
+    end as relationship
+from Organisation o
+    left outer join o.roles r
+        on r.holderId = :identityId
+            and r.holderType = INDIVIDUAL
+            and r.role in (ORG_ORGANISATION_OWNER, ORG_USER_ADMIN)
+    join UserProfile caller
+        on caller.id = :identityId
+            and caller.enabled = true
+    left outer join UserProfile target
+        on target.id = :objectId
+            and target.enabled = true
+where
+    o.enabled = true
 ```
 
-**Repository default methods.**
+`caller` is an inner entity/theta join on the caller's enabled `UserProfile`; if
+the caller `UserProfile` is missing or disabled the join yields zero rows and the
+aggregate maps `NULL` to `NONE`. `target` is a left outer entity join constrained
+by `target.id = :objectId and target.enabled = true`: it is populated only when
+the target exists and is enabled, and is used only for `AFFILIATED`. Steward and
+Owner do not require the target to be enabled; a disabled/missing target leaves
+the left row with `target` null and the branch false. The role
+`left outer join o.roles r` filters to individual `ORG_ORGANISATION_OWNER` or
+`ORG_USER_ADMIN` rows (team rows excluded); no matching role leaves one
+null-role row. `ORG_ORGANISATION_OWNER` is the organisation-owner role row (not
+the self-`OWNER` relationship), per the UserProfile Steward standard condition.
+`caller.id = :objectId` is the self-`OWNER` branch; `caller` is already the
+enabled profile and `o.enabled = true` enforces the enabled organisation.
+`objectId` may be null on a create; the branch and target join then do not
+match, while Steward can still resolve. `o.enabled = true` in the `WHERE` filters
+globally; the current tenant is the organisation schema, so no
+`:defaultOrganisationId` condition is needed. Row count is bounded: one
+organisation row, at most two matching role rows, one caller row, at most one
+target row; no cross join over all `UserProfile` rows. `max` encodes
+`STEWARD (3) > OWNER (2) > AFFILIATED (1) > NONE (0)`; zero rows/`max = NULL`
+maps to `NONE`. The role and target filters stay in their `ON` clauses so the
+outer joins preserve their rows.
 
-| Repository · method | Query / behaviour | Binds | Returns |
-| --- | --- | --- | --- |
-| `Organisation.Repo.relationshipToOrganisation(id: UUID?, callerId: UUID, tenantId: UUID, defaultOrganisationId: UUID)` | `Organisation.relationship`; maps the single result code to `Relationship`, or `NONE` when there is no row | `targetId`, `callerId`, `tenantId`, `defaultOrganisationId`, `provisioningRole = PFM_ORGANISATION_PROVISIONING`, `ownerRole = ORG_ORGANISATION_OWNER`, `individual = INDIVIDUAL` | `Uni<Relationship>` |
-| `AuthenticationProfile.Repo.relationshipToAuthenticationProfile(id: UUID?, callerId: UUID, tenantId: UUID, defaultOrganisationId: UUID)` | Runs `AuthenticationProfile.relationshipInOrganisation`; one query per organisation check. The self-without-organisation-tenant branch is decided in `getObjectRelationshipAuthenticationProfile` and does not call this repository method. | `targetId`, `callerId`, `tenantId`, `defaultOrganisationId`, `authenticationProfileAdminRole = PFM_AUTHENTICATION_PROFILE_ADMIN`, `individual` | `Uni<Relationship>` |
-| `UserProfile.Repo.relationshipToUserProfile(id: UUID?, callerId: UUID, tenantId: UUID)` | `UserProfile.relationship`; `UserProfile.Repo` is the placeholder and contains only this default relationship method (no management methods) | `targetId`, `callerId`, `tenantId`, `ownerRole`, `userAdminRole = ORG_USER_ADMIN`, `individual` | `Uni<Relationship>` |
-| `Organisation.Repo.presentationRoles(callerId: UUID, tenantId: UUID)` | `Organisation.presentationRoles`; maps the role rows in `PlatformAuthoriser.getRoles()` | `callerId`, `tenantId`, `individual` | `Uni<List<Role>>` (the query returns no rows when the organisation or caller profile is not enabled; a left-join row may carry a null role and is treated as membership only) |
+**`Organisation.Repo.getRolesHeld` (agreed).** `getRolesHeld(identityId: UUID,
+defaultOrganisationId: UUID): Uni<List<Role>>` is the special roles-held call on
+the organisation repository; it uses a standard `@Query` annotation query
+(registered/cached by Hibernate, not a manually registered native query) and
+returns a projection directly to the `Role` enum (not raw code strings).
+`PlatformAuthoriser.getRoles()` calls it with `callerId` and
+`configurationService.defaultOrganisationId`:
 
-The query rows encode spec §10.1 only: the conditions are not repeated in
-Kotlin, except mapping the returned relationship code and applying the closed-world
-map. The `AuthenticationProfile` self `OWNER` branch is an identifier equality
-(`:targetId = :callerId`) with no target-row requirement, so the first-sign-in
-create path works before the record exists (Q2 decision); when there is no
-organisation tenant (the resolved tenant id is not a UUID) the self route has no
-join query. `UserProfile` standard relationship queries are not run when the
-resolved tenant is not an organisation UUID or the caller id is missing;
-`Organisation` standard queries are not run when the resolved tenant is not an
-organisation UUID. `team` holder rows are never matched because every holder
-subquery binds `INDIVIDUAL`. The `AuthenticationProfile.relationshipInOrganisation`
-query reads the platform entity in the tenant-schema context, relying on the
-single persistence unit (ADR-0066).
+```hql
+select distinct
+    case
+        when r.role is null then ORG_ORGANISATION_MEMBER
+        else r.role
+    end as role
+from Organisation o
+    left outer join o.roles r
+        on r.holderId = :identityId
+            and r.holderType = INDIVIDUAL
+            and (
+                r.role in (ORG_ORGANISATION_OWNER, ORG_USER_ADMIN)
+                or (
+                    o.id = :defaultOrganisationId
+                    and r.role in (
+                        PFM_ORGANISATION_PROVISIONING,
+                        PFM_AUTHENTICATION_PROFILE_ADMIN
+                    )
+                )
+            )
+    join UserProfile caller
+        on caller.id = :identityId
+            and caller.enabled = true
+where
+    o.enabled = true
+```
+
+Zero rows mean no access; the left-join null row is the sentinel for an enabled
+member with no roles; role rows are the held roles otherwise. The query is
+`distinct`; PFM rows are returned only in the default organisation; team holders
+are excluded; `PFM_PLATFORM_ADMIN` is not selected. The
+`ORG_ORGANISATION_MEMBER` sentinel is added in Kotlin for every non-empty result,
+and an organisation owner expands to `ORG_USER_ADMIN` in Kotlin.
+
+**AuthenticationProfile self `OWNER` precedence.** The repository evaluates
+`OWNER` and `STEWARD` independently and returns the highest relationship, so
+`STEWARD` wins over self-`OWNER` in the default organisation. Self `OWNER` is
+evaluated in the repository query for default-organisation callers (from the
+`selfOwner` parameter, not a target-row read; it survives a disabled default
+organisation or disabled/missing caller `UserProfile` because of the left joins
+and branch-local enabled filters) and in memory by identifier equality for
+non-default/platform callers, where no query runs and self-create before the
+first-sign-in record exists still works. There is no `AuthenticationProfile`
+`AFFILIATED` relationship; peer display information is `UserProfile` `AFFILIATED`
+and is future work (spec §10.1, §10.2.2, §12.4).
 
 #### Testing
 
@@ -905,7 +1226,7 @@ single persistence unit (ADR-0066).
 
 - Extend `@TestSecurityRoles` with `val id: String = ""`; when non-blank, add
   `ID_ATTRIBUTE_ID = UUID.fromString(id)` to the built identity so standard-user
-  tests can set the caller identity.
+  authoriser tests can set the caller identity.
 - Fix the test system-identity marker: add the original principal
   (`identity.principal`) as `ID_ATTRIBUTE_ON_BEHALF_OF`, so
   `isCurrentUserSystem()` is true for a `SYSTEM` test identity as it is for the
@@ -918,83 +1239,199 @@ single persistence unit (ADR-0066).
 - Add fixture helpers that insert an organisation (enabled or disabled), a
   `UserProfile` row with explicit id/enabled, an `OrganisationRole` row, and an
   `AuthenticationProfile` row in stateless transactions, and a helper for a
-  second organisation schema where the cross-organisation scenario needs it.
-  Fixtures use the repositories and native insert only for test setup; no
+  second organisation schema where the cross-organisation repository tests need
+  it. Fixtures use the repositories and native insert only for test setup; no
   management service is used or added. The unpopulated `UserProfile` is
-  fixture-only, as spec §6.2 requires.
+  fixture-only, as spec §6.2 requires. These database fixture helpers serve the
+  repository tests and DB-backed service tests, not the mocked authoriser tests.
 
-**Tests.** The test map and scenario traceability are in §3. In this phase the
-new tests are in `SecurityTest.kt` (`PlatformAuthoriserTest`),
-`service/OrganisationServiceTest.kt` (`OrganisationServiceTest`, for the state
-and settings checkpoints) and `service/PlatformTest.kt`
-(`AuthenticationProfileServiceTest`). Tests cover the positive and negative
-scenarios of spec §11; the Q1 and Q2 readings are recorded as decisions in §1
-and require no blocked scenario. The `createOrganisation` caller-entitlement gap
-is a non-test (spec §11.2 #11, spec §12.2 I2). No test exercises an out-of-scope
-management operation.
+**Real-data repository query tests.** These tests run with `@QuarkusTest`,
+`@TestProfile(WithDatabaseProfile::class)`, `@RunOnVertxContext` and
+`UniAsserter` against real fixture rows in the schema, call the repository
+methods directly and assert their results:
+- `OrganisationRepoTest` (`data/OrganisationTest.kt`): `evaluateRelationship` —
+  enabled default-organisation owner → `OWNER`; provisioning in default
+  organisation → `STEWARD`; owner plus provisioning → `STEWARD`; no role →
+  `AFFILIATED`; provisioning in non-default organisation → `AFFILIATED`;
+  disabled organisation → `NONE`; missing/disabled caller profile → `NONE`;
+  team-held owner → `AFFILIATED` (not `OWNER`); unrelated PFM role
+  (`PFM_AUTHENTICATION_PROFILE_ADMIN`) ignored as a role while membership remains.
+  `getRolesHeld` — enabled caller/profile with no roles →
+  `[ORG_ORGANISATION_MEMBER]`; individual owner row; `ORG_USER_ADMIN` row; PFM
+  roles present in enabled default organisation and ignored in non-default
+  organisation; `PFM_PLATFORM_ADMIN` not returned; team-held roles excluded;
+  disabled organisation / missing or disabled caller → empty list (the
+  repository returns no rows; `PlatformAuthoriser.getRoles()` turns an empty
+  list into the `SecurityException` denial, not `emptySet()`).
+- `UserProfileRepoTest` (`data/OrganisationTest.kt`): `evaluateRelationship` —
+  individual `ORG_ORGANISATION_OWNER` or `ORG_USER_ADMIN` → `STEWARD`; owner plus
+  self → `STEWARD`; self with enabled caller/org → `OWNER`; enabled target +
+  enabled caller + enabled org → `AFFILIATED`; disabled target with Steward →
+  `STEWARD`; disabled target non-steward → `NONE`; disabled org/caller → `NONE`;
+  null `objectId` with Steward → `STEWARD`, without Steward → `NONE`; team-held
+  role ignored; cross-organisation second-schema isolation → `NONE`.
+- `AuthenticationProfileRepoTest` (`data/PlatformTest.kt`):
+  `evaluateRelationship` (evaluates both `OWNER` and `STEWARD` independently) —
+  enabled default organisation + enabled caller `UserProfile` + individual
+  `PFM_AUTHENTICATION_PROFILE_ADMIN` + non-self target → `STEWARD`; role + self
+  target → `STEWARD`; self target without role → `OWNER`; self with disabled
+  default organisation → `OWNER`; self with disabled or missing caller
+  `UserProfile` → `OWNER`; enabled default organisation + non-self target without
+  role → `NONE`; team-held role ignored (`NONE`, or `OWNER` if self); `objectId =
+  null` with role → `STEWARD`, without role → `NONE`;
+  non-default-org/`defaultOrganisationId` mismatch → `NONE`.
+
+**Mocked authoriser/resource test notes.** `PlatformAuthoriserTest` mocked tests
+include the default-organisation routing cases where the repository stub returns
+`STEWARD`/`OWNER`/`NONE` directly: an enabled
+`PFM_AUTHENTICATION_PROFILE_ADMIN` caller resolves `STEWARD` even on their own
+`AuthenticationProfile` (`authenticationProfileStewardWinsOverSelfOwner`), and a
+self caller without the elevated role resolves `OWNER`
+(`selfOwnerWhenNoSteward`). Non-default/platform tenant routing tests assert
+in-memory id equality gives `OWNER` for self and `NONE` for another identity with
+no repository call. Mocked tests use `ConfigurationService` stubs for the
+multi-organisation/self-provisioning flags; the conditional-grant composition
+tests cover both `true` and `false` stub states, and §11.2 #9/#19 stub both flags
+`false` so conditional `Organisation.NONE` `CREATE` / `Organisation.OWNER`
+`DELETE` are absent. `AuthResourcesTest.disabledProfileLoginRejected` covers the
+login endpoint rejecting a disabled `AuthenticationProfile` with 403/logout
+(§11.1 #22). Mocked `getRoles()` tests treat every denial/no-access path —
+system identity, root/no-organisation tenant, missing caller id,
+`NOT_CREATED`/`NOT_INITIALISED`/`DISABLED`/`ERROR` state, failed
+`getOrganisationState`, and empty `getRolesHeld` rows — as a failed `Uni`
+carrying the common `SecurityException` (mapped to 403), never `emptySet()`;
+allowed cases assert the returned role sets. `DISABLED`/`ERROR` and a failed
+state lookup assert a loud JBoss Logging warning, while
+`NOT_CREATED`/`NOT_INITIALISED` assert no loud warning.
+
+**Tests.** The test map and scenario traceability are in §3. Tests are split by
+the layer per CODING-STANDARDS §16.1/§16.3:
+
+- **Authoriser/security tests** — `SecurityTest.kt` (`PlatformAuthoriserTest`):
+  mock the authoriser's collaborators (`Organisation.Repo`,
+  `AuthenticationProfile.Repo`, `UserProfile.Repo`, `ConfigurationService`,
+  `TenantResolver` and the identity as needed; Mockk stubs returning the
+  expected `Relationship`, `OrganisationState`, role-row lists, etc.). They need
+  no `WithDatabaseProfile`, no real organisation/user-profile/role fixtures and
+  no DB seed. They cover authoriser routing, system vs standard branches,
+  `AuthenticationProfile` default-tenant repository routing and non-default
+  id-equality routing, `UserProfile` routing, permission-matrix mapping,
+  `getRoles()` denial paths/state gate and effective-role mapping, and the
+  scenario outcomes.
+- **Real-data repository tests** — `data/OrganisationTest.kt`
+  (`OrganisationRepoTest`, `UserProfileRepoTest`) and `data/PlatformTest.kt`
+  (`AuthenticationProfileRepoTest`) use `@QuarkusTest`,
+  `@TestProfile(WithDatabaseProfile::class)`, `@RunOnVertxContext` and
+  `UniAsserter` with fixture rows in the real schema; they call the repository
+  methods directly and assert their results.
+- **DB-backed service tests** — `service/OrganisationServiceTest.kt`
+  (`OrganisationServiceTest`), `service/PlatformTest.kt`
+  (`AuthenticationProfileServiceTest`) and the other DB-backed service tests
+  remain real-data as they are; authoriser flag behaviour uses
+  `ConfigurationService` stubs.
+
+The disabled-organisation and self-`OWNER` readings are recorded as decisions in
+§1 and require no blocked scenario. The `createOrganisation` caller-entitlement
+gap is a non-test (spec §11.2 #11, spec §12.2 I2). Supporting `getRoles()` tests
+are split into mocked authoriser denial-path/state-gate/mapping tests and
+real-data `getRolesHeld` repository tests in §3. No test exercises an
+out-of-scope management operation.
 
 ## 3 · Overall testing
 
 All scenario references use the **document order of the bullets in spec §11.1
 and §11.2** (`§11.1 #n` / `§11.2 #n`); the spec text is the authority. Tests run
-at the layer they belong to (CODING-STANDARDS §16): repository-backed service
-and authoriser tests use `@QuarkusTest` with `WithDatabaseProfile` and
-`UniAsserter`; `@TestSecurity` is on every test, with `@TestSecurityRoles` for a
-Hamoni identity.
+at the layer they belong to (CODING-STANDARDS §16.1/§16.3): real-data repository
+query tests (`OrganisationRepoTest`, `UserProfileRepoTest`,
+`AuthenticationProfileRepoTest`) and DB-backed service tests use `@QuarkusTest`
+with `WithDatabaseProfile`, `@RunOnVertxContext`, `UniAsserter` and real fixture
+rows in the schema, calling repository/service methods directly; the
+authoriser/security tests in `SecurityTest.kt` (`PlatformAuthoriserTest`) mock
+the repository collaborators to return the expected `Relationship`,
+`OrganisationState`, role-row lists and related outcomes, with no database
+profile or fixture seed. `@TestSecurity` is on every test, with
+`@TestSecurityRoles` for a Hamoni identity (including the `id` identity setup
+for authoriser tests).
 
 | Scenario | Test(s) | Phase | Implementation note |
 | --- | --- | --- | --- |
 | §11.1 #1 | `PlatformAuthoriserTest.stewardGrants` | 2 | — |
 | §11.1 #2 | `PlatformAuthoriserTest.ownerGrants`, `selfAuthenticationProfileCreate` | 2 | — |
-| §11.1 #3 | `PlatformAuthoriserTest.affiliatedReadOnly` | 2 | — |
-| §11.1 #4 | `PlatformAuthoriserTest.createWithNullIdentifier` | 2 | Conditional grant flags from the test profile. |
+| §11.1 #3 | `PlatformAuthoriserTest.affiliatedReadOnly`, `userProfileAffiliatedReadOnly` | 2 | — |
+| §11.1 #4 | `PlatformAuthoriserTest.createWithNullIdentifier` | 2 | Uses a permitted null-id creation path (a system identity with a passed role granting `CREATE`, or standard `UserProfile` Steward); conditional flags supplied via `ConfigurationService` stubs as applicable. Does not imply standard Organisation null-id works — that existing failure is retained. |
 | §11.1 #5 | `PlatformAuthoriserTest.permittedCheckReturnsUnitAndKeepsState` | 2 | — |
-| §11.1 #6 | `PlatformAuthoriserTest.ownerRowResolvesOwner`, `OrganisationServiceTest.ownerRoleGrantChecks` | 2 | — |
-| §11.1 #7 | `PlatformAuthoriserTest.systemProvisioningStewardGrants` | 2 | — |
-| §11.1 #8 | `PlatformAuthoriserTest.defaultOrganisationPlatformRow`, `teamHeldOwnerRowDoesNotResolve` | 2 | — |
-| §11.1 #9 | `PlatformAuthoriserTest.platformAdminRowOnlyInDefaultTenant` | 2 | — |
+| §11.1 #6 | `PlatformAuthoriserTest.ownerRowResolvesOwner`, `OrganisationServiceTest.ownerRoleGrantChecks`; real-data `OrganisationRepoTest.ownerResolvesOwner` | 2 | Authoriser mocked; repository real-data. |
+| §11.1 #7 | `PlatformAuthoriserTest.personProvisioningStewardEnabledDefault`, `systemProvisioningStewardGrants`; real-data `OrganisationRepoTest.provisioningResolvesSteward`, `ownerAndProvisioningResolvesSteward` | 2 | Person Steward in enabled default organisation; system passed provisioning role on any tenant with no enabled-organisation condition. |
+| §11.1 #8 | `PlatformAuthoriserTest.defaultOrganisationPlatformRow`, `teamHeldOwnerRowDoesNotResolve`, `authenticationProfileStewardWinsOverSelfOwner`; real-data `OrganisationRepoTest.unrelatedPfmRoleIgnored`, `AuthenticationProfileRepoTest.enabledDefaultOrgAdminResolvesSteward` | 2 | Authoriser mocked (default-organisation repository stub returns `STEWARD` directly); repository query real-data. An enabled `PFM_AUTHENTICATION_PROFILE_ADMIN` caller in the default organisation resolves `STEWARD` even on their own `AuthenticationProfile`; a self caller without the elevated role resolves `OWNER`. |
+| §11.1 #9 | `PlatformAuthoriserTest.platformAdminRowOnlyInDefaultTenant`, `selfOwnerWhenNoSteward`; real-data `AuthenticationProfileRepoTest.enabledDefaultOrgAdminResolvesSteward`, `nonDefaultOrgResolvesNone` | 2 | Default-organisation row resolves only while the tenant is the default organisation and the default organisation is enabled; the repository aggregate returns `STEWARD` when the role holds and `OWNER` for a self target without it, and non-default/platform routing uses id equality without a repository call. |
 | §11.1 #10 | `AuthenticationProfileServiceTest.getRequiresReadFull`, `updatePersonalInformationWritesOnlyNormalFields` | 2 | — |
 | §11.1 #11 | `OrganisationServiceTest.settingsHydrationRequiresReadFull`, `getSettingRequiresRead`, `getSettingsKeysRequiresRead` | 2 | The settings hydration option requires full read; `getSetting`/`getSettings(keys)` stay `READ`. |
-| §11.1 #12 | `PlatformAuthoriserTest.systemSignInReads`, `PlatformAuthoriserTest.systemStateRead` | 2 | `ORG_ORGANISATION_OWNER` covers provider reads at `READ_FULL`; `ORG_ORGANISATION_MEMBER` covers `getSettings(keys)` at `READ`; `state()` is `READ_FULL`. |
+| §11.1 #12 | `PlatformAuthoriserTest.systemSignInReads`, `PlatformAuthoriserTest.systemStateRead` | 2 | `ORG_ORGANISATION_OWNER` covers provider reads at `READ_FULL`; `state()` is `READ_FULL`. Actual unchanged call sites: member branch calls `getSetting(HighlightFirstAuthenticationMethod)` (`READ`) and owner branch calls `getSettings(keys)` (`READ`) — the spec wording says member covers `getSettings(keys)`; recorded as issue I3. |
 | §11.1 #13 | `PlatformAuthoriserTest.bareSystemIdentityDenied`, `systemRoleMapping` | 2 | — |
 | §11.1 #14 | `SecurityHelpersTest.createOrganisationFlow` | 2 | The caller-entitlement part is a non-test (§11.2 #11). |
-| §11.1 #15 | `AuthenticationProfileServiceTest.firstSignInCreatesProfile`, `updatePersonalInformationWritesOnlyNormalFields` | 2 | The self relationship resolves from identifier equality before the record exists (Q2 decision). |
-| §11.1 #16 | `PlatformAuthoriserTest.userProfileSelfOwner`, `userProfileStewardAllGrants`, `systemUserAdmin`, `teamHeldUserAdminRowDoesNotResolve`, `userAdminScopedToOrganisation` | 2 | — |
+| §11.1 #15 | `AuthenticationProfileServiceTest.firstSignInCreatesProfile`, `updatePersonalInformationWritesOnlyNormalFields` | 2 | The self relationship resolves before the record exists: in the platform schema/non-default tenant by in-memory identifier equality, and in the default organisation by the repository query's `selfOwner` branch (no target `AuthenticationProfile` join). |
+| §11.1 #16 | `PlatformAuthoriserTest.userProfileSelfOwner`, `userProfileStewardAllGrants`, `systemUserAdmin`, `teamHeldUserAdminRowDoesNotResolve`, `userAdminScopedToOrganisation`; real-data `UserProfileRepoTest.ownerOrAdminResolvesSteward`, `ownerAndSelfResolvesSteward`, `selfResolvesOwner`, `teamHeldRoleIgnored` | 2 | Authoriser mocked; repository query real-data. |
 | §11.1 #17 | `OrganisationServiceTest.getHydrateOptionReadLevel` (Phase 1), `stateRequiresReadFull` (Phase 2) | 1 / 2 | Every option has `readRequiresFull = true` and `updateRequiresFull = false`; the existing `get(hydrate)` uses one `checkObjectPermission` at `READ_FULL` when any option has `readRequiresFull`, else `READ`; `ROLES(true, false)` is added in Phase 1. |
-| §11.1 #18 | `PlatformAuthoriserTest.disabledOrganisation`, `personProvisioningStewardOnDisabledOrganisation` | 2 | Person Owner/Affiliated deny; the system provisioning Steward remains; the §10.1 system-user conditions carry no enabled-organisation condition. |
+| §11.1 #18 | `PlatformAuthoriserTest.disabledOrganisation`, `personProvisioningStewardOnDisabledOrganisation`; real-data `OrganisationRepoTest.disabledOrganisationResolvesNone` | 2 | Person Owner/Affiliated/standard-user Steward resolve `NONE`; the system passed provisioning Steward remains; the §10.1 system-user conditions carry no enabled-organisation condition. |
 | §11.1 #19 | `OrganisationServiceTest.affiliatedSettingsPermissions` | 2 | Affiliated passes `getSetting`/`getSettings(keys)` at `READ` and fails `READ_FULL`. |
-| §11.1 #20 | `PlatformAuthoriserTest.disabledProfileResolvesNone` | 2 | — |
-| §11.1 #21 | Phase 1 review of annotation changes against §10.3; technical writer's static page | 1 | No generator or documentation test is in scope (F17, §12.4). |
+| §11.1 #20 | `PlatformAuthoriserTest.disabledProfileResolvesNone`; real-data `OrganisationRepoTest.disabledOrMissingCallerResolvesNone` | 2 | Authoriser mocked; repository query real-data. |
+| §11.1 #21 | Phase 1 review of annotation changes against §10.3; technical writer's static page | 1 | Includes `UserProfile.settings` (`read = FULL`, `update = NORMAL`); no generator or documentation test is in scope (F17, §12.4). |
+| §11.1 #22 | `PlatformAuthoriserTest.disabledAuthenticationProfileSelfOwner`, `SecurityHelpersTest.disabledProfileClaimSyncRefresh`, `AuthResourcesTest.disabledProfileLoginRejected` | 2 | Disabled `AuthenticationProfile` still resolves `OWNER` on self; claim sync refreshes; login endpoint rejects with 403/logout. |
+| §11.1 #23 | `PlatformAuthoriserTest.userProfileAffiliatedResolvesWithBothEnabled`; real-data `UserProfileRepoTest.enabledTargetAndCallerResolvesAffiliated` | 2 | Both `UserProfile` rows enabled in the enabled organisation; target disabled `AuthenticationProfile` does not remove it. |
+| §11.1 #24 | `PlatformAuthoriserTest.disabledUserProfileSelfAuthenticationProfileOwner`; real-data `AuthenticationProfileRepoTest` (`evaluateRelationship`: self with disabled/missing caller → `OWNER`) | 2 | Disabled caller `UserProfile` still resolves `OWNER` on own platform `AuthenticationProfile`: the default-organisation repository query evaluates `selfOwner` via the left outer join, and non-default/platform routing uses id equality. |
 | §11.2 #1 | `PlatformAuthoriserTest.nonePrincipalDenied` | 2 | — |
-| §11.2 #2 | `PlatformAuthoriserTest.affiliatedReadOnly` | 2 | — |
+| §11.2 #2 | `PlatformAuthoriserTest.affiliatedReadOnly`, `userProfileAffiliatedReadOnly` | 2 | — |
 | §11.2 #3 | `PlatformAuthoriserTest.absentPermissionDenied` | 2 | — |
 | §11.2 #4 | `PlatformAuthoriserTest.nullIdentifierNonCreateRejected` | 2 | — |
 | §11.2 #5 | `PlatformAuthoriserTest.failedCheckReturnsSecurityException` | 2 | — |
-| §11.2 #6 | `PlatformAuthoriserTest.teamHeldOwnerRowDoesNotResolve`, `teamHeldUserAdminRowDoesNotResolve` | 2 | Team holder rows are filtered out of every relationship query. |
-| §11.2 #7 | `PlatformAuthoriserTest.userAdminScopedToOrganisation` | 2 | Needs the second-schema fixture (risk R4). |
-| §11.2 #8 | `PlatformAuthoriserTest.nonDefaultOrganisationPlatformRowInert` | 2 | — |
-| §11.2 #9 | `PlatformAuthoriserTest.bareSystemIdentityDenied`, `systemProvisioningStewardGrants` | 2 | — |
+| §11.2 #6 | `PlatformAuthoriserTest.teamHeldOwnerRowDoesNotResolve`, `teamHeldUserAdminRowDoesNotResolve`; real-data `OrganisationRepoTest.teamHeldOwnerResolvesAffiliated`, `AuthenticationProfileRepoTest.teamHeldRoleResolvesNone`, `UserProfileRepoTest.teamHeldRoleIgnored` | 2 | Authoriser mocked; repository queries real-data and filter team rows. |
+| §11.2 #7 | `PlatformAuthoriserTest.userAdminScopedToOrganisation`; real-data `UserProfileRepoTest.crossOrganisationResolvesNone` | 2 | Repository cross-organisation test uses the real second-schema fixture (risk R2). |
+| §11.2 #8 | `PlatformAuthoriserTest.nonDefaultOrganisationPlatformRowInert`; real-data `OrganisationRepoTest.provisioningNonDefaultResolvesAffiliated`, `AuthenticationProfileRepoTest.nonDefaultOrgResolvesNone` | 2 | Authoriser mocked; repository query real-data. |
+| §11.2 #9 | `PlatformAuthoriserTest.bareSystemIdentityDenied`, `systemProvisioningStewardGrants` | 2 | `ConfigurationService` stubs set multi-organisation/self-provisioning flags `false` so conditional `Organisation.NONE` `CREATE` / `Organisation.OWNER` `DELETE` are absent. |
 | §11.2 #10 | `PlatformAuthoriserTest.systemRoleTenantScoped` | 2 | — |
 | §11.2 #11 | None — known gap (spec §12.2 I2) | — | Non-test; `createOrganisation` remains `internal` with its tracked `TODO`. |
 | §11.2 #12 | `PlatformAuthoriserTest.platformAdminRowOnlyInDefaultTenant` | 2 | F19/F20: no disable/delete operation exists to test. |
-| §11.2 #13 | `PlatformAuthoriserTest.noOrganisationTenantNoPlatformRole` | 2 | No organisation tenant (resolved tenant not a UUID): the default organisation's rows are not read and no organisation-context query runs; no API-group check is performed. |
-| §11.2 #14 | `PlatformAuthoriserTest.selfOwnerCannotCreateForAnotherIdentity` | 2 | — |
-| §11.2 #15 | `PlatformAuthoriserTest.stewardPassesDisabledMemberProfile` | 2 | Permission checks only; no management operation. |
-| §11.2 #16 | `PlatformAuthoriserTest.personProvisioningStewardOnDisabledOrganisation` | 2 | — |
-| §11.2 #17 | `PlatformAuthoriserTest.agentIdentityResolvesNone`, `userIdentityRolesInert` | 2 | — |
-| §11.2 #18 | `PlatformAuthoriserTest.systemMemberDeniedReadFull`, `systemOwnerDeniedCreateDelete` | 2 | — |
-| §11.2 #19 | `PlatformAuthoriserTest.systemPassedOrganisationRoles` | 2 | — |
-| §11.2 #20 | `PlatformAuthoriserTest.disabledOrganisation`, `systemProvisioningStewardGrants` | 2 | Person Owner/Affiliated deny; the system provisioning Steward remains; the §10.1 system-user conditions carry no enabled-organisation condition. |
-| §11.2 #21 | `PlatformAuthoriserTest.disabledProfileResolvesNone` | 2 | — |
+| §11.2 #13 | `PlatformAuthoriserTest.noOrganisationTenantNoPlatformRole` | 2 | Non-default tenant (string inequality against the `defaultOrganisationId` field, including platform schema): the default organisation's rows are not read and no organisation-context query runs; no API-group check is performed. |
+| §11.2 #14 | `PlatformAuthoriserTest.authenticationProfileStewardDeniedOnDisabledDefaultOrganisation`, `selfOwnerWhenNoSteward`; real-data `AuthenticationProfileRepoTest.disabledDefaultOrgResolvesNone` | 2 | Default-organisation `PFM_AUTHENTICATION_PROFILE_ADMIN` row does not resolve `STEWARD` when the default organisation is disabled: the repository aggregate's STEWARD branch requires `o.enabled = true`, so a self target resolves `OWNER` (never `STEWARD`) while another target identity resolves `NONE`. |
+| §11.2 #15 | `PlatformAuthoriserTest.selfOwnerCannotCreateForAnotherIdentity` | 2 | — |
+| §11.2 #16 | `PlatformAuthoriserTest.stewardPassesDisabledMemberProfile`; real-data `UserProfileRepoTest.disabledTargetWithStewardResolvesSteward` | 2 | Permission checks only; no management operation. |
+| §11.2 #17 | `PlatformAuthoriserTest.personProvisioningStewardOnDisabledOrganisation`, `systemProvisioningStewardGrants`; real-data `OrganisationRepoTest.disabledOrganisationResolvesNone` | 2 | Person Steward resolves `NONE` on a disabled organisation (enabled-organisation condition); a system context passing the provisioning role keeps `STEWARD`. |
+| §11.2 #18 | `PlatformAuthoriserTest.agentIdentityResolvesNone`, `userIdentityRolesInert` | 2 | — |
+| §11.2 #19 | `PlatformAuthoriserTest.systemMemberDeniedReadFull`, `systemOwnerDeniedCreateDelete` | 2 | `ConfigurationService` stubs set multi-organisation/self-provisioning flags `false` so conditional grants are absent. |
+| §11.2 #20 | `PlatformAuthoriserTest.systemPassedOrganisationRoles` | 2 | — |
+| §11.2 #21 | `PlatformAuthoriserTest.disabledOrganisation`, `systemProvisioningStewardGrants`; real-data `OrganisationRepoTest.disabledOrganisationResolvesNone` | 2 | Person Owner/standard-user Steward resolve `NONE` and deny; a system context passing the provisioning role keeps `STEWARD`. |
+| §11.2 #22 | `PlatformAuthoriserTest.disabledProfileResolvesNone`; real-data `OrganisationRepoTest.disabledOrMissingCallerResolvesNone` | 2 | Authoriser mocked; repository query real-data. |
+| §11.2 #23 | `PlatformAuthoriserTest.userProfileAffiliatedDeniedWhenNotEnabled`, `userProfileNoOrganisationTenant`; real-data `UserProfileRepoTest.disabledTargetNonStewardResolvesNone`, `disabledOrgOrCallerResolvesNone` | 2 | Either `UserProfile` disabled, organisation disabled, or no organisation tenant resolves `NONE`; the no-organisation-tenant case stubs `tenantResolver.isRoot` true and verifies the repository is not called. |
+| §11.2 #24 | `PlatformAuthoriserTest.userProfileAffiliatedCrossOrganisation`; real-data `UserProfileRepoTest.crossOrganisationResolvesNone` | 2 | Repository cross-organisation test uses the real second-schema fixture (risk R2). |
 
 **Supporting tests not in §11.** Phase 1: `OrganisationRoleTest` (converter code
 mapping and grant-tuple equality), `UserProfileTest` (empty settings key
 structure and fixture persistence), `OrganisationRolePersistenceTest`,
 `GeneratedOrganisationSchemaTest`, `OrganisationServiceTest.getHydrateOptionReadLevel`
-and `OrganisationServiceTest.createHandlesSuppliedRoles`. Phase 2: the
-conditional-grant composition test for §10.2.1 footnotes with the test profile's
-multi-organisation/self-provisioning flags. These map to spec §6.2, §6.2.2,
-§10.2.1 and §10.3, not to a §11 scenario.
+and `OrganisationServiceTest.createHandlesSuppliedRoles`. Phase 2:
+`PlatformAuthoriserTest` mocked `getRoles()` coverage — every denial/no-access
+path (system identity, root/no-organisation tenant, missing caller id,
+`NOT_CREATED`/`NOT_INITIALISED`/`DISABLED`/`ERROR` state, failed
+`getOrganisationState`, empty `getRolesHeld` result) expects a failed `Uni`
+carrying the common `SecurityException` (403), never `emptySet()`; allowed
+cases assert the effective role sets from stubbed rows (`{member}` no-roles
+result, individual owner → `{member, owner, user_admin}`, `ORG_USER_ADMIN` →
+`{member, user_admin}`, PFM roles when present); `DISABLED`/`ERROR`/state-call
+failure assert loud JBoss Logging warnings while
+`NOT_CREATED`/`NOT_INITIALISED` assert silent failure;
+real-data `OrganisationRepoTest` `getRolesHeld` coverage — no-role sentinel
+`[ORG_ORGANISATION_MEMBER]`, individual owner and `ORG_USER_ADMIN` rows, PFM
+roles in enabled default organisation and ignored in non-default organisation,
+`PFM_PLATFORM_ADMIN` not returned, team-held roles excluded, disabled
+organisation / missing or disabled caller → empty list;
+`PlatformAuthoriserTest.authenticationProfileAffiliatedHasNoPermissions`
+asserts the AuthenticationProfile map’s `AFFILIATED` set is empty / the §10.2.2
+rows; `PlatformAuthoriserTest.authenticationProfileStewardWinsOverSelfOwner` and
+`selfOwnerWhenNoSteward` cover the default-organisation `STEWARD`-over-self
+precedence and the self-`OWNER` result without the elevated role; and the
+conditional-grant composition tests cover both `true` and `false`
+`ConfigurationService` stub states for the §10.2.1 footnotes.
+These map to spec §6.2, §6.2.2, §10.2.1 and §10.3, not to a §11 scenario.
 
 **Cross-phase checks.** Phase 1 leaves all existing tests passing and its
 generated schema contains the new organisation tables; Phase 2 runs the full
@@ -1009,11 +1446,9 @@ and the unpopulated `UserProfile` cases use fixtures only.
 
 | # | Risk | Impact if it occurs | Probability | Impact |
 | --- | --- | --- | --- | --- |
-| R1 | The cross-schema entity joins in `AuthenticationProfile.relationshipInOrganisation` (platform `AuthenticationProfile` with tenant `Organisation`/`UserProfile`) may be rejected or translate unexpectedly under Hibernate Reactive with the tenant schema placeholder. | The authentication-profile relationship query fails at startup or in a request; tests fail. | Medium | High |
-| R2 | Named queries returning a scalar `CASE` string and binding converted `Role`/`RoleHolderType` parameters could fail Hibernate query validation on a dialect/version. | Query cannot be created; the authoriser cannot resolve the relationship. | Low | High |
-| R3 | Fixing the test `ID_ATTRIBUTE_ON_BEHALF_OF` to a `Principal` moves existing service tests from the legacy standard branch to the system branch; any existing test that relied on the old path could change outcome. | Existing tests fail or need fixture adjustment before Phase 2 is green. | Medium | Medium |
-| R4 | Scenario §11.2 #7 needs a second organisation schema in tests; `WithDatabaseProfile` migrates only the default organisation, so the test fixture must create and migrate a second schema. | Cross-organisation coverage is missing or the fixture is complex/slow. | Medium | Medium |
-| R5 | Regenerating the schema at the current application version overwrites the build-output `V1.0.0` script; if a release classpath already carries a `V1.0.0` migration, Flyway rejects the duplicate version until the build and release team advances the version (ADR-0067). | Release build cannot apply the generated migration until the version is bumped by the owning team. | Medium | Medium |
+| R1 | Fixing the test `ID_ATTRIBUTE_ON_BEHALF_OF` to a `Principal` moves existing service tests from the legacy standard branch to the system branch; any existing test that relied on the old path could change outcome. | Existing tests fail or need fixture adjustment before Phase 2 is green. | Medium | Medium |
+| R2 | Scenario §11.2 #7 (and #24) needs a second organisation schema in the real-data repository tests (`UserProfileRepoTest.crossOrganisationResolvesNone`); `WithDatabaseProfile` migrates only the default organisation, so the repository test fixture must create and migrate a second schema. | Cross-organisation coverage is missing or the fixture is complex/slow. | Medium | Medium |
+| R3 | Regenerating the schema at the current application version overwrites the build-output `V1.0.0` script; if a release classpath already carries a `V1.0.0` migration, Flyway rejects the duplicate version until the build and release team advances the version (ADR-0067). | Release build cannot apply the generated migration until the version is bumped by the owning team. | Medium | Medium |
 
 ### 4.2 Issues
 
@@ -1021,6 +1456,7 @@ and the unpopulated `UserProfile` cases use fixtures only.
 | --- | --- | --- | --- |
 | I1 | At baseline the test augmentor sets `ID_ATTRIBUTE_ON_BEHALF_OF` to a `SecurityIdentity` rather than a `Principal`, so `isCurrentUserSystem()` is false for `@TestSecurityRoles` system identities; existing tests pass only because the legacy authoriser's standard branch reads `SecurityIdentity.roles`. Phase 1/2 test support must fix the marker. | System tests take the standard branch and fail once the standard branch stops reading `SecurityIdentity.roles`. | Medium |
 | I2 | At baseline `ControlRoomTest.resetData()` names the platform index table `identity_provider_index`, while the entity table is `idpindex`; its cleanup is silently skipped. Phase 2 test support fixes the name while adding the new tables. | Stale platform index rows may leak between tests once tests assert relationship rows. | Low |
+| I3 | The Approved spec §11.1 #12 wording says `ORG_ORGANISATION_MEMBER` covers `getSettings(keys)`, while the unchanged code calls `getSetting(HighlightFirstAuthenticationMethod)` in the member branch and `getSettings(keys)` in the owner branch; no spec text is edited here. | Spec wording does not match the unchanged call sites; tests cover the actual `getSetting`/`getSettings(keys)` calls rather than a nonexistent member-branch call, and the discrepancy is flagged for the user. | Low |
 
 ### 4.3 Open questions
 
