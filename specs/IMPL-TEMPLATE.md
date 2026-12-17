@@ -53,11 +53,13 @@ it.>
 
 ## 2 · Phases
 
-<The phases in order. Each phase is self-contained and repeats the sections
-below, so it can be built and reviewed without cross-reading the others. Each
-subsection in a phase should infer the contents of the next. I.e. a scope infers
-a screen, a screen requires infers frontend change, a frontend change infers an
-API/resource change etc.>
+<The phases in order. Each phase is self-contained and repeats the template
+sections below — not the spec's condition tables — so it can be built and
+reviewed without cross-reading the others; keep each behaviour in the method
+description that implements it and reference the spec. Each subsection in a
+phase should infer the contents of the next. I.e. a scope infers a screen, a
+screen requires infers frontend change, a frontend change infers an API/resource
+change etc.>
 
 ### Phase 1 — <name>
 

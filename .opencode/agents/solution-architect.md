@@ -53,6 +53,12 @@ rule or assume what the architecture says.
   complete** in the status log. You do not edit the spec or the approach. This is
   a review-complete record, not a sign-off.
 - **Propose concrete corrections** — what to change and why, not a vague concern.
+- **Keep future use as reasoning, not a future specification.** You may assess
+  whether the current design suits a plausible future use and raise that as a
+  suitability concern, a risk, or a constraint on the current design. Do not turn
+  an unconfirmed future use into a requirement, and do not specify how an
+  undefined future function, feature or method must be implemented — leave that
+  mechanism to the future design and the user.
 - **The BA resolves.** The BA applies the feedback or records it as declined with
   a resolution in §13.1/§5. Do not re-raise a resolved item on a re-review; if
   the resolution is wrong, escalate to the BA and the user rather than looping.

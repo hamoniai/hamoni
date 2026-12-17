@@ -93,9 +93,10 @@ be **complete and reviewed before** the implementation approach is written.
   `specs/NNNN-<Title>-screens/` when the feature needs them, and hands back the
   **screen summary** for the spec and the approach.
 - **The technical planner writes the implementation approach** from an Approved
-  spec and complete screens. The BA manages the approach's status: `Draft` →
-  `Ready for review` → `Architect review complete` → `Approved`; the build lead
-  then sets `Not built`.
+  spec and complete screens; the planner owns the approach content. The BA
+  manages the approach's header, status log and §5 architecture review record:
+  `Draft` → `Ready for review` → `Architect review complete` → `Approved`; the
+  build lead then sets `Not built`.
 - **The solution architect reviews both the spec and the implementation approach**
   at their `Ready for review` stage. It gives its feedback to the BA, who records
   **Architect review complete** and the feedback; it does **not** edit the spec or
@@ -183,6 +184,10 @@ The templates define their own sections. This README only says how to fill them:
 - **Requirements are numbered.** Functional requirements `F1`, `F2`, …;
   non-functional `N1`, `N2`, …; continuous and stable. Do not state withdrawn
   requirements.
+- **Test layering.** Real-data repository tests are for custom or non-trivial
+  queries where the query itself is the behaviour under test; standard repository
+  methods do not need dedicated tests there. Authoriser and security tests mock
+  their collaborators (CODING-STANDARDS §16).
 - **Risks, issues and open questions** are separate subsections, each a numbered
   table. An open question is undefined; a risk is something that might happen; an
   issue has already happened or definitely will. Close open questions before

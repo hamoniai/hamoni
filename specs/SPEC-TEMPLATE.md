@@ -20,9 +20,10 @@ the git history, not here.
 **Filling this template.** The spec defines only what changes. Do not restate
 behaviour, fields, methods or rules that are unchanged, unless something in the
 feature could otherwise assume them in scope (for example a refactor of the
-class). Use the most precise form for each item. The requirements are for the
-originator of the requirement; the other sections elaborate the design and
-implications for the technical planner.
+class). State each changed rule once, in its authoritative table or section, and
+reference it elsewhere rather than repeating it. Use the most precise documentation form for
+each item. The requirements are for the originator of the requirement; the other
+sections elaborate the design and implications for the technical planner.
 
 ## 1 · Feature summary
 
