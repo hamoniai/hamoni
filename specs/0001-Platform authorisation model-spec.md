@@ -41,6 +41,10 @@ reason for a change is in the git history, not here.
 | 2026-12-16 17:24 | Ready for review | Technical Business Analyst |
 | 2026-12-16 17:32 | Architect review complete | Solution Architect |
 | 2026-12-16 17:47 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-17 10:30 | Draft | Tim Hurman <tim.hurman@hamoni.ai> |
+| 2026-12-17 10:30 | Ready for review | Technical Business Analyst |
+| 2026-12-17 10:34 | Architect review complete | Solution Architect |
+| 2026-12-17 10:36 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
 
 > **Re-opened 2026-12-03** for the post-approval review: baseline metadata, the
 > generic role structure, cache-key references, the creation path, the governing
@@ -108,6 +112,14 @@ reason for a change is in the git history, not here.
 > future multi-organisation management services are recorded in §4.6 and §12.4.
 
 > **Approved 2026-12-16 17:47** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
+> sealing.
+
+> **Re-opened 2026-12-17 10:30** to record the effective roles for the
+> Organisation Steward and AuthenticationProfile Steward rows in §10.1
+> (`organisation_provisioning` and `authentication_profile_admin`). No other
+> requirement changes.
+
+> **Approved 2026-12-17 10:36** by Tim Hurman <tim.hurman@hamoni.ai>. The spec is
 > sealing.
 
 ## 1 · Feature summary
@@ -738,13 +750,13 @@ is generated from the entity annotations.
 
 | Object Type | Relationship | System user condition | Standard user condition | Effective role from `getRoles` |
 | --- | --- | --- | --- | --- |
-| Organisation | Steward | `SecurityIdentity.roles` contains `PFM_ORGANISATION_PROVISIONING` | `PFM_ORGANISATION_PROVISIONING` in the default organisation's role table, only when the current tenant is the default organisation, the default organisation is enabled, with an enabled `UserProfile` in the default organisation | — |
+| Organisation | Steward | `SecurityIdentity.roles` contains `PFM_ORGANISATION_PROVISIONING` | `PFM_ORGANISATION_PROVISIONING` in the default organisation's role table, only when the current tenant is the default organisation, the default organisation is enabled, with an enabled `UserProfile` in the default organisation | `organisation_provisioning` |
 | Organisation | Owner | `SecurityIdentity.roles` contains `ORG_ORGANISATION_OWNER` | An individual owner in the organisation's role table, with an enabled `UserProfile`, in an enabled organisation | `organisation_owner` |
 | Organisation | Affiliated | `SecurityIdentity.roles` contains `ORG_ORGANISATION_MEMBER` | An enabled `UserProfile` entry, in an enabled organisation | `organisation_member` |
 | Team — out of scope, design evidence | Steward | — | Owner in the organisation's role table, in an enabled organisation, with an enabled `UserProfile` | — |
 | Team — out of scope, design evidence | Owner | — | Owner in the team's role table, team is enabled, in an enabled organisation, with an enabled `UserProfile` | `team_manager` (`ORG_TEAM_MANAGER`) |
 | Team — out of scope, design evidence | Affiliated | — | Member in the team's role table, team is enabled, in an enabled organisation, with an enabled `UserProfile` | — |
-| AuthenticationProfile | Steward | `SecurityIdentity.roles` contains `PFM_AUTHENTICATION_PROFILE_ADMIN` | `PFM_AUTHENTICATION_PROFILE_ADMIN` in the default organisation's role table, only when the current tenant is the default organisation, the default organisation is enabled, with an enabled `UserProfile` in the default organisation | — |
+| AuthenticationProfile | Steward | `SecurityIdentity.roles` contains `PFM_AUTHENTICATION_PROFILE_ADMIN` | `PFM_AUTHENTICATION_PROFILE_ADMIN` in the default organisation's role table, only when the current tenant is the default organisation, the default organisation is enabled, with an enabled `UserProfile` in the default organisation | `authentication_profile_admin` |
 | AuthenticationProfile | Owner | — | The record's OIDC issuer and subject match the caller | — |
 | UserProfile | Steward | `SecurityIdentity.roles` contains `ORG_USER_ADMIN` | An individual owner or an individual `ORG_USER_ADMIN` holder in the same organisation (with an enabled `UserProfile`, in an enabled organisation) | `organisation_user_admin` |
 | UserProfile | Owner | — | Self (the requested identifier equals the caller's identity), with an enabled `UserProfile`, in an enabled organisation | — |
@@ -766,9 +778,11 @@ is generated from the entity annotations.
 - The **effective role** column is the `getRoles()` presentation projection; it is
   never an authorisation input, is not a stored grant and does not change this
   table. The names are the `Role` serial codes (`@SerialName`); the enum constants
-  are `ORG_ORGANISATION_OWNER`, `ORG_ORGANISATION_MEMBER`, `ORG_TEAM_MANAGER` and
-  `ORG_USER_ADMIN`, with the serial codes `organisation_owner`,
-  `organisation_member`, `team_manager` and `organisation_user_admin`. Every one is
+  are `ORG_ORGANISATION_OWNER`, `ORG_ORGANISATION_MEMBER`, `ORG_TEAM_MANAGER`,
+  `ORG_USER_ADMIN`, `PFM_ORGANISATION_PROVISIONING` and
+  `PFM_AUTHENTICATION_PROFILE_ADMIN`, with the serial codes `organisation_owner`,
+  `organisation_member`, `team_manager`, `organisation_user_admin`,
+  `organisation_provisioning` and `authentication_profile_admin`. Every one is
   presented by `getRoles()` when its conditions hold, `ORG_USER_ADMIN` included. A
   role row stores the serial code (§6.2.2).
 - A `PFM_*` row on a non-default organisation confers nothing; a `PFM_*` row on the
