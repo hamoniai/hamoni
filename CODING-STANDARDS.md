@@ -336,7 +336,9 @@ Do not:
 - **Equality uses the technical identifier.** A Hamoni object has **no user-facing
   business key** — a team is *named* for people, but names are not unique — so
   `equals` and `hashCode` compare the technical `UUID`, never a name, label or
-  other display field.
+  other display field. A keyless `@ElementCollection` row is the documented
+  exception: it has no technical identifier and uses its natural key as its
+  identity.
 - **Equality is implemented from the technical identifier** using
   `Objects.hash(id)` and the inline equality form.
 - **Money and other decimals are `BigDecimal`** — never a binary floating-point
@@ -352,6 +354,8 @@ Do not:
 - **Every persisted settings key has both mappings.** A JPA converter maps the
   key to its stable storage code and a Kotlin serializer maps it to the same code
   on the interface. The two representations must not drift.
+- **Attribute-scope annotations use `@field:` placement.** Annotate the backing
+  field (`@field:AttributeScope(...)`).
 - **Write-only values are explicit.** A value accepted on input but never
   returned — such as a client secret — is not persisted and is marked write-only
   on the interface.

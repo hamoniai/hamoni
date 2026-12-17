@@ -425,6 +425,9 @@ either way it is a job, not a request path.
 These apply unless a decision says otherwise, and refine `CODING-STANDARDS.md`
 §9 and §10:
 
+- **All database operations use `SessionOperations` stateless sessions or
+  transactions only.** The session and transaction rules are in
+  `CODING-STANDARDS.md` §10.
 - **Identifiers are `java.util.UUID`**, generated at the boundary; the database
   stores the native UUID type and the interface presents a string (OpenAPI and
   TypeScript have no UUID type). A **business key** is rare and is never the
