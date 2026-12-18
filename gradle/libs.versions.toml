@@ -1,6 +1,6 @@
 [versions]
 docs-antora = "1.0.0"
-kotlin-core = "2.4.21"
+kotlin-core = "2.5.0"
 kotlin-serialization = "1.12.0" # Needs to match the serialization-json dependency in the quarkus bom
 platform-java = "25"
 platform-quarkus = "4.0.1"
