@@ -336,9 +336,10 @@ Do not:
 - **Equality uses the technical identifier.** A Hamoni object has **no user-facing
   business key** — a team is *named* for people, but names are not unique — so
   `equals` and `hashCode` compare the technical `UUID`, never a name, label or
-  other display field. A keyless `@ElementCollection` row is the documented
-  exception: it has no technical identifier and uses its natural key as its
-  identity.
+  other display field.
+- **An `@ElementCollection` row uses its compound business key for equality.** It
+  has no technical identifier, so `equals` and `hashCode` use its compound
+  business key — never a display field.
 - **Equality is implemented from the technical identifier** using
   `Objects.hash(id)` and the inline equality form.
 - **Money and other decimals are `BigDecimal`** — never a binary floating-point
@@ -436,16 +437,39 @@ Do not:
   main type (ADR-0059). The projection constructor may use `!!` because the
   persisted source column is non-null.
 - **Every data object carries its JPA annotations.** Projections do not.
+- **Enums have two presentations depending on the code representation.**
+  - **True enums (`enum class`)** are stored by their constant name with
+    `@Enumerated(EnumType.STRING)` — never by ordinal, never through a converter.
+    `@SerialName` is the wire representation only; the interface lists the valid
+    wire values through a Swagger annotation.
+  - **Sealed classes** are represented by a serialised string value obtained from
+    the JPA converter. The database representation and wire representation may
+    differ.
 - **Use the correct transient annotation:**
   - `jakarta.persistence.Transient` — not stored, still serialised;
   - `kotlinx.serialization.Transient` — stored, not serialised.
 - **An `@ElementCollection` target must have at least one persistent field.** An
   empty `@Embeddable` cannot be mapped; stop and ask rather than adding a
   placeholder column.
+- **An embedded collection is plural, its foreign key plural and its unique
+  constraint singular.** The field is plural (`items`). Its foreign-key
+  constraint is `fk_<owner>_<items>` (for an `example` owner's `items`,
+  `fk_example_items`). The unique constraint, if used, is `uk_<owner>_<item>`
+  (for the same example, `uk_example_item`), because it enforces uniqueness of
+  one item.
+- **A unique constraint creates an index; be deliberate about adding another.**
+  Where possible, rely on the unique constraint's index alone to enforce
+  uniqueness and serve the lookup, ordering its columns for how the table is
+  queried (equality columns first, trailing in-list last) and commenting any
+  non-obvious ordering at the constraint. Add a separate index only when the
+  query needs different columns or ordering; do not create an index and a unique
+  constraint out of habit.
 - **Prefer a unidirectional association** when the child never needs to navigate
   to the parent. Do not add `mappedBy` or a back-reference without that need.
 - **Promote a sub-component to an entity** when it must be queried or managed
   independently; otherwise keep it embeddable.
+- **An embeddable owned by one aggregate lives in the aggregate's entity file**,
+  beside the entity that owns it.
 
 ## 11. Interface
 

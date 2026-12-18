@@ -442,10 +442,6 @@ These apply unless a decision says otherwise, and refine `CODING-STANDARDS.md`
 - **Timestamps** are `java.time.Instant` in **Coordinated Universal Time**.
 - **Money and other decimals are `BigDecimal`** (precision 15, scale 5), never a
   binary floating-point type; money carries an explicit currency.
-- **Booleans** are booleans. **Enumerated states** are stored as a constrained
-  string; the holding entity's serialisation rule maps the value to the sealed
-  domain type, and the interface lists the valid values through a Swagger
-  annotation.
 - **Optimistic locking** guards aggregates that can be edited concurrently; a
   conflict surfaces as a **domain outcome** (a `409`), never a server error.
 - **Transactions** are explicit and short; **no remote call sits inside one**
