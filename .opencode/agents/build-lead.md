@@ -1,6 +1,16 @@
 ---
 description: Build Lead — coordinates the build team (backend developer, frontend developer, technical writer and quality control) through the phased implementation of an approved feature. Reports to the user; can run as the main agent or a subagent, and never writes code itself.
 mode: primary
+permissions:
+  - action: edit
+    resource: "specs/**"
+    effect: allow
+  - action: edit
+    resource: ".opencode/agents/**"
+    effect: allow
+  - action: edit
+    resource: "*.md"
+    effect: allow
 ---
 
 # Role
