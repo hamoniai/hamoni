@@ -18,6 +18,8 @@
 package ai.hamoni.control_room
 
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import org.eclipse.microprofile.openapi.annotations.media.Schema
 
 /*
  * Control room specific constants
@@ -33,6 +35,20 @@ const val LANDING_PATH = "/"
  * However, there are a few standard roles that override those access permissions
  */
 
+@Schema(
+    enumeration = [
+        "organisation_owner",
+        "organisation_member",
+        "organisation_user_admin",
+        "process_owner",
+        "project_owner",
+        "team_manager",
+        "authentication_profile_admin",
+        "platform_admin",
+        "organisation_provisioning",
+    ]
+)
+@Serializable
 enum class Role {
     /**
      * Obtained by being the organisation owner, by being a member of a team nominated to be the organisation admins.
@@ -60,6 +76,15 @@ enum class Role {
      */
     @SerialName("organisation_member")
     ORG_ORGANISATION_MEMBER,
+
+    /**
+     * Delegated administrator of the organisation's user profiles. Obtained by an individual role grant in the
+     * organisation's role table, or passed to a system identity.
+     *
+     * Scope: organisation
+     */
+    @SerialName("organisation_user_admin")
+    ORG_USER_ADMIN,
 
     /**
      * This is a dynamic role obtained by being the owner of one or more processes. It does not dictate process access,

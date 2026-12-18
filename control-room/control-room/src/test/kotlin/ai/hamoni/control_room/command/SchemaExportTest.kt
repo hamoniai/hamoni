@@ -17,6 +17,7 @@
  */
 package ai.hamoni.control_room.command
 
+import ai.hamoni.control_room.Role
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -138,6 +139,71 @@ class SchemaExportServiceTest {
         assertThat(properties["${AvailableSettings.JAKARTA_HBM2DDL_DATABASE_ACTION}.orm"]).isEqualTo(Action.NONE)
         assertThat(properties["${AvailableSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION}.orm"]).isEqualTo(Action.CREATE_ONLY)
     }
+}
+
+/**
+ * Checks the generated organisation schema contains the role and user profile structures.
+ */
+class GeneratedOrganisationSchemaTest {
+    @Test
+    fun `the generated organisation schema contains the role and user profile structures`() {
+        // When / Then
+        listOf("h2", "mariadb").forEach { database ->
+            val schema = normalise(schemaScript("organisation", database))
+            val roleTable = tableDefinition(schema, "organisation_role")
+            val userProfileTable = tableDefinition(schema, "user_profile")
+
+            assertThat(schema).contains("create table organisation_role (")
+            assertThat(schema).contains("create table user_profile (")
+            assertThat(schema).contains("create table user_profile_setting (")
+            assertThat(schema).contains(
+                "uk_organisation_role unique (organisation_id, holder_type, holder_id, role)"
+            )
+            assertThat(schema).doesNotContain("idx_organisation_role_holder")
+            assertThat(schema)
+                .contains("fk_organisation_roles foreign key (organisation_id) references organisation")
+            assertThat(schema).contains("uk_user_profile_setting unique (user_profile_id, key)")
+            assertThat(schema)
+                .contains("fk_user_profile_settings foreign key (user_profile_id) references user_profile")
+            assertThat(enumValues(roleTable, "holder_type")).containsExactlyInAnyOrder("individual", "team")
+            assertThat(enumValues(roleTable, "role"))
+                .containsExactlyInAnyOrderElementsOf(Role.entries.map { it.name.lowercase() })
+            assertThat(Regex("(?i)\\bid\\b").containsMatchIn(roleTable)).isFalse()
+            assertThat(schema).doesNotContain("on delete cascade")
+            assertThat(userProfileTable).contains("primary key (id)")
+
+            val platformSchema = normalise(schemaScript("platform", database))
+            assertThat(platformSchema).doesNotContain("create table organisation_role")
+            assertThat(platformSchema).doesNotContain("create table user_profile")
+            assertThat(platformSchema).doesNotContain("create table user_profile_setting")
+        }
+    }
+
+    private fun tableDefinition(schema: String, table: String): String =
+        Regex("create table $table \\((.*?)\\)\\s*(?:comment=|engine=|;)")
+            .find(schema)?.groupValues?.get(1)
+            ?: error("Table $table not found in schema")
+
+    private fun enumValues(schema: String, column: String): List<String> =
+        Regex("$column enum \\(([^)]*)\\)")
+            .find(schema)?.groupValues?.get(1)
+            ?.split(",")
+            ?.map { it.trim().trim('\'') }
+            ?: error("Enum values for column $column not found in schema")
+
+    private fun schemaScript(scope: String, database: String): String {
+        val directory = Path.of("build", "generated", "schema", scope, database)
+        val scripts = directory.toFile().listFiles { file -> file.extension == "sql" }.orEmpty()
+        val script = scripts.singleOrNull() ?: error("Expected one generated SQL script in $directory")
+        return script.readText()
+    }
+
+    private fun normalise(schema: String): String =
+        schema
+            .replace("\"", "")
+            .replace("`", "")
+            .lowercase()
+            .replace(Regex("\\s+"), " ")
 }
 
 /**

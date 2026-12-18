@@ -95,3 +95,57 @@ class JsonSchemaExportServiceTest {
             .isEqualTo("email")
     }
 }
+
+/**
+ * Guards the stable enum codes published by the generated organisation schemas.
+ */
+class GeneratedOrganisationImportSchemaTest {
+    private val stableRoleCodes = listOf(
+        "organisation_owner",
+        "organisation_member",
+        "organisation_user_admin",
+        "process_owner",
+        "project_owner",
+        "team_manager",
+        "authentication_profile_admin",
+        "platform_admin",
+        "organisation_provisioning",
+    )
+    private val stableHolderTypeCodes = listOf("individual", "team")
+
+    @Test
+    fun `the generated import schema publishes the stable role enum codes`() {
+        // Given
+        val schema = readJson("organisation-import.schema.json")
+        val definitions = schema["\$defs"]?.jsonObject
+
+        // When / Then
+        assertThat(definitions?.get("Role")?.jsonObject?.get("enum")?.jsonArray?.map { it.jsonPrimitive.content })
+            .containsExactlyElementsOf(stableRoleCodes)
+        assertThat(
+            definitions?.get("RoleHolderType")?.jsonObject?.get("enum")?.jsonArray?.map { it.jsonPrimitive.content }
+        ).containsExactlyElementsOf(stableHolderTypeCodes)
+    }
+
+    @Test
+    fun `the generated OpenAPI documents publish the stable role enum codes`() {
+        // Given
+        val documents = listOf("org/openapi-org.json", "openapi.json")
+
+        // When / Then
+        documents.forEach { path ->
+            val schemas = readJson(path)["components"]?.jsonObject?.get("schemas")?.jsonObject
+
+            assertThat(schemas?.get("Role")?.jsonObject?.get("enum")?.jsonArray?.map { it.jsonPrimitive.content })
+                .containsExactlyElementsOf(stableRoleCodes)
+            assertThat(
+                schemas?.get("RoleHolderType")?.jsonObject?.get("enum")?.jsonArray?.map { it.jsonPrimitive.content }
+            ).containsExactlyElementsOf(stableHolderTypeCodes)
+        }
+    }
+
+    private fun readJson(path: String): JsonObject =
+        Json.parseToJsonElement(
+            Path.of("build", "generated", "json", path).toFile().readText()
+        ).jsonObject
+}

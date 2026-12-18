@@ -23,12 +23,14 @@ import ai.hamoni.common.core.annotation.AccessScope
 import ai.hamoni.common.core.annotation.AttributeScope
 import ai.hamoni.common.platform.serialization.InstantIso8601Serializer
 import ai.hamoni.common.platform.serialization.UUIDSerializer
+import ai.hamoni.control_room.Role
 import jakarta.persistence.Column
 import jakarta.persistence.Id
 import jakarta.persistence.MappedSuperclass
 import jakarta.persistence.Version
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.builtins.ListSerializer
@@ -62,6 +64,7 @@ import java.util.UUID
 @MappedSuperclass
 @Serializable
 abstract class AutoKeyedEntity : io.quarkus.data.hibernate.RecordEntity.Reactive.CustomId {
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
     @Column(name = "id", nullable = false, updatable = false, unique = true, comment = "The object identifier")
     @Id
     @Schema(readOnly = true)
@@ -102,7 +105,7 @@ abstract class AutoKeyedEntity : io.quarkus.data.hibernate.RecordEntity.Reactive
 @MappedSuperclass
 @Serializable
 abstract class KeyedEntity : io.quarkus.data.hibernate.RecordEntity.Reactive.CustomId {
-    @AttributeScope(update = AccessScope.NEVER)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
     @Column(name = "id", nullable = false, updatable = false, unique = true, comment = "The object identifier")
     @Id
     @Schema(readOnly = true)
@@ -155,6 +158,41 @@ abstract class CommonCollection {
     @Serializable(with = InstantIso8601Serializer::class)
     @UpdateTimestamp
     var updated: Instant? = null
+}
+
+/**
+ * An object that owns a collection of role grants.
+ */
+interface RoleEntity<T : RoleHolderEntity> {
+    var roles: MutableSet<T>
+}
+
+/**
+ * A role grant row held in a [RoleEntity]'s collection.
+ */
+interface RoleHolderEntity {
+    var role: Role
+    var holderId: UUID
+    var holderType: RoleHolderType
+}
+
+/**
+ * The kind of holder a role grant applies to.
+ */
+@Schema(enumeration = ["individual", "team"])
+@Serializable
+enum class RoleHolderType {
+    /**
+     * An individual person, identified by the identity identifier.
+     */
+    @SerialName("individual")
+    INDIVIDUAL,
+
+    /**
+     * A delegate team, identified by the team identifier.
+     */
+    @SerialName("team")
+    TEAM,
 }
 
 /**

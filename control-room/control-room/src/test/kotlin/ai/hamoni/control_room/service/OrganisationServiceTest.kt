@@ -19,21 +19,31 @@ package ai.hamoni.control_room.service
 
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.control_room.ControlRoomTest
+import ai.hamoni.control_room.PlatformAuthoriser
 import ai.hamoni.control_room.Role
 import ai.hamoni.control_room.TestSecurityRoles
 import ai.hamoni.control_room.TestTenant
 import ai.hamoni.control_room.WithDatabaseProfile
+import ai.hamoni.control_room.data.IdentityProviderIndex
 import ai.hamoni.control_room.data.Organisation
+import ai.hamoni.control_room.data.OrganisationHydration
 import ai.hamoni.control_room.data.OrganisationIdentityProvider
+import ai.hamoni.control_room.data.OrganisationRole
 import ai.hamoni.control_room.data.OrganisationSetting
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
+import ai.hamoni.control_room.data.RoleHolderType
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
 import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.quarkus.test.security.TestSecurity
 import io.quarkus.test.vertx.RunOnVertxContext
 import io.quarkus.test.vertx.UniAsserter
+import io.smallrye.mutiny.Uni
 import jakarta.inject.Inject
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -353,6 +363,103 @@ class OrganisationServiceTest : ControlRoomTest() {
         // Then
         asserter.assertThat(supplier) { state ->
             assertThat(state).isEqualTo(OrganisationState.ERROR)
+        }
+    }
+
+    @Test
+    @DisplayName("create/authorised: store the supplied roles and restore the supplied collections")
+    @TestSecurity
+    @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
+    @RunOnVertxContext
+    fun createHandlesSuppliedRoles(asserter: UniAsserter) {
+        // Given
+        val holderId = UUID.randomUUID()
+        val ownerRole = OrganisationRole(
+            role = Role.ORG_ORGANISATION_OWNER,
+            holderId = holderId,
+            holderType = RoleHolderType.INDIVIDUAL,
+        )
+        val organisation = organisation().apply {
+            identityProviders = mutableListOf(provider())
+            roles = mutableSetOf(ownerRole)
+        }
+
+        // When
+        val supplier = {
+            service.create(organisation)
+                .onItem().transformToUni { created ->
+                    service.get(setOf(OrganisationHydration.ROLES))
+                        .onItem().transform { hydrated -> created to hydrated }
+                }
+        }
+
+        // Then
+        asserter.assertThat(supplier) { (created, hydrated) ->
+            assertThat(created.roles).containsExactly(ownerRole)
+            assertThat(created.identityProviders).hasSize(1)
+            assertThat(created.identityProviders.single().id).isNotNull()
+            assertThat(hydrated.roles).hasSize(1)
+            val stored = hydrated.roles.single()
+            assertThat(stored.role).isEqualTo(Role.ORG_ORGANISATION_OWNER)
+            assertThat(stored.holderId).isEqualTo(holderId)
+            assertThat(stored.holderType).isEqualTo(RoleHolderType.INDIVIDUAL)
+            assertThat(stored.created).isEqualTo(hydrated.created)
+            assertThat(stored.updated).isEqualTo(hydrated.updated)
+        }
+    }
+
+    @Test
+    @DisplayName("get/read-level: every hydration option requires full read and normal update")
+    @TestSecurity
+    @RunOnVertxContext
+    fun getHydrateOptionReadLevel(asserter: UniAsserter) {
+        // Given
+        val organisationRepository = mockk<Organisation.Repo>()
+        val platformAuthoriser = mockk<PlatformAuthoriser>()
+        val tenantResolver = mockk<TenantResolver>()
+        val returned = organisation().apply { id = organisationId }
+        every { tenantResolver.resolveTenantId() } returns organisationId.toString()
+        every {
+            platformAuthoriser.checkObjectPermission(any(), Organisation::class, any())
+        } returns Uni.createFrom().item(Unit)
+        every {
+            organisationRepository.dynamicScopeFind(organisationId, any())
+        } returns Uni.createFrom().item(returned)
+        val mockedService = OrganisationService(
+            organisationRepository,
+            mockk<OrganisationIdentityProvider.Repo>(),
+            mockk<IdentityProviderIndex.Repo>(),
+            platformAuthoriser,
+            tenantResolver,
+        )
+
+        // When
+        asserter.execute<Void> {
+            mockedService.get(setOf(OrganisationHydration.SETTINGS, OrganisationHydration.ROLES))
+                .onItem().transformToUni { mockedService.get(emptySet()) }
+                .replaceWithVoid()
+        }
+
+        // Then
+        OrganisationHydration.entries.forEach { option ->
+            assertThat(option.readRequiresFull).isTrue()
+            assertThat(option.updateRequiresFull).isFalse()
+        }
+        asserter.execute {
+            verify(exactly = 1) {
+                platformAuthoriser.checkObjectPermission(
+                    PlatformAuthoriser.Permission.READ_FULL,
+                    Organisation::class,
+                    organisationId,
+                )
+            }
+            verify(exactly = 1) {
+                platformAuthoriser.checkObjectPermission(
+                    PlatformAuthoriser.Permission.READ,
+                    Organisation::class,
+                    organisationId,
+                )
+            }
         }
     }
 

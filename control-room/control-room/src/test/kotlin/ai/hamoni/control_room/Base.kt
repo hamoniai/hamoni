@@ -92,8 +92,11 @@ abstract class ControlRoomTest {
     protected fun resetData() {
         val organisation = defaultOrganisationId
         listOf(
+            "\"$organisation\".\"organisation_role\"",
             "\"$organisation\".\"organisation_identity_provider\"",
             "\"$organisation\".\"organisation_setting\"",
+            "\"$organisation\".\"user_profile_setting\"",
+            "\"$organisation\".\"user_profile\"",
             "\"$organisation\".\"organisation\"",
             "\"$PLATFORM_SCHEMA\".\"identity_provider_index\"",
         ).forEach { table ->

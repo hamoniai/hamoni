@@ -125,22 +125,25 @@ class OrganisationService @Inject internal constructor(
      */
     fun create(organisation: Organisation): Uni<Organisation> =
         SessionOperations.withStatelessTransaction { _ ->
-            organisation.id = UUID.fromString(tenantResolver.resolveTenantId())
+            val organisationId = UUID.fromString(tenantResolver.resolveTenantId())
             val now = Instant.now()
 
-            platformAuthoriser.checkObjectCreate(organisation) // will check the tenant against the id.
+            platformAuthoriser.checkObjectCreate<Organisation>(organisationId)
                 .onItem().transformToUni {
                     organisation.created = now
                     organisation.updated = now
 
-                    // Need to store the settings and identity providers separately, Hibernate has a half
+                    // Need to store the settings, identity providers and roles separately, Hibernate has a half
                     // completed ElementCollection persist implementation that throws errors, and a
                     // stateless insert treats a populated association as rows that already exist.
                     val settings = organisation.settings
                     organisation.settings = mutableSetOf()
                     val identityProviders = organisation.identityProviders
                     organisation.identityProviders = mutableListOf()
+                    val roles = organisation.roles
+                    organisation.roles = mutableSetOf()
 
+                    organisation.id = organisationId
                     val createUni = organisationRepository.insert(organisation)
 
                     val withOrganisations = if (identityProviders.isNotEmpty()) {
@@ -169,7 +172,7 @@ class OrganisationService @Inject internal constructor(
                                 // No settings should exist, and it's a basic insert, so just access the repo
                                 setting.created = organisation.created ?: now
                                 setting.updated = organisation.updated ?: now
-                                organisationRepository.insertSetting(organisation.id!!, setting)
+                                organisationRepository.insertSetting(organisationId, setting)
                             }
                             // Drain the Multi so every setting runs, without collecting them.
                             .collect().last()
@@ -177,10 +180,26 @@ class OrganisationService @Inject internal constructor(
                         withOrganisations
                     }
 
-                    withSettings
+                    val withRoles = if (roles.isNotEmpty()) {
+                        withSettings
+                            .onItem().transformToMulti {
+                                Multi.createFrom().iterable(roles)
+                            }
+                            .onItem().transformToUniAndConcatenate { role ->
+                                role.created = role.created ?: organisation.created ?: now
+                                role.updated = role.updated ?: organisation.updated ?: now
+                                organisationRepository.insertRole(organisationId, role)
+                            }
+                            .collect().last()
+                    } else {
+                        withSettings
+                    }
+
+                    withRoles
                         .onItem().transform {
                             organisation.settings = settings
                             organisation.identityProviders = identityProviders
+                            organisation.roles = roles
                             organisation
                         }
                 }

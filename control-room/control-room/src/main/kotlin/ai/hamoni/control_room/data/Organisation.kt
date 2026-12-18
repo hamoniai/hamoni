@@ -28,6 +28,7 @@ import ai.hamoni.common.core.data.SettingsEntity
 import ai.hamoni.common.core.data.SettingsHolderEntity
 import ai.hamoni.common.core.shared.SettingKey
 import ai.hamoni.common.platform.serialization.UUIDSerializer
+import ai.hamoni.control_room.Role
 import ai.hamoni.control_room.service.OrganisationService
 import io.quarkus.arc.ClientProxy
 import io.quarkus.data.hibernate.RecordRepository
@@ -44,6 +45,8 @@ import jakarta.persistence.Converter
 import jakarta.persistence.ElementCollection
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.ForeignKey
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToMany
@@ -67,7 +70,6 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema
 import org.hibernate.engine.jdbc.spi.JdbcServices
 import org.hibernate.reactive.common.spi.Implementor
 import org.hibernate.reactive.mutiny.Mutiny
-import java.time.Instant
 import java.util.Objects
 import java.util.UUID
 
@@ -102,11 +104,46 @@ class Organisation(
      * This is non-updatable so that general queries will not update it. There's a specific set of provisioning APIs
      * that will affect this. For general use, an organisation is enabled all the time it exists, but can be deleted.
      */
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.FULL)
     @Column(name = "enabled", nullable = false, updatable = false, unique = false, comment = "Enabled status")
     var enabled: Boolean,
 ) : KeyedEntity(),
     PermissibleEntity,
+    RoleEntity<OrganisationRole>,
     SettingsEntity<OrganisationSetting> {
+    /**
+     * The organisation's identity providers, populated when the
+     * `identityProvider` hydration option is requested.
+     */
+    @AttributeScope(read = AccessScope.FULL)
+    @OneToMany(cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE], orphanRemoval = true)
+    @JoinColumn(name = "organisation_id", foreignKey = ForeignKey(name = "fk_organisation_identity_provider"))
+    var identityProviders: MutableList<OrganisationIdentityProvider> = mutableListOf()
+
+    /**
+     * The organisation's role grants, populated when the `roles` hydration option is requested.
+     *
+     * The `fk_organisation_roles` foreign key deliberately does not cascade. No organisation-delete operation exists
+     * yet; a future one must remove these role rows in the same transaction (spec §6.2.2).
+     */
+    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
+    @ElementCollection
+    @CollectionTable(
+        name = "organisation_role",
+        joinColumns = [JoinColumn(name = "organisation_id")],
+        foreignKey = ForeignKey(name = "fk_organisation_roles"),
+        uniqueConstraints = [
+            // The unique constraint creates the index. Its (organisation_id, holder_type, holder_id, role) order lets
+            // the holder lookup (r.holderId/r.holderType with the joined organisation) use it, with role trailing the
+            // in-list, while still enforcing uniqueness of the full grant tuple.
+            UniqueConstraint(
+                name = "uk_organisation_role",
+                columnNames = ["organisation_id", "holder_type", "holder_id", "role"]
+            )
+        ]
+    )
+    override var roles: MutableSet<OrganisationRole> = mutableSetOf()
+
     /**
      * The organisation's settings, populated when the `settings`
      * hydration option is requested.
@@ -123,15 +160,6 @@ class Organisation(
     override var settings: MutableSet<OrganisationSetting> = mutableSetOf()
 
     /**
-     * The organisation's identity providers, populated when the
-     * `identityProvider` hydration option is requested.
-     */
-    @AttributeScope(read = AccessScope.FULL)
-    @OneToMany(cascade = [CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE], orphanRemoval = true)
-    @JoinColumn(name = "organisation_id", foreignKey = ForeignKey(name = "fk_organisation_identity_provider"))
-    var identityProviders: MutableList<OrganisationIdentityProvider> = mutableListOf()
-
-    /**
      * The entity repository
      */
     internal interface Repo : RecordRepository.Reactive.CustomId<Organisation, UUID> {
@@ -139,6 +167,7 @@ class Organisation(
             private lateinit var getSettingByKeySql: String
             private lateinit var getSettingsByKeysSql: String
             private lateinit var insertSettingSql: String
+            private lateinit var insertRoleSql: String
 
             /**
              * Prepare the runtime-generated repository queries.
@@ -180,7 +209,6 @@ class Organisation(
                             JOIN o.settings s ON s.key IN (:keys)
                     """.trimIndent()
 
-
                     insertSettingSql = """
                         INSERT INTO
                             {h-schema}${openQuote}organisation_setting$closeQuote(
@@ -193,6 +221,19 @@ class Organisation(
                         VALUES(:organisationId, :key, :value, :created, :updated)
                     """.trimIndent()
 
+                    insertRoleSql = """
+                        INSERT INTO
+                            {h-schema}${openQuote}organisation_role$closeQuote(
+                                ${openQuote}organisation_id$closeQuote,
+                                ${openQuote}role$closeQuote,
+                                ${openQuote}holder_id$closeQuote,
+                                ${openQuote}holder_type$closeQuote,
+                                ${openQuote}created$closeQuote,
+                                ${openQuote}updated$closeQuote
+                            )
+                        VALUES(:organisationId, :role, :holderId, :holderType, :created, :updated)
+                    """.trimIndent()
+
                     actual.withStatelessSession { session ->
                         val eventLoopContext = Vertx.currentContext()
                         Uni.createFrom()
@@ -200,6 +241,7 @@ class Organisation(
                                 session.createSelectionQuery(getSettingByKeySql, String::class.java)
                                 session.createSelectionQuery(getSettingsByKeysSql, Tuple::class.java)
                                 session.createNativeMutationQuery(insertSettingSql)
+                                session.createNativeMutationQuery(insertRoleSql)
                                 Unit
                             }
                             .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
@@ -328,10 +370,7 @@ class Organisation(
          * Blind insert of a setting. Caller needs to ensure it does not exist. The SQL is built once at startup;
          * this method only binds the values and executes the native mutation.
          */
-        fun insertSetting(
-            organisationId: UUID,
-            setting: OrganisationSetting,
-        ): Uni<Int> =
+        fun insertSetting(organisationId: UUID, setting: OrganisationSetting): Uni<Int> =
             session
                 .onItem().transformToUni { session ->
                     session
@@ -341,6 +380,24 @@ class Organisation(
                         .setParameter("value", setting.value)
                         .setParameter("created", setting.created)
                         .setParameter("updated", setting.updated)
+                        .executeUpdate()
+                }
+
+        /**
+         * Blind insert of a role grant. Caller needs to ensure it does not exist. The SQL is built once at startup;
+         * this method only binds the values and executes the native mutation.
+         */
+        fun insertRole(organisationId: UUID, role: OrganisationRole): Uni<Int> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createNativeMutationQuery(insertRoleSql)
+                        .setParameter("organisationId", organisationId)
+                        .setParameter("role", role.role.name)
+                        .setParameter("holderId", role.holderId)
+                        .setParameter("holderType", role.holderType.name)
+                        .setParameter("created", role.created)
+                        .setParameter("updated", role.updated)
                         .executeUpdate()
                 }
     }
@@ -382,20 +439,65 @@ data class OrganisationHeader(
 }
 
 /**
+ * A persistent role grant held on an object in its role collection.
+ *
+ * An element-collection row has no technical identifier. The grant tuple (`role`, `holderId`, `holderType`) is the
+ * compound business key and identity used for equality and hash code (CODING-STANDARDS §9).
+ */
+@Embeddable
+@PermissionScope(Organisation::class)
+@Serializable
+class OrganisationRole(
+    /**
+     * The granted role, stored by enum name.
+     */
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
+    @field:Column(name = "role", nullable = false, updatable = false, comment = "Role")
+    @field:Enumerated(EnumType.STRING)
+    override var role: Role,
+
+    /**
+     * The individual identity identifier or the delegate team identifier.
+     */
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
+    @field:Column(name = "holder_id", nullable = false, updatable = false, comment = "Role holder identifier")
+    @Serializable(with = UUIDSerializer::class)
+    override var holderId: UUID,
+
+    /**
+     * Whether the holder is an individual or a delegate team.
+     */
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
+    @field:Column(name = "holder_type", nullable = false, updatable = false, comment = "Role holder type")
+    @field:Enumerated(EnumType.STRING)
+    override var holderType: RoleHolderType,
+) : CommonCollection(),
+    RoleHolderEntity {
+
+    override fun equals(other: Any?): Boolean =
+        other is OrganisationRole &&
+            role == other.role &&
+            holderId == other.holderId &&
+            holderType == other.holderType
+
+    override fun hashCode(): Int = Objects.hash(role, holderId, holderType)
+}
+
+/**
  * The related data [OrganisationService] can attach to an organisation.
  */
-@Schema(enumeration = ["settings", "identityProviders"])
+@Schema(enumeration = ["settings", "identityProviders", "roles"])
 @Serializable
-enum class OrganisationHydration(
-    override val readRequiresFull: Boolean,
-    override val updateRequiresFull: Boolean,
-) : HydrationSecurityLevel {
-    @SerialName("settings")
-    SETTINGS(true, true),
-
+enum class OrganisationHydration(override val readRequiresFull: Boolean, override val updateRequiresFull: Boolean) :
+    HydrationSecurityLevel {
     @SerialName("identityProviders")
-    IDENTITY_PROVIDERS(true, true),
+    IDENTITY_PROVIDERS(true, false),
 
+    @SerialName("roles")
+    ROLES(true, false),
+
+    @SerialName("settings")
+    SETTINGS(true, false),
 }
 
 /**
@@ -416,6 +518,7 @@ class OrganisationIdentityProvider(
      * Security note: the name appears on the login page, do not choose names that are identifying. It will be shown as
      * "continue with <name>".
      */
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
     @Column(
         name = "name",
         nullable = false,
@@ -425,17 +528,20 @@ class OrganisationIdentityProvider(
     )
     var name: String,
 
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
     @Column(name = "url", nullable = false, updatable = true, unique = true, comment = "URL for the OIDC provider")
     var url: String,
 
     // A client id is scoped to its issuer, so it is not unique across identity providers. The issuer URL identifies
     // the provider (ADR-0055); the client id is an attribute of that provider.
+    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
     @Column(name = "client_id", nullable = false, updatable = true, unique = false, comment = "The client id")
     var clientId: String,
 
     /**
      * On write, this value is stored or updated in the credential store. It is not available by read.
      */
+    @field:AttributeScope(read = AccessScope.NEVER, update = AccessScope.NORMAL)
     @param:Schema(writeOnly = true)
     @field:Transient
     var clientSecret: String? = null,
@@ -443,12 +549,14 @@ class OrganisationIdentityProvider(
     /**
      * True if this identity provider is enabled.
      */
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
     @Column(name = "enabled", nullable = false, updatable = true, unique = false, comment = "Enabled status")
     var enabled: Boolean,
 
     /**
      * Display order of the identity providers.
      */
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
     @Column(name = "order", nullable = false, updatable = true, unique = true, comment = "Display order")
     var order: Int,
 ) : KeyedEntity() {
@@ -709,4 +817,136 @@ enum class OrganisationState {
      */
     @SerialName("error")
     ERROR,
+}
+
+/**
+ * The membership of an identity in an organisation, keyed by the identity identifier.
+ *
+ * The row's enabled state controls whether the identity belongs to the organisation. Provisioning and management of
+ * the profile are out of scope for this feature; the entity exists as authorisation data.
+ *
+ * scope: schema
+ */
+@Entity
+@Serializable
+@Table(name = "user_profile", comment = "Organisation user profiles")
+class UserProfile(
+    /**
+     * True if the identity is an enabled member of the organisation.
+     */
+    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.FULL)
+    @Column(name = "enabled", nullable = false, updatable = false, unique = false, comment = "Enabled status")
+    var enabled: Boolean,
+) : KeyedEntity(),
+    PermissibleEntity,
+    SettingsEntity<UserProfileSetting> {
+    /**
+     * The profile's settings, populated when the profile settings are read.
+     */
+    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
+    @ElementCollection
+    @CollectionTable(
+        name = "user_profile_setting",
+        joinColumns = [JoinColumn(name = "user_profile_id")],
+        foreignKey = ForeignKey(name = "fk_user_profile_settings"),
+        uniqueConstraints = [
+            UniqueConstraint(name = "uk_user_profile_setting", columnNames = ["user_profile_id", "key"])
+        ]
+    )
+    override var settings: MutableSet<UserProfileSetting> = mutableSetOf()
+
+    /**
+     * The entity repository. Placeholder for the authorisation relationship query added in a later phase.
+     */
+    internal interface Repo : RecordRepository.Reactive.CustomId<UserProfile, UUID>
+
+    /**
+     * Compare user profiles by their technical identifier, never by a display field
+     * (CODING-STANDARDS §9).
+     */
+    override fun equals(other: Any?): Boolean = other is UserProfile && id == other.id
+
+    /**
+     * Hash the technical identifier (CODING-STANDARDS §9).
+     */
+    override fun hashCode(): Int = Objects.hash(id)
+}
+
+/**
+ * A setting on a [UserProfile]. No concrete settings keys are defined yet.
+ *
+ * scope: schema
+ */
+@Embeddable
+@Serializable
+class UserProfileSetting(
+    /**
+     * The key for the key/value pair.
+     */
+    @field:Column(name = "key", nullable = false, updatable = false, comment = "Settings key")
+    @field:Convert(converter = UserProfileSettingKeyConverter::class)
+    @field:Schema(implementation = String::class, type = SchemaType.STRING)
+    override var key: UserProfileSettingKey<out Any>,
+
+    /**
+     * The value for the key/value pair.
+     */
+    @Column(name = "value", nullable = true, updatable = true, comment = "Settings value", columnDefinition = "TEXT")
+    override var value: String,
+) : CommonCollection(),
+    SettingsHolderEntity<UserProfileSettingKey<out Any>> {
+
+    override fun equals(other: Any?): Boolean = other is UserProfileSetting && key == other.key
+
+    override fun hashCode(): Int = key.hashCode()
+}
+
+/**
+ * A key in the [UserProfileSetting] table. The hierarchy is empty; no user profile settings keys are defined yet.
+ */
+@Serializable(with = UserProfileSettingKeySerializer::class)
+sealed class UserProfileSettingKey<T : Any>(override val code: String, override val default: T) : SettingKey<T> {
+    /**
+     * Decode the stored text representation.
+     */
+    abstract override fun decode(value: String): T
+
+    /**
+     * Encode the value to its stored text representation.
+     */
+    abstract override fun encode(value: T): String
+
+    companion object {
+        /**
+         * Resolve a persisted key code. No user profile setting keys exist yet, so every code is rejected.
+         */
+        fun fromCode(code: String): UserProfileSettingKey<*> =
+            throw IllegalArgumentException("Unknown user profile setting: $code")
+    }
+}
+
+/**
+ * Maps a [UserProfileSettingKey] to and from its stable code.
+ */
+@Converter
+class UserProfileSettingKeyConverter : AttributeConverter<UserProfileSettingKey<out Any>, String> {
+    override fun convertToDatabaseColumn(attribute: UserProfileSettingKey<out Any>?): String? = attribute?.code
+
+    override fun convertToEntityAttribute(dbData: String?): UserProfileSettingKey<out Any>? =
+        dbData?.let { UserProfileSettingKey.fromCode(it) }
+}
+
+/**
+ * Serialises a [UserProfileSettingKey] as its stable code.
+ */
+object UserProfileSettingKeySerializer : KSerializer<UserProfileSettingKey<out Any>> {
+    override val descriptor =
+        PrimitiveSerialDescriptor(UserProfileSettingKey::class.java.name, PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: UserProfileSettingKey<out Any>) {
+        encoder.encodeString(value.code)
+    }
+
+    override fun deserialize(decoder: Decoder): UserProfileSettingKey<out Any> =
+        UserProfileSettingKey.fromCode(decoder.decodeString())
 }
