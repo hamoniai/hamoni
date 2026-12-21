@@ -17,6 +17,7 @@
  */
 package ai.hamoni.control_room.service
 
+import ai.hamoni.common.core.Permission
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.control_room.ControlRoomTest
 import ai.hamoni.control_room.PlatformAuthoriser
@@ -381,7 +382,7 @@ class OrganisationServiceTest : ControlRoomTest() {
         )
         val organisation = organisation().apply {
             identityProviders = mutableListOf(provider())
-            roles = mutableSetOf(ownerRole)
+            roles = mutableListOf(ownerRole)
         }
 
         // When
@@ -448,14 +449,14 @@ class OrganisationServiceTest : ControlRoomTest() {
         asserter.execute {
             verify(exactly = 1) {
                 platformAuthoriser.checkObjectPermission(
-                    PlatformAuthoriser.Permission.READ_FULL,
+                    Permission.READ_FULL,
                     Organisation::class,
                     organisationId,
                 )
             }
             verify(exactly = 1) {
                 platformAuthoriser.checkObjectPermission(
-                    PlatformAuthoriser.Permission.READ,
+                    Permission.READ,
                     Organisation::class,
                     organisationId,
                 )

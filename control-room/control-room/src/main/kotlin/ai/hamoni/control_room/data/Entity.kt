@@ -164,7 +164,7 @@ abstract class CommonCollection {
  * An object that owns a collection of role grants.
  */
 interface RoleEntity<T : RoleHolderEntity> {
-    var roles: MutableSet<T>
+    var roles: MutableList<T>
 }
 
 /**

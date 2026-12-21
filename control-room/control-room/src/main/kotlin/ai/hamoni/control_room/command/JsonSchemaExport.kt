@@ -18,6 +18,7 @@
 package ai.hamoni.control_room.command
 
 import ai.hamoni.common.core.REQUEST_ORGANISATION_ID
+import ai.hamoni.control_room.ResourceLogger
 import io.quarkus.arc.profile.IfBuildProfile
 import io.quarkus.runtime.LaunchMode
 import io.quarkus.runtime.Quarkus
@@ -46,7 +47,6 @@ import org.eclipse.microprofile.openapi.models.Operation
 import org.eclipse.microprofile.openapi.models.media.Schema
 import org.eclipse.microprofile.openapi.models.parameters.Parameter
 import org.eclipse.microprofile.openapi.models.security.SecurityScheme
-import org.jboss.logging.Logger
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -67,8 +67,6 @@ class JsonSchemaGenerateCommand
 @Inject
 constructor(private val jsonSchemaExportService: JsonSchemaExportService) :
     QuarkusApplication {
-    private val logger = Logger.getLogger(JsonSchemaGenerateCommand::class.java)
-
     companion object {
         @JvmStatic
         fun main(args: Array<String>) {
@@ -83,7 +81,7 @@ constructor(private val jsonSchemaExportService: JsonSchemaExportService) :
      */
     override fun run(vararg args: String): Int {
         val output = jsonSchemaExportService.generate()
-        logger.infof("Generated JSON schema: %s", output)
+        ResourceLogger.LOGGER.generatedJsonSchema(output)
         return 0
     }
 }

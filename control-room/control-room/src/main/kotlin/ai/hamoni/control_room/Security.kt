@@ -18,7 +18,9 @@
 package ai.hamoni.control_room
 
 import ai.hamoni.common.core.PLATFORM_SCHEMA
+import ai.hamoni.common.core.Permission
 import ai.hamoni.common.core.REQUEST_ORGANISATION_ID
+import ai.hamoni.common.core.Relationship
 import ai.hamoni.common.core.UUID_NAMESPACE_DOMAIN_AND_NAME
 import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.core.exception.EntityNotFoundException
@@ -36,6 +38,7 @@ import ai.hamoni.control_room.data.OrganisationIdentityProvider
 import ai.hamoni.control_room.data.OrganisationIdentityProviderHeaderWithDisplayPreference
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
+import ai.hamoni.control_room.data.UserProfile
 import ai.hamoni.control_room.initialisers.DatabaseUpdater
 import ai.hamoni.control_room.service.AuthenticationProfileService
 import ai.hamoni.control_room.service.ConfigurationService
@@ -88,46 +91,17 @@ import ai.hamoni.quarkus.ext.quarkus.multi_tenant.Config as MultiTenantConfig
  */
 
 /**
- * A bean to centralise all authorisation checks All checks are reactive since there might be database or cache
- * access.
+ * A bean to centralise all authorisation checks.
  *
- * This can be application scoped because all the methods are runtime evaluated in the request scope.
- *
- * A session is always required to be active for this.
- *
- * New approach. There should be one method:
- * fun getEffectivePermissions(KClass<ObjectType>, id: UUID, allowSystem: Boolean = false)
- *
- * This should return the effective permissions for the user on the object. CREATE, READ, UPDATE, DELETE.
- * - how to define create on objects that do not exist? is this needed.
- *
- * This will be done in an SQL query, we only have a few object types: Organisation, Project, Process, ProcessInstance
- * Organisation permissions are on the organisation, either the owner or a member of a delegate team.
- * Project permissions are on the project, but overridable from the organisation, i.e. 'projectEditors'.
- * Process permission are on the process, and overridable from the project, i.e. 'processEditors', maybe overridable
- *         from the organisation
- * ProcessInstance permissions are on the process (owner, delegate etc), maybe overridable from the
- *   project/organisation, but also dynamic - who is working on the case. There's a level of settings here, the
- *   security settings might allow someone working on the process instance to see the process instance in certain
- *   cases, i.e. working on the process. It might not, i.e. even though I am working the case, I may not be able to
- *   see the whole process overview and history. That is a decision and structure that needs further thought.
- *
- * Sub objects follow the main object, i.e. if read on an organisation, then read on the organisation settings.
- *
- * We need to resolve teams, though, this needs a short circuit, i.e. if the person already has edit through being an
- * owner/manager, then there is no need to evaluate teams. This might not be possible in SQL, and might need a program
- * level logic to evaluate. Either way, the result is cachable.
- *
- * Need to enable the cache so that the responses are cached, because they are heavy. These need to be invalidated when
- * the object is changed, because we won't know if the underluing object team assignments/owners have changed.
+ * The bean resolves the current identity's relationship to a permissible object, looks the relationship up in the
+ * explicit per-entity permission map, and returns permitted (`Uni<Unit>`) or not permitted (a failed `Uni` carrying
+ * [SecurityException]). Checks are reactive because resolving a relationship may query the database.
  */
 @Authenticated
 @ApplicationScoped
-class PlatformAuthoriser
-@Inject
-constructor(
+class PlatformAuthoriser @Inject internal constructor(
     /**
-     * Required to augment the permissions based on the build/run configuration.
+     * Required to read the organisation/permission configuration for conditional grants.
      */
     private val configurationService: ConfigurationService,
     /**
@@ -137,76 +111,19 @@ constructor(
 
     @param:PersistenceUnitExtension
     private val tenantResolver: TenantResolver,
+
+    private val organisationRepository: Organisation.Repo,
+    private val authenticationProfileRepository: AuthenticationProfile.Repo,
+    private val userProfileRepository: UserProfile.Repo,
 ) {
     /**
+     * Whether the conditional self-provisioning grants apply. The configuration is read once at construction.
+     */
+    private val selfProvisioningEnabled: Boolean =
+        configurationService.isMultiOrganisation && configurationService.isMultiOrganisationSelfProvisioning
+
+    /**
      * Standard permissions. Closed world, no cross implications, i.e. having READ_FULL does not imply having FULL.
-     * However, having READ_FULL is usually the superset of all permissions in READ.
-     */
-    enum class Permission {
-        /**
-         * Allow creation of the object
-         */
-        CREATE,
-
-        /**
-         * Allow a full read of the object including sensitive properties.
-         */
-        READ_FULL,
-
-        /**
-         * Allow read of the object.
-         */
-        READ,
-
-        /**
-         * Allow a full update of the object including sensitive properties.
-         */
-        UPDATE_FULL,
-
-        /**
-         * Allow an update of the object
-         */
-        UPDATE,
-
-        /**
-         * Allow deletion of the object (may not physically delete)
-         */
-        DELETE,
-    }
-
-    /**
-     * Relationship to an object
-     */
-    enum class Relationship {
-        /**
-         * The current user is the overall keeper of the object.
-         */
-        STEWARD,
-
-        /**
-         * The current user is the owner of the object, either directly or through a delegate team assignment.
-         * The object is subordinate to the current user.
-         */
-        OWNER,
-
-        /**
-         * 1) The current user has an owned relationship with the object, i.e. the object encapsulates the current user.
-         *    For example, the current user is a member of a team, the current user is assigned work in a process
-         *    instance etc. The current user is subordinate to the object.
-         * 2) The user is peer with the object, for example when one person in an organisation needs profile
-         *    information from another, they are peers.
-         * 3) People in the same organisation.
-         */
-        AFFILIATED,
-
-        /**
-         * The current user has no relation to the object.
-         */
-        NONE,
-    }
-
-    /**
-     * The common set of permissions
      */
     private val relationshipToPermissionMapping: Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>> =
         mapOf(
@@ -230,10 +147,8 @@ constructor(
                     Permission.READ_FULL,
                     Permission.UPDATE,
                 ),
-                // Maps to a person that is allowed to read the basic information
-                Relationship.AFFILIATED to setOf(
-                    Permission.READ
-                ),
+                // No relationship grants any AuthenticationProfile permission.
+                Relationship.AFFILIATED to emptySet(),
                 // No relation.
                 Relationship.NONE to emptySet()
             ),
@@ -253,29 +168,50 @@ constructor(
                     Permission.READ,
                     Permission.READ_FULL,
                     Permission.UPDATE,
-                ),
+                ) + if (selfProvisioningEnabled) setOf(Permission.DELETE) else emptySet(),
                 // Maps to a person that is allowed to log into the organisation
                 Relationship.AFFILIATED to setOf(
                     Permission.READ
                 ),
                 // May have 'create' if multi-tenant and self-provisioning is enabled.
+                Relationship.NONE to
+                    if (selfProvisioningEnabled) setOf(Permission.CREATE) else emptySet()
+            ),
+            UserProfile::class to mapOf(
+                // Maps to an individual organisation owner, organisation user administrator or system passed role.
+                Relationship.STEWARD to setOf(
+                    Permission.CREATE,
+                    Permission.DELETE,
+                    Permission.READ,
+                    Permission.READ_FULL,
+                    Permission.UPDATE,
+                    Permission.UPDATE_FULL
+                ),
+                // Maps to the person themselves.
+                Relationship.OWNER to setOf(
+                    Permission.DELETE,
+                    Permission.READ,
+                    Permission.READ_FULL,
+                    Permission.UPDATE,
+                ),
+                // Maps to an enabled member of the same organisation.
+                Relationship.AFFILIATED to setOf(
+                    Permission.READ
+                ),
+                // No relation.
                 Relationship.NONE to emptySet()
             )
         )
 
-    private val defaultOrganisationId: String = configurationService.defaultOrganisationId.toString()
+    private val defaultOrganisationUuid: UUID = configurationService.defaultOrganisationId
+    private val defaultOrganisationId: String = defaultOrganisationUuid.toString()
 
     /**
-     * Checks read access to a specific domain object.
+     * Checks [permission] on the permissible entity type [clazz] for the object [id].
      *
-     * Access is evaluated dynamically. Permissions are not hierarchical. I.e. having update permission does not
-     * imply read permission. The two *_LIMITED permissions are parent-child. I.e. having READ implies having
-     * READ_LIMITED, however the vice versa is not true.
-     *
-     * This is the main entry point for access control checks.
-     *
-     * FIXME: on create, need to make sure the UUID does not already exist, or make sure to pass null as the
-     * organisation.
+     * Permissions are closed-world: the relationship resolves to one row of the explicit permission matrix and a
+     * permission absent from that row is denied. A null identifier is allowed only for creation. A permitted check
+     * returns `Unit` and changes no state.
      */
     fun checkObjectPermission(permission: Permission, clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Unit> =
         // Make sure we have an authenticated user
@@ -328,18 +264,6 @@ constructor(
         }
 
     /**
-     * This is a special method, to check access to the organisation. It basically checks that the user
-     * is authenticated and has a valid User Profile entry in the organisation. It does not check for any specific
-     * permissions.
-     *
-     * TODO: should this just check Organisation/AFFIILIATED?
-     */
-    fun checkOrganisationAccess(): Uni<Unit> {
-        // TODO check the user profile.
-        return Uni.createFrom().item(Unit)
-    }
-
-    /**
      * Get the current Authentication Profile id from the SecurityIdentity.
      */
     fun getAuthenticationProfileId(): UUID? = securityIdentity.attributes[ID_ATTRIBUTE_ID] as UUID?
@@ -347,22 +271,17 @@ constructor(
     /**
      * Evaluate the relationship of the current user to the object.
      *
-     * This is a router method. Each method should independently check access to the organisation, *except* where
-     * a platform role grants global access.
-     *
-     * The result of this method should be cached with multi-component cache key:
-     * <organisationId> : organisation : <organisationId> : <principalId>
-     *
-     * Notes for implementors:
-     * 1. A system identity can only have roles in [SecurityIdentity.getRoles] since it does not have an identifier
-     *    to match organisation/team/etc roles.
-     *
+     * This is a router method. Each object type resolves its own relationship; the system route evaluates the
+     * passed security identity roles and the standard route evaluates the repository query for the current tenant
+     * schema.
      */
     private fun getObjectRelationship(clazz: KClass<out PermissibleEntity>, id: UUID?): Uni<Relationship> =
         when (clazz) {
             Organisation::class -> getObjectRelationshipOrganisation(id)
 
             AuthenticationProfile::class -> getObjectRelationshipAuthenticationProfile(id)
+
+            UserProfile::class -> getObjectRelationshipUserProfile(id)
 
             else -> Uni.createFrom().failure {
                 ServiceException(
@@ -373,7 +292,10 @@ constructor(
         }
 
     /**
-     * Evaluate the relationship of the current user to the organisation.
+     * Evaluate the relationship of the current user to the authentication profile.
+     *
+     * A system identity maps the passed platform administrator role. A standard user resolves through the
+     * repository in the default organisation tenant, and by identifier equality in every other tenant.
      */
     private fun getObjectRelationshipAuthenticationProfile(id: UUID?): Uni<Relationship> =
         if (isCurrentUserSystem()) {
@@ -384,69 +306,167 @@ constructor(
                 Uni.createFrom().item(it)
             }
         } else {
-            // The creation path will never be allowed here as it is automatic, therefore the ID must always be
-            // non-null.
             val apId = getAuthenticationProfileId()
-
-            // If the current user is the owner, return owner else return the owner relationship, else nothing
-            // The display evaluation of names in the same organisation is not guarded here. (TODO)
             when {
-                id != null && apId == id -> Relationship.OWNER
-                else -> Relationship.NONE
-            }.let {
-                Uni.createFrom().item(it)
-            }
-        }
-
-    /**
-     * Evaluate the relationship of the current user to the organisation.
-     */
-    private fun getObjectRelationshipOrganisation(id: UUID?): Uni<Relationship> =
-        if (isCurrentUserSystem()) {
-            // Static roles are likely to be small, i.e. < 2. As such, it's not worth trying to convert the roles
-            // to an enum and then checking using a hash set. Just do a basic string check.
-            when {
-                Role.PFM_ORGANISATION_PROVISIONING.name in securityIdentity.roles -> Relationship.STEWARD
-                Role.ORG_ORGANISATION_OWNER.name in securityIdentity.roles -> Relationship.OWNER
-                Role.ORG_ORGANISATION_MEMBER.name in securityIdentity.roles -> Relationship.AFFILIATED
-                else -> Relationship.NONE
-            }.let {
-                Uni.createFrom().item(it)
-            }
-        } else {
-            when {
-                id == null -> Uni.createFrom().failure(
-                    ServiceException(::checkObjectPermission, "id is required for all Organisation access")
-                )
-
-                // Create will always match the tenant id as the SecurityHelpers will create a new request context.
-                id.toString() != tenantResolver.resolveTenantId() -> Uni.createFrom().failure(
-                    SecurityException(::checkObjectPermission, "request access organisation outside of scope")
-                )
-
-                // Provisioning API - this might only be on platform users, need to check later
-                securityIdentity.roles.contains(Role.PFM_ORGANISATION_PROVISIONING.toString()) ->
-                    Uni.createFrom().item(Relationship.STEWARD)
-
-                // Other conditions need completing, will be an SQL query, that defaults to None.
-                // TODO: specific query Default case, no relationship
+                tenantResolver.resolveTenantId() == defaultOrganisationId && null != apId ->
+                    // check for id == apiId is done in statement
+                    authenticationProfileRepository.evaluateRelationship(
+                        id,
+                        apId,
+                        configurationService.defaultOrganisationId,
+                    )
+                null != apId && id == apId -> Uni.createFrom().item(Relationship.OWNER)
                 else -> Uni.createFrom().item(Relationship.NONE)
             }
         }
 
     /**
-     * Get the set of roles which this user has at the time of calling. This is only really used on the frontend
-     * to decide which aspects of the screen to show. It will not show which objects those roles are applied to.
-     * For example, a role of "team admin" means that the person is evaluated to be a team manager of one or more teams
-     * so the frontend will show the teams screens.
+     * Evaluate the relationship of the current user to the organisation.
+     *
+     * A system identity maps the passed role only within the current tenant. A standard user resolves the
+     * organisation's owner or provisioning role through the repository.
      */
-    fun getRoles(): Uni<Set<Role>> {
-        // This returns organisation_user at a minimum. Result should be directly cached.
-        // This checks for the static roles, and dynamic, i.e. if the person is an organisation owner
-        // or if they are a team manager etc.
-        return Uni.createFrom().item(setOf(Role.ORG_ORGANISATION_MEMBER, Role.ORG_ORGANISATION_OWNER)) // FIXME
-    }
+    private fun getObjectRelationshipOrganisation(id: UUID?): Uni<Relationship> =
+        if (id == null) {
+            Uni.createFrom().failure(
+                ServiceException(::checkObjectPermission, "id is required for all Organisation access")
+            )
+        } else if (isCurrentUserSystem()) {
+            when {
+                // System accounts are always in-scope
+                id.toString() != tenantResolver.resolveTenantId() -> Uni.createFrom().failure(
+                    SecurityException(::checkObjectPermission, "request access organisation outside of scope")
+                )
+                Role.PFM_ORGANISATION_PROVISIONING.name in securityIdentity.roles ->
+                    Uni.createFrom().item(Relationship.STEWARD)
+                Role.ORG_ORGANISATION_OWNER.name in securityIdentity.roles ->
+                    Uni.createFrom().item(Relationship.OWNER)
+                Role.ORG_ORGANISATION_MEMBER.name in securityIdentity.roles ->
+                    Uni.createFrom().item(Relationship.AFFILIATED)
+                else -> Uni.createFrom().item(Relationship.NONE)
+            }
+        } else {
+            val callerId = getAuthenticationProfileId()
+            when {
+                // Create will always match the tenant id as the SecurityHelpers will create a new request context.
+                id.toString() != tenantResolver.resolveTenantId() -> Uni.createFrom().failure(
+                    SecurityException(::checkObjectPermission, "request access organisation outside of scope")
+                )
 
+                callerId != null -> organisationRepository.evaluateRelationship(
+                    id,
+                    callerId,
+                    configurationService.defaultOrganisationId,
+                )
+
+                else -> Uni.createFrom().item(Relationship.NONE)
+            }
+        }
+
+    /**
+     * Evaluate the relationship of the current user to a user profile.
+     *
+     * No repository query runs in the platform or root tenant because the user profile table exists only in an
+     * organisation schema.
+     */
+    private fun getObjectRelationshipUserProfile(id: UUID?): Uni<Relationship> =
+        if (isCurrentUserSystem()) {
+            when {
+                Role.ORG_USER_ADMIN.name in securityIdentity.roles -> Relationship.STEWARD
+                else -> Relationship.NONE
+            }.let {
+                Uni.createFrom().item(it)
+            }
+        } else {
+            val apId = getAuthenticationProfileId()
+            val tenant = tenantResolver.resolveTenantId()
+
+            if (apId == null || tenantResolver.isRoot(tenant)) {
+                Uni.createFrom().item(Relationship.NONE)
+            } else {
+                userProfileRepository.evaluateRelationship(
+                    id,
+                    apId
+                )
+            }
+        }
+
+    /**
+     * Get the effective roles this user has in the current organisation at the time of calling.
+     *
+     * This is a presentation projection for the interface; it is never an authorisation input. The organisation
+     * state and the caller's held role rows gate the result, and every denial is the common security failure rather
+     * than an empty set.
+     */
+    fun getRoles(): Uni<Set<Role>> =
+        if (isCurrentUserSystem()) {
+            // Implemented for completeness, should not be called.
+            Uni.createFrom().item(securityIdentity.roles.map { Role.valueOf(it) }.toSet())
+        } else {
+            // Happy case is that this is a tenant. Fail if now.
+            val organisationId = runCatching { UUID.fromString(tenantResolver.resolveTenantId()) }.getOrNull()
+            val callerId = getAuthenticationProfileId()
+
+            // Small possibility that it's not a UUID if the tenant override has been set badly.
+            if (organisationId == null) {
+                Uni.createFrom().failure(ServiceException(::getRoles, "invalid organisation identifier"))
+            } else if (callerId == null) {
+                Uni.createFrom().failure(SecurityException(::getRoles, "invalid user context"))
+            } else {
+                organisationRepository.getOrganisationState(organisationId)
+                    .onItem().transformToUni { state ->
+                        when (state) {
+                            OrganisationState.ACTIVE -> organisationRepository.getRolesHeld(
+                                callerId,
+                                defaultOrganisationUuid
+                            )
+
+                            OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED ->
+                                Uni.createFrom().failure(ServiceException(::getRoles, "organisation error"))
+
+                            OrganisationState.DISABLED, OrganisationState.ERROR -> {
+                                ResourceLogger.LOGGER.authorisationError(
+                                    callerId,
+                                    Organisation::class.simpleName,
+                                    organisationId,
+                                    "organisation is $state"
+                                )
+                                Uni.createFrom().failure(
+                                    SecurityException(
+                                        ::getRoles,
+                                        "attempt to access organisation in disabled/error state"
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    .onItem().transformToUni { rows ->
+                        if (rows.isEmpty()) {
+                            Uni.createFrom().failure(NotAuthorisedException(::getRoles, "no access"))
+                        } else {
+                            buildSet(10) {
+                                // The query emits ORG_ORGANISATION_MEMBER only in the no-role sentinel row; when role
+                                // rows exist it returns only those, so the member role is always added here. An owner
+                                // expands explicitly to ORG_USER_ADMIN so the interface does not infer implications.
+                                add(Role.ORG_ORGANISATION_MEMBER)
+                                rows.forEach { role ->
+                                    add(role)
+                                    // Role expansions
+                                    if (role == Role.ORG_ORGANISATION_OWNER) {
+                                        add(Role.ORG_USER_ADMIN)
+                                    }
+                                }
+                            }.let {
+                                Uni.createFrom().item(it)
+                            }
+                        }
+                    }
+            }
+        }
+
+    /**
+     * Determine if the caller is a system user
+     */
     private fun isCurrentUserSystem(): Boolean =
         (securityIdentity.attributes[ID_ATTRIBUTE_ID_TYPE] as? IdType) == IdType.SYSTEM &&
             securityIdentity.attributes[ID_ATTRIBUTE_ON_BEHALF_OF] is Principal
@@ -456,14 +476,14 @@ constructor(
  * Create permission helper for PlatformAuthoriser.checkObjectPermission. If the id is pre-assigned, pass it.
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectCreate(id: UUID? = null): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.CREATE, T::class, id)
+    checkObjectPermission(Permission.CREATE, T::class, id)
 
 /**
  * Create permission helper for PlatformAuthoriser.checkObjectPermission. For uses when the ID is known.
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectCreate(obj: T): Uni<Unit> =
     checkObjectPermission(
-        PlatformAuthoriser.Permission.CREATE,
+        Permission.CREATE,
         T::class,
         obj.id ?: throw IllegalArgumentException("id is required")
     )
@@ -472,14 +492,14 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectCreate(
  * Delete permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectDelete(id: UUID): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.DELETE, T::class, id)
+    checkObjectPermission(Permission.DELETE, T::class, id)
 
 /**
  * Delete permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectDelete(obj: T): Uni<Unit> =
     checkObjectPermission(
-        PlatformAuthoriser.Permission.DELETE,
+        Permission.DELETE,
         T::class,
         obj.id ?: throw IllegalArgumentException("id is required")
     )
@@ -488,14 +508,14 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectDelete(
  * Read permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectReadFull(id: UUID): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.READ_FULL, T::class, id)
+    checkObjectPermission(Permission.READ_FULL, T::class, id)
 
 /**
  * Read permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectReadFull(obj: T): Uni<Unit> =
     checkObjectPermission(
-        PlatformAuthoriser.Permission.READ_FULL,
+        Permission.READ_FULL,
         T::class,
         obj.id ?: throw IllegalArgumentException("id is required")
     )
@@ -504,14 +524,14 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectReadFul
  * Read limited permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectRead(id: UUID): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.READ, T::class, id)
+    checkObjectPermission(Permission.READ, T::class, id)
 
 /**
  * Read limited permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectRead(obj: T): Uni<Unit> =
     checkObjectPermission(
-        PlatformAuthoriser.Permission.READ,
+        Permission.READ,
         T::class,
         obj.id ?: throw IllegalArgumentException("id is required")
     )
@@ -520,14 +540,14 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectRead(ob
  * Update permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdateFull(id: UUID): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.UPDATE_FULL, T::class, id)
+    checkObjectPermission(Permission.UPDATE_FULL, T::class, id)
 
 /**
  * Update permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdateFull(obj: T): Uni<Unit> =
     checkObjectPermission(
-        PlatformAuthoriser.Permission.UPDATE_FULL,
+        Permission.UPDATE_FULL,
         T::class,
         obj.id ?: throw IllegalArgumentException("id is required")
     )
@@ -536,14 +556,14 @@ inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdateF
  * Update limited permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdate(id: UUID): Uni<Unit> =
-    checkObjectPermission(PlatformAuthoriser.Permission.UPDATE, T::class, id)
+    checkObjectPermission(Permission.UPDATE, T::class, id)
 
 /**
  * Update limited permission helper for PlatformAuthoriser.checkObjectPermission
  */
 inline fun <reified T : PermissibleEntity> PlatformAuthoriser.checkObjectUpdate(obj: T): Uni<Unit> =
     checkObjectPermission(
-        PlatformAuthoriser.Permission.UPDATE,
+        Permission.UPDATE,
         T::class,
         obj.id ?: throw IllegalArgumentException("id is required")
     )
@@ -802,9 +822,12 @@ class RestAuthenticationChallenge : JavaScriptRequestChecker {
 }
 
 /**
- * Security helpers for specific tasks. This is used is specific scenarios when the security framework needs to
- * cross organisations. In particular, the login identity providers request. However, this does not bypass the
- * security framework for the request
+ * Security helpers for specific scenarios where the security framework needs to act across organisations, such as
+ * the unauthenticated sign-in identity-provider lookup and the organisation provisioning flow.
+ *
+ * Privileged work runs through [executePrivilegedRequestForOrganisation], which mints an internal system identity
+ * scoped to one selected tenant and carrying only the roles passed to it. The helpers never bypass the
+ * [PlatformAuthoriser]; ordinary checks still resolve the relationship from that scoped identity.
  */
 @ApplicationScoped
 class SecurityHelpers @Inject constructor(
@@ -894,7 +917,12 @@ class SecurityHelpers @Inject constructor(
         executePrivilegedRequestForOrganisation(
             PLATFORM_SCHEMA
         ) {
-            Organisation.Repo.registerQueries(sessionFactory)
+            AuthenticationProfile.Repo.registerQueries(sessionFactory)
+                .onItem().transformToUni {
+                    Organisation.Repo.registerQueries(sessionFactory)
+                }.onItem().transformToUni {
+                    UserProfile.Repo.registerQueries(sessionFactory)
+                }
         }
 
     /**

@@ -21,6 +21,7 @@ import ai.hamoni.common.core.APPLICATION_JSON_UTF8
 import ai.hamoni.control_room.data.Organisation
 import ai.hamoni.control_room.data.OrganisationHydration
 import ai.hamoni.control_room.data.OrganisationIdentityProvider
+import ai.hamoni.control_room.data.OrganisationRole
 import ai.hamoni.control_room.data.OrganisationSetting
 import ai.hamoni.control_room.service.OrganisationService
 import io.quarkus.security.Authenticated
@@ -33,6 +34,8 @@ import org.eclipse.microprofile.openapi.annotations.extensions.Extension
 import org.jboss.resteasy.reactive.RestQuery
 import org.jboss.resteasy.reactive.RestResponse
 
+private val HYDRATION_IDENTITY_PROVIDERS = setOf(OrganisationHydration.IDENTITY_PROVIDERS)
+private val HYDRATION_ROLES = setOf(OrganisationHydration.ROLES)
 private val HYDRATION_SETTINGS = setOf(OrganisationHydration.SETTINGS)
 
 /**
@@ -78,18 +81,30 @@ class OrganisationResource @Inject constructor(private val organisationService: 
     @Path("/identityProviders")
     @Produces(APPLICATION_JSON_UTF8)
     fun getIdentityProviders(): Uni<RestResponse<List<OrganisationIdentityProvider>>> =
-        organisationService.getIdentityProviders()
-            .onItem().transform { data -> RestResponse.ok(data) }
+        organisationService.get(HYDRATION_IDENTITY_PROVIDERS)
+            .onItem().transform { data -> RestResponse.ok(data.identityProviders) }
 
     /**
-     * Get an organisation's settings.
+     * Get an organisation's roles. This is a management interface.
+     *
+     * @return the organisation's configuration
+     */
+    @GET
+    @Path("/roles")
+    @Produces(APPLICATION_JSON_UTF8)
+    fun getRoles(): Uni<RestResponse<List<OrganisationRole>>> =
+        organisationService.get(HYDRATION_ROLES)
+            .onItem().transform { data -> RestResponse.ok(data.roles) }
+
+    /**
+     * Get an organisation's settings. This is a management interface.
      *
      * @return the organisation's configuration
      */
     @GET
     @Path("/settings")
     @Produces(APPLICATION_JSON_UTF8)
-    fun getSettings(): Uni<RestResponse<List<OrganisationSetting>>> =
+    fun getSettings(): Uni<RestResponse<Set<OrganisationSetting>>> =
         organisationService.get(HYDRATION_SETTINGS)
-            .onItem().transform { data -> RestResponse.ok(data.settings.toList()) }
+            .onItem().transform { data -> RestResponse.ok(data.settings) }
 }

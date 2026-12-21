@@ -19,11 +19,13 @@
 
 package ai.hamoni.control_room.data
 
+import ai.hamoni.common.core.Relationship
 import ai.hamoni.common.core.annotation.AccessScope
 import ai.hamoni.common.core.annotation.AttributeScope
 import ai.hamoni.common.core.annotation.PermissionScope
 import ai.hamoni.common.core.data.HydrationSecurityLevel
 import ai.hamoni.common.core.data.PermissibleEntity
+import ai.hamoni.common.core.data.PermissibleRepo
 import ai.hamoni.common.core.data.SettingsEntity
 import ai.hamoni.common.core.data.SettingsHolderEntity
 import ai.hamoni.common.core.shared.SettingKey
@@ -142,7 +144,7 @@ class Organisation(
             )
         ]
     )
-    override var roles: MutableSet<OrganisationRole> = mutableSetOf()
+    override var roles: MutableList<OrganisationRole> = mutableListOf()
 
     /**
      * The organisation's settings, populated when the `settings`
@@ -162,12 +164,14 @@ class Organisation(
     /**
      * The entity repository
      */
-    internal interface Repo : RecordRepository.Reactive.CustomId<Organisation, UUID> {
+    internal interface Repo : RecordRepository.Reactive.CustomId<Organisation, UUID>, PermissibleRepo {
         companion object {
             private lateinit var getSettingByKeySql: String
             private lateinit var getSettingsByKeysSql: String
             private lateinit var insertSettingSql: String
             private lateinit var insertRoleSql: String
+            private lateinit var relationshipSql: String
+            private lateinit var rolesSql: String
 
             /**
              * Prepare the runtime-generated repository queries.
@@ -234,6 +238,67 @@ class Organisation(
                         VALUES(:organisationId, :role, :holderId, :holderType, :created, :updated)
                     """.trimIndent()
 
+                    // caller is the current identity
+                    // Must allow access even if the default organisation is disabled, however in that case, only the
+                    // owner result is valid because the enhanced role comes from the organisation.
+                    relationshipSql = """
+                        select
+                            case max(case
+                                when r.role = ai.hamoni.control_room.Role.PFM_ORGANISATION_PROVISIONING
+                                    and o.id = :defaultOrganisationId then 3
+                                when r.role = ai.hamoni.control_room.Role.ORG_ORGANISATION_OWNER then 2
+                                else 1
+                            end)
+                                when 3 then ai.hamoni.common.core.Relationship.STEWARD
+                                when 2 then ai.hamoni.common.core.Relationship.OWNER
+                                when 1 then ai.hamoni.common.core.Relationship.AFFILIATED
+                                else ai.hamoni.common.core.Relationship.NONE
+                            end as relationship
+                        from Organisation o
+                            left outer join o.roles r
+                                on r.holderId = :identityId
+                                    and r.holderType = ai.hamoni.control_room.data.RoleHolderType.INDIVIDUAL
+                                    and r.role in (
+                                        ai.hamoni.control_room.Role.PFM_ORGANISATION_PROVISIONING,
+                                        ai.hamoni.control_room.Role.ORG_ORGANISATION_OWNER
+                                    )
+                            cross join UserProfile u
+                        where
+                            o.enabled = true and o.id = :objectId
+                            and u.id = :identityId
+                            and u.enabled = true
+                    """.trimIndent()
+
+                    rolesSql = """
+                        select distinct
+                            case
+                                when r.role is null then ai.hamoni.control_room.Role.ORG_ORGANISATION_MEMBER
+                                else r.role
+                            end as role
+                        from Organisation o
+                            left outer join o.roles r
+                                on r.holderId = :identityId
+                                    and r.holderType = ai.hamoni.control_room.data.RoleHolderType.INDIVIDUAL
+                                    and (
+                                        r.role in (
+                                            ai.hamoni.control_room.Role.ORG_ORGANISATION_OWNER,
+                                            ai.hamoni.control_room.Role.ORG_USER_ADMIN
+                                        )
+                                        or (
+                                            o.id = :defaultOrganisationId
+                                            and r.role in (
+                                                ai.hamoni.control_room.Role.PFM_ORGANISATION_PROVISIONING,
+                                                ai.hamoni.control_room.Role.PFM_AUTHENTICATION_PROFILE_ADMIN
+                                            )
+                                        )
+                                    )
+                            join UserProfile caller
+                                on caller.id = :identityId
+                                    and caller.enabled = true
+                        where
+                            o.enabled = true
+                    """.trimIndent()
+
                     actual.withStatelessSession { session ->
                         val eventLoopContext = Vertx.currentContext()
                         Uni.createFrom()
@@ -242,6 +307,8 @@ class Organisation(
                                 session.createSelectionQuery(getSettingsByKeysSql, Tuple::class.java)
                                 session.createNativeMutationQuery(insertSettingSql)
                                 session.createNativeMutationQuery(insertRoleSql)
+                                session.createSelectionQuery(relationshipSql, Relationship::class.java)
+                                session.createSelectionQuery(rolesSql, Role::class.java)
                                 Unit
                             }
                             .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
@@ -367,6 +434,21 @@ class Organisation(
                 }
 
         /**
+         * The held role rows for [identityId], including the no-role member sentinel.
+         *
+         * `PFM_*` rows are returned only from the default organisation; team-held rows are excluded.
+         */
+        fun getRolesHeld(identityId: UUID, defaultOrganisationId: UUID): Uni<List<Role>> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createSelectionQuery(rolesSql, Role::class.java)
+                        .setParameter("identityId", identityId)
+                        .setParameter("defaultOrganisationId", defaultOrganisationId)
+                        .resultList
+                }
+
+        /**
          * Blind insert of a setting. Caller needs to ensure it does not exist. The SQL is built once at startup;
          * this method only binds the values and executes the native mutation.
          */
@@ -399,6 +481,30 @@ class Organisation(
                         .setParameter("created", role.created)
                         .setParameter("updated", role.updated)
                         .executeUpdate()
+                }
+
+        /**
+         * A standard user's relationship to the current organisation. The organisation identifier is supplied by
+         * the current tenant schema, so [objectId] is not used by the query.
+         *
+         * The query method omits the unused [objectId] parameter because Hibernate validates that every repository
+         * method parameter is referenced by the query.
+         */
+        override fun evaluateRelationship(
+            objectId: UUID?,
+            identityId: UUID,
+            defaultOrganisationId: UUID?,
+        ): Uni<Relationship> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createSelectionQuery(relationshipSql, Relationship::class.java)
+                        .setParameter("objectId", objectId)
+                        .setParameter("identityId", identityId)
+                        // Will fail if the default organisation is null, but that's okay because it is only used
+                        // from compile time locations.
+                        .setParameter("defaultOrganisationId", defaultOrganisationId!!)
+                        .singleResult
                 }
     }
 
@@ -856,9 +962,94 @@ class UserProfile(
     override var settings: MutableSet<UserProfileSetting> = mutableSetOf()
 
     /**
-     * The entity repository. Placeholder for the authorisation relationship query added in a later phase.
+     * The entity repository
      */
-    internal interface Repo : RecordRepository.Reactive.CustomId<UserProfile, UUID>
+    internal interface Repo : RecordRepository.Reactive.CustomId<UserProfile, UUID>, PermissibleRepo {
+        /**
+         * Workarounds for the buggy annotation processor
+         */
+        companion object {
+            private lateinit var relationshipSql: String
+
+            fun registerQueries(sessionFactory: Mutiny.SessionFactory): Uni<Unit> {
+                val actual = if (sessionFactory is ClientProxy) {
+                    sessionFactory.arc_contextualInstance() as Mutiny.SessionFactory
+                } else {
+                    sessionFactory
+                }
+
+                // caller is the current identity
+                // Must allow access even if the default organisation is disabled, however in that case, only the
+                // owner result is valid because the enhanced role comes from the organisation.
+                relationshipSql = """
+                    select
+                        case max(case
+                            when r.role in (
+                                ai.hamoni.control_room.Role.ORG_ORGANISATION_OWNER,
+                                ai.hamoni.control_room.Role.ORG_USER_ADMIN
+                            ) then 3
+                            when caller.id = :objectId then 2
+                            when target.id is not null then 1
+                            else 0
+                        end)
+                            when 3 then ai.hamoni.common.core.Relationship.STEWARD
+                            when 2 then ai.hamoni.common.core.Relationship.OWNER
+                            when 1 then ai.hamoni.common.core.Relationship.AFFILIATED
+                            else ai.hamoni.common.core.Relationship.NONE
+                        end as relationship
+                    from Organisation o
+                        left outer join o.roles r
+                            on r.holderId = :identityId
+                                and r.holderType = ai.hamoni.control_room.data.RoleHolderType.INDIVIDUAL
+                                and r.role in (
+                                    ai.hamoni.control_room.Role.ORG_ORGANISATION_OWNER,
+                                    ai.hamoni.control_room.Role.ORG_USER_ADMIN
+                                )
+                        join UserProfile caller
+                            on caller.id = :identityId
+                                and caller.enabled = true
+                        left outer join UserProfile target
+                            on target.id = :objectId
+                                and target.enabled = true
+                    where
+                        o.enabled = true
+                """.trimIndent()
+
+                return actual.withStatelessSession { session ->
+                    val eventLoopContext = Vertx.currentContext()
+                    Uni.createFrom()
+                        .item {
+                            session.createSelectionQuery(
+                                relationshipSql,
+                                Relationship::class.java
+                            )
+                            Unit
+                        }
+                        .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                        .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
+                }
+            }
+        }
+
+        /**
+         * A standard user's relationship to the user profile in the current organisation. The default organisation
+         * identifier is not referenced because the current tenant schema is the organisation.
+         *
+         */
+        override fun evaluateRelationship(
+            objectId: UUID?,
+            identityId: UUID,
+            defaultOrganisationId: UUID?,
+        ): Uni<Relationship> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createSelectionQuery(relationshipSql, Relationship::class.java)
+                        .setParameter("objectId", objectId)
+                        .setParameter("identityId", identityId)
+                        .singleResult
+                }
+    }
 
     /**
      * Compare user profiles by their technical identifier, never by a display field

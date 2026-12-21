@@ -98,6 +98,8 @@ abstract class ControlRoomTest {
             "\"$organisation\".\"user_profile_setting\"",
             "\"$organisation\".\"user_profile\"",
             "\"$organisation\".\"organisation\"",
+            "\"$PLATFORM_SCHEMA\".\"authnprofile_organisations\"",
+            "\"$PLATFORM_SCHEMA\".\"authnprofile\"",
             "\"$PLATFORM_SCHEMA\".\"identity_provider_index\"",
         ).forEach { table ->
             runCatching {

@@ -17,6 +17,7 @@
  */
 package ai.hamoni.control_room.service
 
+import ai.hamoni.common.core.Permission
 import ai.hamoni.common.core.exception.EntityNotFoundException
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.common.core.service.SettingsService
@@ -141,7 +142,7 @@ class OrganisationService @Inject internal constructor(
                     val identityProviders = organisation.identityProviders
                     organisation.identityProviders = mutableListOf()
                     val roles = organisation.roles
-                    organisation.roles = mutableSetOf()
+                    organisation.roles = mutableListOf()
 
                     organisation.id = organisationId
                     val createUni = organisationRepository.insert(organisation)
@@ -216,9 +217,9 @@ class OrganisationService @Inject internal constructor(
         SessionOperations.withStatelessSession { _ ->
             val tenantUuid = UUID.fromString(tenantResolver.resolveTenantId())
             val accessLevel = if (hydrate.any { it.readRequiresFull }) {
-                PlatformAuthoriser.Permission.READ_FULL
+                Permission.READ_FULL
             } else {
-                PlatformAuthoriser.Permission.READ
+                Permission.READ
             }
 
             platformAuthoriser.checkObjectPermission(accessLevel, Organisation::class, tenantUuid)

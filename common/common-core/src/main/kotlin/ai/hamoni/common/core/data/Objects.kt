@@ -18,7 +18,9 @@
 
 package ai.hamoni.common.core.data
 
+import ai.hamoni.common.core.Relationship
 import ai.hamoni.common.core.shared.SettingKey
+import io.smallrye.mutiny.Uni
 import java.util.UUID
 
 /*
@@ -38,6 +40,25 @@ interface HydrationSecurityLevel {
  */
 interface PermissibleEntity {
     val id: UUID?
+}
+
+/**
+ * A repository that can evaluate a caller's relationship to an object it supports.
+ *
+ * The query always uses the current tenant schema; only the requested object identifier, the caller identity
+ * identifier and the configured default organisation identifier are supplied.
+ */
+interface PermissibleRepo {
+    /**
+     * Evaluate the relationship of [identityId] to [objectId] in the current tenant schema
+     *
+     * Set the default organisation to null if not required.
+     */
+    fun evaluateRelationship(
+        objectId: UUID?,
+        identityId: UUID,
+        defaultOrganisationId: UUID? = null,
+    ): Uni<Relationship>
 }
 
 /**

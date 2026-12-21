@@ -20,14 +20,19 @@
 package ai.hamoni.control_room.data
 
 import ai.hamoni.common.core.PLATFORM_SCHEMA
+import ai.hamoni.common.core.Relationship
 import ai.hamoni.common.core.annotation.AccessScope
 import ai.hamoni.common.core.annotation.AttributeScope
 import ai.hamoni.common.core.annotation.PermissionScope
 import ai.hamoni.common.core.data.HydrationSecurityLevel
 import ai.hamoni.common.core.data.PermissibleEntity
+import ai.hamoni.common.core.data.PermissibleRepo
 import ai.hamoni.common.platform.serialization.UUIDSerializer
+import io.quarkus.arc.ClientProxy
 import io.quarkus.data.hibernate.RecordRepository
 import io.smallrye.mutiny.Uni
+import io.smallrye.mutiny.infrastructure.Infrastructure
+import io.vertx.mutiny.core.Vertx
 import jakarta.data.repository.First
 import jakarta.data.repository.Query
 import jakarta.persistence.AttributeOverride
@@ -46,7 +51,11 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import java.util.*
+import org.hibernate.engine.jdbc.spi.JdbcServices
+import org.hibernate.reactive.common.spi.Implementor
+import org.hibernate.reactive.mutiny.Mutiny
+import java.util.Objects
+import java.util.UUID
 
 /*
  * All frontend specific entities and data types (including any projections) for the platform schema go in here.
@@ -145,7 +154,61 @@ class AuthenticationProfile(
     /**
      * The entity repository
      */
-    internal interface Repo : RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID> {
+    internal interface Repo : RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID>, PermissibleRepo {
+        /**
+         * Workarounds for the buggy annotation processor
+         */
+        companion object {
+            private lateinit var relationshipSql: String
+
+            fun registerQueries(sessionFactory: Mutiny.SessionFactory): Uni<Unit> {
+                val actual = if (sessionFactory is ClientProxy) {
+                    sessionFactory.arc_contextualInstance() as Mutiny.SessionFactory
+                } else {
+                    sessionFactory
+                }
+
+                // caller is the current identity
+                // Must allow access even if the default organisation is disabled, however in that case, only the
+                // owner result is valid because the enhanced role comes from the organisation.
+                relationshipSql = """
+                    select
+                        case max(case
+                            when r.role = PFM_AUTHENTICATION_PROFILE_ADMIN and o.enabled = TRUE and
+                                caller.enabled = TRUE then 2
+                            when :objectId = :identityId then 1
+                            else 0
+                        end)
+                            when 2 then ai.hamoni.common.core.Relationship.STEWARD
+                            when 1 then ai.hamoni.common.core.Relationship.OWNER
+                            else ai.hamoni.common.core.Relationship.NONE
+                        end as relationship
+                    from
+                        Organisation o
+                            left outer join o.roles r on r.holderId = :identityId and
+                                                         r.holderType = INDIVIDUAL and
+                                                         r.role = PFM_AUTHENTICATION_PROFILE_ADMIN
+                            left outer join UserProfile caller on caller.id = :identityId
+                    where
+                        o.id = :defaultOrganisationId
+                """.trimIndent()
+
+                return actual.withStatelessSession { session ->
+                    val eventLoopContext = Vertx.currentContext()
+                    Uni.createFrom()
+                        .item {
+                            session.createSelectionQuery(
+                                relationshipSql,
+                                Relationship::class.java
+                            )
+                            Unit
+                        }
+                        .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
+                        .emitOn { command -> eventLoopContext.runOnContext { command.run() } }
+                }
+            }
+        }
+
         /**
          * A dynamically scoped find to support hydration
          */
@@ -163,6 +226,29 @@ class AuthenticationProfile(
                         .let { entityGraph ->
                             session.get(entityGraph, id)
                         }
+                }
+
+        /**
+         * A standard user's relationship to the authentication profile. Both the self owner and the platform
+         * administrator role are evaluated in the same aggregate query.
+         *
+         * *only called on the default organisation*
+         */
+        override fun evaluateRelationship(
+            objectId: UUID?,
+            identityId: UUID,
+            defaultOrganisationId: UUID?,
+        ): Uni<Relationship> =
+            session
+                .onItem().transformToUni { session ->
+                    session
+                        .createSelectionQuery(relationshipSql, Relationship::class.java)
+                        .setParameter("objectId", objectId)
+                        .setParameter("identityId", identityId)
+                        // Will fail if the default organisation is null, but that's okay because it is only used
+                        // from compile time locations.
+                        .setParameter("defaultOrganisationId", defaultOrganisationId!!)
+                        .singleResult
                 }
     }
 

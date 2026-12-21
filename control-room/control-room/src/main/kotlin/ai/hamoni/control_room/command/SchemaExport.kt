@@ -17,6 +17,7 @@
  */
 package ai.hamoni.control_room.command
 
+import ai.hamoni.control_room.ResourceLogger
 import io.quarkus.arc.profile.IfBuildProfile
 import io.quarkus.runtime.LaunchMode
 import io.quarkus.runtime.Quarkus
@@ -28,7 +29,6 @@ import org.eclipse.microprofile.config.inject.ConfigProperty
 import org.hibernate.SessionFactory
 import org.hibernate.cfg.AvailableSettings
 import org.hibernate.tool.schema.Action
-import org.jboss.logging.Logger
 import java.io.BufferedWriter
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -50,8 +50,6 @@ import kotlin.io.path.createDirectories
 @IfBuildProfile("sql-schema-export")
 class SchemaExportCommand @Inject constructor(private val schemaExportService: SchemaExportService) :
     QuarkusApplication {
-    private val logger = Logger.getLogger(SchemaExportCommand::class.java)
-
     companion object {
         @JvmStatic
         fun main(args: Array<String>) {
@@ -68,7 +66,7 @@ class SchemaExportCommand @Inject constructor(private val schemaExportService: S
      */
     override fun run(vararg args: String): Int {
         schemaExportService.export()
-            .forEach { logger.infof("Generated schema migration: %s", it) }
+            .forEach { ResourceLogger.LOGGER.generatedSchemaMigration(it) }
         return 0
     }
 }

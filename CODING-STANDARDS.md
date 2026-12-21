@@ -64,11 +64,16 @@ concern, covered under UI design and language (Part III).
   companion object, then initialisers and methods. Order methods alphabetically
   by name and keep overloads together; apply the same ordering inside the
   companion object.
-- **Null safety is not optional.** No `!!` except in a projection constructor
-  that builds from a persisted entity whose source column is non-null; document
-  why the value cannot be absent. No platform-type leakage across a boundary.
-  Model absence explicitly (a nullable type or a sealed type) — never a sentinel
-  value.
+- **Null safety is not optional.** Model absence explicitly (a nullable type or
+  a sealed type) — never a sentinel value, and never use `!!` to silence a value
+  whose absence is possible. A `!!` is acceptable only where the value is
+  logically non-null at that point — provable from the code or an invariant, for
+  example a projection constructor that builds from a persisted entity whose
+  source column is non-null, or a value established by a preceding step — and
+  the code states why it cannot be absent. Where Kotlin already knows the value
+  is non-null, use the smart cast, not `!!`. An acceptable `!!` is not a defect
+  and is never a reason to extract a helper or split an operation. No
+  platform-type leakage across a boundary.
 - **A nullable collection means "not loaded"; an empty collection means "loaded
   and empty".** Do not default an optional hydrated collection to `emptyList()`.
 - **Enum names are upper case; the serialised name is separate.** Enum constants
@@ -277,8 +282,12 @@ Do not:
 - Copy convention logic from the shared Gradle scripts into a project (§3).
 - Let one application area depend on the other, or on `common/` in a way that
   drags a framework into a shared library (§2).
-- Use `!!` outside the projection exception, a wildcard import, a sentinel value
-  for absence, or an `else` branch that hides a new sealed case (§1.2).
+- Use `!!` where the value can be absent or without stating why it cannot be
+  absent, a wildcard import, a sentinel value for absence, or an `else` branch
+  that hides a new sealed case (§1.2).
+- Force a redundant `!!` where Kotlin already smart-casts or otherwise knows the
+  value non-null; forcing it can leave a hanging `!!` when an outer condition
+  changes (§1.2).
 - Use an exception for an expected business outcome (§1.2).
 - Write to the console instead of the logging facade (§1.2).
 - Leave commented-out code, debug scaffolding, or an untracked TODO behind (§6).
@@ -436,6 +445,16 @@ Do not:
 - **A projection uses `val`** and exposes a constructor that builds it from the
   main type (ADR-0059). The projection constructor may use `!!` because the
   persisted source column is non-null.
+- **A query result is mapped by the framework, never converted by hand.** Return
+  the domain value the query produces directly, or a projection (using
+  `.project(...)`) where a lighter shape is needed. Never select a raw
+  intermediate value — for example a string code — and convert it to the domain
+  type in Kotlin; a hand-written conversion duplicates the framework's mapping
+  and can silently accept a value the domain type would reject.
+  - **An enum result is the enum type.** A repository `@Query` returning an enum
+    declares the enum as its result type and the query produces the enum value
+    directly; never return a string code and map it in Kotlin with `valueOf` or
+    a fallback.
 - **Every data object carries its JPA annotations.** Projections do not.
 - **Enums have two presentations depending on the code representation.**
   - **True enums (`enum class`)** are stored by their constant name with
@@ -540,8 +559,16 @@ Do not:
 
 ## 12. Concurrency and reactive programming
 
-- Compose asynchronous work with the reactive types; never start a thread to work
-  around a blocking call.
+- **Express asynchronous work with the reactive types (`Uni` and `Multi`).** An
+  asynchronous step is composed as a reactive pipeline, not by blocking a caller
+  or starting a thread.
+- **Run blocking work on the Vert.x existing thread pools; never create your own
+  threads or thread pools.**
+- **Use the expanded Mutiny operator form, never the `Uni`/`Multi` shortcuts.**
+  Compose operators as `onItem().transform()`, `onItem().transformToUni()`,
+  `onItem().transformToMulti()`, and the corresponding `Multi` operators. Never
+  call the shortcut methods such as `map()`, `flatMap()` or `replaceWith()`, or
+  their `Multi` equivalents.
 - Keep the hand-off between stages **immutable**.
 - **Long-running process execution is resumable across restarts**; no
   in-memory-only state that loses work.
@@ -603,6 +630,14 @@ Do not:
   it.
 - Reactive tests run on the Vert.x event loop: annotate with
   `@RunOnVertxContext`.
+- **A parameterised reactive Quarkus test uses `DefaultUniAsserter`.** A
+  `@ParameterizedTest` reactive test method cannot take the injected `UniAsserter`
+  parameter: the Quarkus test-method invoker supports only a zero-parameter method
+  or one with a single `UniAsserter` parameter. Do not change Quarkus for it.
+  Construct `DefaultUniAsserter()` inside the test, drive the Given fixture and
+  the Then assertion through its `execute` and `assertThat` methods, and await
+  the combined result once with
+  `VertxContextSupport.subscribeAndAwait { asserter.asUni() }`.
 - The API is tested with `@QuarkusTest` and RestAssured. RestAssured does not use
   the reactive assertion pattern, so `UniAsserter` is not required.
 - Non-reactive code — utilities, platform integration, pure functions and a
@@ -712,6 +747,8 @@ Do not:
 
 - Call a blocking library or a blocking API on an input/output thread, or adopt a
   library that does not support reactive access (§8).
+- Use a `Uni` or `Multi` shortcut method such as `map()`, `flatMap()` or
+  `replaceWith()` instead of the expanded operator form (§12).
 - Use blocking database access; use reactive Panache (§10).
 - Auto-generate the production schema, or edit a migration that has been applied
   (§10).
@@ -732,7 +769,10 @@ Do not:
   technical identifier (§9).
 - Name the technical identifier or a foreign key outside the convention — `id`,
   `<table>_id` / `<table>Id` (§10).
-- Parse an enum or query parameter by hand when the framework can bind it (§11).
+- Convert a query result to its domain type by hand — for example map a returned
+  string code to an enum with `valueOf` or a fallback — instead of returning the
+  value or a projection, or parse an enum or query parameter by hand when the
+  framework can map or bind it (§10, §11).
 - Call a generic service method and slice its result in a resource (§11).
 - Use `emptyList()` to represent “not hydrated”, or a non-null collection where
   absence is meaningful (§1.2, §9).
@@ -745,8 +785,9 @@ Do not:
 - Merge Given-When-Then into one section (§16.6).
 - Split one persistence operation into a public method and a private helper for a
   second parent caller, or make one repository method serve two parent
-  operations. One repository method expresses one parent operation; a service
-  that needs the same step composes it.
+  operations — including to remove an acceptable `!!` (§1.2). One repository
+  method expresses one parent operation; a service that needs the same step
+  composes it.
 
 ---
 

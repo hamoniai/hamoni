@@ -18,6 +18,7 @@
 package ai.hamoni.control_room;
 
 import java.lang.invoke.MethodHandles;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.UUID;
 import org.flywaydb.core.api.FlywayException;
@@ -59,8 +60,36 @@ public interface ResourceLogger {
 
     @LogMessage(level = Logger.Level.FATAL)
     @Message(
-            id = 103,
+            id = 111,
             format = Message.Format.MESSAGE_FORMAT,
             value = "Failed to initialise default organisation ''{0}'': {1}")
     void organisationInitialisationError(UUID defaultOrganisationId, String message, @Cause Throwable cause);
+
+    /*
+     * Security/authorisation exceptions - should also have an audit item
+     */
+    @LogMessage(level = Logger.Level.ERROR)
+    @Message(
+            id = 200,
+            format = Message.Format.MESSAGE_FORMAT,
+            value = "Authorisation error, user ''{0}'' attempted to access {1} ''{2}'': {3}")
+    void authorisationError(UUID callerId, String objectType, UUID objectId, String message);
+
+
+    /*
+     * Schema export commands
+     */
+    @LogMessage(level = Logger.Level.INFO)
+    @Message(
+            id = 300,
+            format = Message.Format.MESSAGE_FORMAT,
+            value = "Generated schema migration: {0}")
+    void generatedSchemaMigration(Path path);
+
+    @LogMessage(level = Logger.Level.INFO)
+    @Message(
+            id = 301,
+            format = Message.Format.MESSAGE_FORMAT,
+            value = "Generated JSON schema: {0}")
+    void generatedJsonSchema(Path path);
 }
