@@ -343,7 +343,12 @@ class PlatformAuthoriser @Inject internal constructor(
                     Uni.createFrom().item(Relationship.OWNER)
                 Role.ORG_ORGANISATION_MEMBER.name in securityIdentity.roles ->
                     Uni.createFrom().item(Relationship.AFFILIATED)
-                else -> Uni.createFrom().item(Relationship.NONE)
+                else -> Uni.createFrom().failure(
+                    NotAuthorisedException(
+                        ::getObjectRelationshipOrganisation,
+                        "a system user must always have a organisation role specified"
+                    )
+                )
             }
         } else {
             val callerId = getAuthenticationProfileId()

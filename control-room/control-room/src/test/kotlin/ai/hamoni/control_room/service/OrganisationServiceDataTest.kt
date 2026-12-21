@@ -51,7 +51,7 @@ class OrganisationServiceDataTest : ControlRoomTest() {
     @Inject
     lateinit var identityProviderIndexService: IdentityProviderIndexService
 
-    private val missingProviderId = UUID.fromString("99999999-9999-9999-9999-999999999999")
+    private val missingProviderId = UUID.randomUUID()
 
     @Test
     @DisplayName("getIdentityProvider/not-found: fail on an unknown identity provider")

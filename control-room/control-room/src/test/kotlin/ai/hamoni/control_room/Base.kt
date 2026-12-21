@@ -155,7 +155,7 @@ class ApplicationTestSecurityIdentityAugmentor : TestSecurityIdentityAugmentor {
                 .setPrincipal { idAnnotation.type.name }
                 .addRoles(identity.roles + getTestRoles(annotations))
                 .addAttribute(ID_ATTRIBUTE_ID_TYPE, idAnnotation.type)
-                .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, identity)
+                .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, identity.principal)
                 .setAnonymous(false)
                 .build()
         } else if (identity.isAnonymous) {
