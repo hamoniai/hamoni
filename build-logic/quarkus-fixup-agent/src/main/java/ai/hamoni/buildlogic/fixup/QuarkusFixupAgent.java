@@ -19,7 +19,6 @@
 package ai.hamoni.buildlogic.fixup;
 
 import ai.hamoni.buildlogic.fixup.patches.MultiTenancyStrategyPatch;
-import ai.hamoni.buildlogic.fixup.patches.ReactivePersistenceUnitPatch;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
@@ -54,7 +53,6 @@ public final class QuarkusFixupAgent {
      */
     public static void premain(String agentArguments, Instrumentation instrumentation) {
         instrumentation.addTransformer(new PatchTransformer(new MultiTenancyStrategyPatch()));
-        instrumentation.addTransformer(new PatchTransformer(new ReactivePersistenceUnitPatch()));
     }
 
     /**
