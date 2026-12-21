@@ -88,6 +88,7 @@
     { "action": "shell", "resource": "jar *", "effect": "allow" },
     { "action": "shell", "resource": "javap *", "effect": "allow" },
     { "action": "shell", "resource": "ls *", "effect": "allow" },
+    { "action": "shell", "resource": "mkdir *", "effect": "allow" },
     { "action": "shell", "resource": "nl *", "effect": "allow" },
     { "action": "shell", "resource": "node *", "effect": "allow" },
     { "action": "shell", "resource": "od *", "effect": "allow" },
