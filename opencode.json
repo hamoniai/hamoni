@@ -98,6 +98,7 @@
     { "action": "shell", "resource": "python3 *", "effect": "allow" },
     { "action": "shell", "resource": "printf *", "effect": "allow" },
     { "action": "shell", "resource": "pwd *", "effect": "allow" },
+    { "action": "shell", "resource": "read *", "effect": "allow" },
     { "action": "shell", "resource": "readlink *", "effect": "allow" },
     { "action": "shell", "resource": "realpath *", "effect": "allow" },
     { "action": "shell", "resource": "rg *", "effect": "allow" },
