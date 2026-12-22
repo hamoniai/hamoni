@@ -22,6 +22,7 @@ import ai.hamoni.common.core.exception.NotAuthorisedException
 import ai.hamoni.common.core.exception.SecurityException
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.control_room.ControlRoomTest
+import ai.hamoni.control_room.IDENTITY_DEFAULT
 import ai.hamoni.control_room.IdType
 import ai.hamoni.control_room.PlatformAuthoriser
 import ai.hamoni.control_room.Role
@@ -89,10 +90,9 @@ class OrganisationServiceTest : ControlRoomTest() {
     lateinit var currentIdentityAssociation: CurrentIdentityAssociation
 
     private val organisationId: UUID = ControlRoomTest.defaultOrganisationUuid
-    private val callerId: UUID = UUID.fromString(CALLER_ID)
+    private val callerId: UUID = ControlRoomTest.defaultIdentityUuid
 
     private companion object {
-        private const val CALLER_ID = "77777777-7777-4777-8777-777777777777"
         private val FIXTURE_TIME: Instant = Instant.parse("2026-01-01T00:00:00Z")
     }
 
@@ -490,7 +490,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("state/read-level: require full read to determine the organisation state")
-    @TestSecurity(user = CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun stateRequiresReadFull(asserter: UniAsserter) {
@@ -541,8 +541,41 @@ class OrganisationServiceTest : ControlRoomTest() {
     }
 
     @Test
+    @DisplayName("state/lookup-failure: propagate a service exception lookup failure")
+    @TestSecurity
+    @RunOnVertxContext
+    fun statePropagatesServiceException(asserter: UniAsserter) {
+        // Given
+        val mockedRepository = mockk<Organisation.Repo>()
+        val platformAuthoriser = mockk<PlatformAuthoriser>()
+        val tenantResolver = mockk<TenantResolver>()
+        val stateFailure = ServiceException(OrganisationService::state, "state lookup failed")
+        every { tenantResolver.resolveTenantId() } returns organisationId.toString()
+        every {
+            platformAuthoriser.checkObjectPermission(Permission.READ_FULL, Organisation::class, organisationId)
+        } returns Uni.createFrom().item(Unit)
+        every { mockedRepository.getOrganisationState(organisationId) } returns
+            Uni.createFrom().failure(stateFailure)
+        val mockedService = OrganisationService(
+            mockedRepository,
+            mockk<OrganisationIdentityProvider.Repo>(),
+            mockk<IdentityProviderIndex.Repo>(),
+            platformAuthoriser,
+            tenantResolver,
+        )
+
+        // When
+        val supplier = { mockedService.state() }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
+            assertThat(failure).isSameAs(stateFailure)
+        }
+    }
+
+    @Test
     @DisplayName("get/settings-hydration: require full read for the settings hydration")
-    @TestSecurity(user = CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun settingsHydrationRequiresReadFull(asserter: UniAsserter) {
@@ -563,7 +596,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("affiliated/settings: pass setting reads and fail full read")
-    @TestSecurity(user = CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun affiliatedSettingsPermissions(asserter: UniAsserter) {
@@ -598,7 +631,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("owner/authorised: grant the organisation owner matrix row")
-    @TestSecurity(user = CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun ownerRoleGrantChecks(asserter: UniAsserter) {

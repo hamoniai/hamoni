@@ -19,6 +19,7 @@ package ai.hamoni.control_room.service
 
 import ai.hamoni.common.core.Permission
 import ai.hamoni.control_room.ControlRoomTest
+import ai.hamoni.control_room.IDENTITY_DEFAULT
 import ai.hamoni.control_room.IdType
 import ai.hamoni.control_room.PlatformAuthoriser
 import ai.hamoni.control_room.TestSecurityRoles
@@ -63,11 +64,11 @@ class AuthenticationProfileServiceTest : ControlRoomTest() {
     @Inject
     internal lateinit var userProfileRepository: UserProfile.Repo
 
-    private val callerId: UUID = UUID.fromString(CALLER_ID)
+    private val callerId: UUID = ControlRoomTest.defaultIdentityUuid
 
     @Test
     @DisplayName("get/read-level: require full read to read the caller's own profile")
-    @TestSecurity(user = CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun getRequiresReadFull(asserter: UniAsserter) {
@@ -112,7 +113,7 @@ class AuthenticationProfileServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("get/self-owner: resolve the caller's own authentication profile")
-    @TestSecurity(user = CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun getOwnProfileResolvesSelfOwner(asserter: UniAsserter) {
@@ -141,7 +142,7 @@ class AuthenticationProfileServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("updatePersonalInformation/writes: update only the normal personal information fields")
-    @TestSecurity(user = CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun updatePersonalInformationWritesOnlyNormalFields(asserter: UniAsserter) {
@@ -199,7 +200,7 @@ class AuthenticationProfileServiceTest : ControlRoomTest() {
 
     @Test
     @DisplayName("create/first-sign-in: create the caller's own authentication profile")
-    @TestSecurity(user = CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun firstSignInCreatesProfile(asserter: UniAsserter) {
@@ -238,9 +239,5 @@ class AuthenticationProfileServiceTest : ControlRoomTest() {
             assertThat(fetched.name).isEqualTo("New name")
             assertThat(fetched.email).isEqualTo("new@example.test")
         }
-    }
-
-    private companion object {
-        private const val CALLER_ID = "66666666-6666-4666-8666-666666666666"
     }
 }

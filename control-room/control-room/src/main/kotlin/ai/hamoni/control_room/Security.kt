@@ -898,10 +898,19 @@ class SecurityHelpers @Inject constructor(
                 ServiceException(::createOrganisation, "database schema creator not available")
             }
         } else {
-            // TODO: check that the caller is entitled to run this. In multi-org with self-provisioning, then
-            // allow if the user is a real user and authenticated, otherwise the caller must have the
-            // `PFM_ORGANISATION_PROVISIONING` already. This is a bit of a complex check because the startup calls
-            // this with an anonymous context.
+            // The logic here is a bit tricky. This is called during startup on a blank database. At that point, the
+            // identity is anonymous, more specifically there is no authentication context, so when one is requested
+            // it will resolve to anonymous. If a user is calling, then they will have authenticated already, and
+            // so the security identity will not be anonymous. We will never have a system identity here because
+            // those are only minted in this class. A better way to solve this later is probably to have a platform
+            // user which we can authenticate against the runtime, then the startup can request a platform identity
+            // context.
+            // Three cases to check for
+            // 1. A user having the effective role of PFM_ORGANISATION_PROVISIONING - checked by calling the
+            //    PlatformAuthoriser with Organisation/Create. This will auto check for self-provisioning.
+            // 2. An anonymous user. We have not implemnted this yet because we are sitll looking at how the
+            //    platform accounts might work, which would be better than an anonymous user.
+            // TODO: after platform accounts are realised.
             val organisationId = organisation.id.toString()
             executePrivilegedRequestForOrganisation(
                 organisationId,

@@ -78,8 +78,6 @@ import java.util.UUID
 import java.util.stream.Stream
 import kotlin.reflect.KClass
 
-private const val AUTHORISER_CALLER_ID = "99999999-9999-4999-8999-999999999999"
-
 /**
  * A fixed [Instance] for mocked dependencies that avoids Mockk generic type hints for the returned type.
  */
@@ -118,7 +116,7 @@ class OidcTenantConfigResolverTest : ControlRoomTest() {
     private val securityHelpers = mockk<SecurityHelpers>()
     private val resolver = OidcTenantConfigResolver(securityHelpers)
 
-    private val providerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+    private val providerId = UUID.randomUUID()
 
     @BeforeEach
     fun resetSecurityHelpers() {
@@ -241,7 +239,7 @@ class OidcTenantConfigResolverTest : ControlRoomTest() {
  * Behaviour of the organisation tenant resolver fallback.
  */
 class OrganisationTenantResolverProducerTest {
-    private val organisationId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+    private val organisationId = UUID.randomUUID()
     private val platformConfig = mockk<PlatformConfig>(relaxed = true)
 
     @Test
@@ -317,7 +315,7 @@ class OrganisationTenantResolverProducerTest {
     @Test
     fun `the routing context wins over the fallback`() {
         // Given
-        val fallbackId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val fallbackId = UUID.randomUUID()
         val producer =
             OrganisationTenantResolverProducer(
                 platformConfig,
@@ -424,12 +422,9 @@ class RestAuthenticationChallengeTest {
 @TestSecurity
 class SecurityHelpersTest : ControlRoomTest() {
 
-    private val defaultOrganisationId =
-        UUID.fromString("11111111-1111-1111-1111-111111111111")
-    private val otherOrganisationId =
-        UUID.fromString("22222222-2222-2222-2222-222222222222")
-    private val missingOrganisationId =
-        UUID.fromString("55555555-5555-5555-5555-555555555555")
+    private val defaultOrganisationId = ControlRoomTest.defaultOrganisationUuid
+    private val otherOrganisationId = ControlRoomTest.alternateOrganisationUuid
+    private val missingOrganisationId = UUID.randomUUID()
 
     private lateinit var authenticationProfileService: AuthenticationProfileService
     private lateinit var configurationService: ConfigurationService
@@ -587,7 +582,7 @@ class SecurityHelpersTest : ControlRoomTest() {
     @RunOnVertxContext
     fun createOrganisationFlow(asserter: UniAsserter) {
         // Given
-        val organisationId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val organisationId = UUID.randomUUID()
         val organisation =
             Organisation(name = "Test organisation", enabled = true).apply {
                 id = organisationId
@@ -620,7 +615,7 @@ class SecurityHelpersTest : ControlRoomTest() {
     @RunOnVertxContext
     fun disabledProfileClaimSyncRefresh(asserter: UniAsserter) {
         // Given
-        val profileId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val profileId = UUID.randomUUID()
         val profile =
             AuthenticationProfile(
                 familyName = "Old family",
@@ -668,7 +663,7 @@ class SecurityHelpersTest : ControlRoomTest() {
     private fun defaultProviders(count: Int): List<OrganisationIdentityProvider> =
         (0 until count).map { index ->
             provider(
-                id = UUID(0, index.toLong() + 1),
+                id = UUID.randomUUID(),
                 name = "Default $index",
                 order = index,
             )
@@ -677,7 +672,7 @@ class SecurityHelpersTest : ControlRoomTest() {
     private fun otherProviders(count: Int): List<OrganisationIdentityProvider> =
         (0 until count).map { index ->
             provider(
-                id = UUID(1, index.toLong() + 1),
+                id = UUID.randomUUID(),
                 name = "Other $index",
                 order = index,
             )
@@ -1087,12 +1082,9 @@ class SecurityHelpersTest : ControlRoomTest() {
 @QuarkusTest
 class SecurityHelpersIdentityProviderTest : ControlRoomTest() {
 
-    private val defaultOrganisationId =
-        UUID.fromString("11111111-1111-1111-1111-111111111111")
-    private val otherOrganisationId =
-        UUID.fromString("22222222-2222-2222-2222-222222222222")
-    private val providerId =
-        UUID.fromString("33333333-3333-3333-3333-333333333333")
+    private val defaultOrganisationId = ControlRoomTest.defaultOrganisationUuid
+    private val otherOrganisationId = ControlRoomTest.alternateOrganisationUuid
+    private val providerId = UUID.randomUUID()
 
     private lateinit var configurationService: ConfigurationService
     private lateinit var currentIdentityAssociation: CurrentIdentityAssociation
@@ -1282,10 +1274,10 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     private val defaultOrganisationUuid: UUID = ControlRoomTest.defaultOrganisationUuid
     private val defaultOrganisationId: String = ControlRoomTest.defaultOrganisationId
-    private val organisationId: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")
-    private val otherOrganisationId: UUID = UUID.fromString("33333333-3333-4333-8333-333333333333")
-    private val callerId: UUID = UUID.fromString(AUTHORISER_CALLER_ID)
-    private val targetId: UUID = UUID.fromString("44444444-4444-4444-8444-444444444444")
+    private val organisationId: UUID = UUID.randomUUID()
+    private val otherOrganisationId: UUID = ControlRoomTest.alternateOrganisationUuid
+    private val callerId: UUID = ControlRoomTest.defaultIdentityUuid
+    private val targetId: UUID = UUID.randomUUID()
 
     private lateinit var configurationService: ConfigurationService
     private lateinit var tenantResolver: TenantResolver
@@ -1330,7 +1322,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("owner/authorised: pass read, full read and update")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun ownerGrants(asserter: UniAsserter) {
@@ -1355,7 +1347,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("selfAuthenticationProfileCreate/authorised: owner may create their own authentication profile")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun selfAuthenticationProfileCreate(asserter: UniAsserter) {
@@ -1387,7 +1379,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("affiliated/authorised: pass read and deny full read")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun affiliatedReadOnly(asserter: UniAsserter) {
@@ -1413,7 +1405,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userProfileAffiliated/authorised: pass read and deny full read")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun userProfileAffiliatedReadOnly(asserter: UniAsserter) {
@@ -1437,7 +1429,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("createWithNullIdentifier/authorised: allow creation with a null identifier")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun createWithNullIdentifier(asserter: UniAsserter) {
@@ -1477,7 +1469,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("ownerRow/authorised: resolve an organisation owner row to owner")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun ownerRowResolvesOwner(asserter: UniAsserter) {
@@ -1506,7 +1498,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("personProvisioningSteward/authorised: resolve the default organisation provisioning steward")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun personProvisioningStewardEnabledDefault(asserter: UniAsserter) {
@@ -1550,7 +1542,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("defaultOrganisationPlatformRow/authorised: resolve the default organisation platform role")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun defaultOrganisationPlatformRow(asserter: UniAsserter) {
@@ -1575,7 +1567,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("teamHeldOwnerRow/unauthorised: do not resolve a team-held owner row to owner")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun teamHeldOwnerRowDoesNotResolve(asserter: UniAsserter) {
@@ -1602,7 +1594,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("authenticationProfileStewardWinsOverSelfOwner/authorised: resolve steward on own profile")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun authenticationProfileStewardWinsOverSelfOwner(asserter: UniAsserter) {
@@ -1627,7 +1619,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("selfOwner/authorised: resolve owner on own profile without the platform role")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun selfOwnerWhenNoSteward(asserter: UniAsserter) {
@@ -1656,7 +1648,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("platformAdminRowOnlyInDefaultTenant/authorised: honour the row only in the default tenant")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun platformAdminRowOnlyInDefaultTenant(asserter: UniAsserter) {
@@ -1812,7 +1804,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userProfileSelfOwner/authorised: grant the self owner row")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun userProfileSelfOwner(asserter: UniAsserter) {
@@ -1841,7 +1833,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userProfileSteward/authorised: grant all six permissions to a user profile steward")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun userProfileStewardAllGrants(asserter: UniAsserter) {
@@ -1880,7 +1872,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("teamHeldUserAdminRow/unauthorised: do not resolve a team-held user admin row to steward")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun teamHeldUserAdminRowDoesNotResolve(asserter: UniAsserter) {
@@ -1905,7 +1897,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userAdminScopedToOrganisation/unauthorised: deny the role outside its organisation")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun userAdminScopedToOrganisation(asserter: UniAsserter) {
@@ -1935,7 +1927,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("disabledOrganisation/unauthorised: deny a disabled organisation")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun disabledOrganisation(asserter: UniAsserter) {
@@ -1958,7 +1950,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("personProvisioningSteward/unauthorised: deny a person steward on a disabled organisation")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun personProvisioningStewardOnDisabledOrganisation(asserter: UniAsserter) {
@@ -1981,7 +1973,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("disabledProfile/unauthorised: deny a disabled user profile organisation and profile access")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun disabledProfileResolvesNone(asserter: UniAsserter) {
@@ -2011,7 +2003,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("disabledAuthenticationProfile/authorised: resolve owner on own disabled profile")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun disabledAuthenticationProfileSelfOwner(asserter: UniAsserter) {
@@ -2040,7 +2032,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userProfileAffiliated/authorised: resolve affiliated when both profiles are enabled")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun userProfileAffiliatedResolvesWithBothEnabled(asserter: UniAsserter) {
@@ -2064,7 +2056,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("disabledUserProfileSelfAuthenticationProfileOwner/authorised: resolve owner on own profile")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun disabledUserProfileSelfAuthenticationProfileOwner(asserter: UniAsserter) {
@@ -2093,7 +2085,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("nonePrincipal/unauthorised: deny every permission to a none relationship")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun nonePrincipalDenied(asserter: UniAsserter) {
@@ -2114,7 +2106,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("absentPermission/unauthorised: deny a permission absent from the matrix")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun absentPermissionDenied(asserter: UniAsserter) {
@@ -2135,7 +2127,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("nullIdentifierNonCreate/unauthorised: reject non-creation checks with a null identifier")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun nullIdentifierNonCreateRejected(asserter: UniAsserter) {
@@ -2156,7 +2148,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("failedCheck/unauthorised: return a SecurityException failure")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun failedCheckReturnsSecurityException(asserter: UniAsserter) {
@@ -2176,7 +2168,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("nonDefaultOrganisationPlatformRow/unauthorised: ignore a platform row on a non-default organisation")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun nonDefaultOrganisationPlatformRowInert(asserter: UniAsserter) {
@@ -2222,7 +2214,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("noOrganisationTenant/unauthorised: do not read the default organisation's platform rows")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun noOrganisationTenantNoPlatformRole(asserter: UniAsserter) {
@@ -2247,7 +2239,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("authenticationProfileSteward/unauthorised: deny steward when the default organisation is disabled")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun authenticationProfileStewardDeniedOnDisabledDefaultOrganisation(asserter: UniAsserter) {
@@ -2288,7 +2280,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("selfOwnerCannotCreateForAnotherIdentity/unauthorised: deny self owner creation for another identity")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun selfOwnerCannotCreateForAnotherIdentity(asserter: UniAsserter) {
@@ -2317,7 +2309,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("stewardPassesDisabledMemberProfile/authorised: grant steward access to a disabled member profile")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun stewardPassesDisabledMemberProfile(asserter: UniAsserter) {
@@ -2348,7 +2340,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("agentIdentity/unauthorised: grant no access to an agent identity")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.AGENT)
     @RunOnVertxContext
     fun agentIdentityResolvesNone(asserter: UniAsserter) {
@@ -2385,7 +2377,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userIdentityRolesInert/unauthorised: ignore organisation roles on a user identity")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(Role.ORG_ORGANISATION_OWNER, type = IdType.USER)
     @RunOnVertxContext
     fun userIdentityRolesInert(asserter: UniAsserter) {
@@ -2482,7 +2474,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userProfileAffiliated/unauthorised: deny affiliated when a profile is not enabled")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun userProfileAffiliatedDeniedWhenNotEnabled(asserter: UniAsserter) {
@@ -2504,7 +2496,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userProfileNoOrganisationTenant/unauthorised: deny without an organisation tenant")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun userProfileNoOrganisationTenant(asserter: UniAsserter) {
@@ -2525,7 +2517,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("userProfileAffiliatedCrossOrganisation/unauthorised: deny affiliated in another organisation")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun userProfileAffiliatedCrossOrganisation(asserter: UniAsserter) {
@@ -2548,7 +2540,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("authenticationProfileAffiliated/unauthorised: grant no permission to an affiliated relationship")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun authenticationProfileAffiliatedHasNoPermissions(asserter: UniAsserter) {
@@ -2590,7 +2582,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("getRoles/unauthorised: reject an invalid organisation identifier")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun getRolesInvalidOrganisationIdentifier(asserter: UniAsserter) {
@@ -2635,7 +2627,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @ParameterizedTest(name = "getRoles/not-created-or-initialised: {0}")
     @MethodSource("notCreatedOrInitialisedStates")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun getRolesNotCreatedOrNotInitialised(state: OrganisationState) {
@@ -2661,7 +2653,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @ParameterizedTest(name = "getRoles/disabled-or-error: {0}")
     @MethodSource("disabledOrErrorStates")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun getRolesDisabledOrError(state: OrganisationState) {
@@ -2687,7 +2679,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("getRoles/unauthorised: propagate a failed organisation state lookup")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun getRolesStateLookupFailure(asserter: UniAsserter) {
@@ -2711,7 +2703,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @Test
     @DisplayName("getRoles/unauthorised: reject empty role rows")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun getRolesEmptyRoleRows(asserter: UniAsserter) {
@@ -2737,7 +2729,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @ParameterizedTest(name = "getRoles/effective: {0}")
     @MethodSource("getRolesCases")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun getRolesEffectiveRoles(testCase: GetRolesCase) {
@@ -2767,7 +2759,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
     @ParameterizedTest(name = "conditionalOrganisationGrant/{0}")
     @MethodSource("conditionalGrantCases")
-    @TestSecurity(user = AUTHORISER_CALLER_ID)
+    @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
     fun conditionalOrganisationGrant(testCase: ConditionalGrantCase) {

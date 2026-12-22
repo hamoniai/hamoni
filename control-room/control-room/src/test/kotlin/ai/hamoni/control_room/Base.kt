@@ -177,7 +177,9 @@ class ApplicationTestSecurityIdentityAugmentor : TestSecurityIdentityAugmentor {
                 // Standard-user tests carry their caller identity through @TestSecurity(user = "<default|alternate>").
                 when (identity.principal.name) {
                     IDENTITY_DEFAULT -> builder.addAttribute(ID_ATTRIBUTE_ID, ControlRoomTest.defaultIdentityUuid)
+
                     IDENTITY_ALTERNATE -> builder.addAttribute(ID_ATTRIBUTE_ID, ControlRoomTest.alternateIdentityUuid)
+
                     else -> throw IllegalStateException(
                         "A ${IdType.USER} test identity requires @TestSecurity(user = \"<default|alternate>\")"
                     )

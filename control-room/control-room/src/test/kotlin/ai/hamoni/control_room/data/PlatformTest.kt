@@ -122,245 +122,180 @@ class AuthenticationProfileRepoTest : ControlRoomTest() {
 
     companion object {
         @JvmStatic
-        private fun relationshipCases(): Stream<AuthenticationProfileRelationshipCase> {
-            val defaultOrganisationId = ControlRoomTest.defaultOrganisationUuid
-            val nonDefaultOrganisationId = UUID.randomUUID()
-            val identityId = UUID.randomUUID()
-            val otherIdentityId = UUID.randomUUID()
-            val adminRole = RoleFixture(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId, RoleHolderType.INDIVIDUAL)
-            return Stream.of(
-                AuthenticationProfileRelationshipCase(
+        private fun relationshipCases(): Stream<AuthenticationProfileRelationshipCase> =
+            Stream.of(
+                authenticationProfileRelationshipCase(
                     description = "enabled default organisation and admin role non-self: steward",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(adminRole),
-                    objectId = otherIdentityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { identityId, _ ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId))
+                    },
+                    objectId = { _, otherIdentityId -> otherIdentityId },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "enabled default organisation and admin role self: steward",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(adminRole),
-                    objectId = identityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { identityId, _ ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId))
+                    },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "enabled default organisation and no role self: owner",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = emptyList(),
-                    objectId = identityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { _, _ -> emptyList() },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.OWNER,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "disabled default organisation and no role self: owner",
-                    organisationId = defaultOrganisationId,
                     organisationEnabled = false,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = emptyList(),
-                    objectId = identityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { _, _ -> emptyList() },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.OWNER,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "disabled default organisation and admin role non-self: none",
-                    organisationId = defaultOrganisationId,
                     organisationEnabled = false,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(adminRole),
-                    objectId = otherIdentityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { identityId, _ ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId))
+                    },
+                    objectId = { _, otherIdentityId -> otherIdentityId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "disabled caller profile and no role self: owner",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = false,
-                    roles = emptyList(),
-                    objectId = identityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { _, _ -> emptyList() },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.OWNER,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "disabled caller profile and admin role non-self: none",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = false,
-                    roles = listOf(adminRole),
-                    objectId = otherIdentityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { identityId, _ ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId))
+                    },
+                    objectId = { _, otherIdentityId -> otherIdentityId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "missing caller profile and no role self: owner",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = null,
-                    roles = emptyList(),
-                    objectId = identityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { _, _ -> emptyList() },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.OWNER,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "missing caller profile and admin role non-self: none",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = null,
-                    roles = listOf(adminRole),
-                    objectId = otherIdentityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { identityId, _ ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId))
+                    },
+                    objectId = { _, otherIdentityId -> otherIdentityId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "enabled default organisation and no role non-self: none",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = emptyList(),
-                    objectId = otherIdentityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { _, _ -> emptyList() },
+                    objectId = { _, otherIdentityId -> otherIdentityId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "team-held admin role non-self: none",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(
-                        RoleFixture(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId, RoleHolderType.TEAM)
-                    ),
-                    objectId = otherIdentityId,
-                    defaultOrganisationId = defaultOrganisationId,
-                    expectedRelationship = Relationship.NONE,
-                ),
-                AuthenticationProfileRelationshipCase(
-                    description = "team-held admin role self: owner",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(
-                        RoleFixture(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId, RoleHolderType.TEAM)
-                    ),
-                    objectId = identityId,
-                    defaultOrganisationId = defaultOrganisationId,
-                    expectedRelationship = Relationship.OWNER,
-                ),
-                AuthenticationProfileRelationshipCase(
-                    description = "admin role held by another identity non-self: none",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(
-                        RoleFixture(
-                            Role.PFM_AUTHENTICATION_PROFILE_ADMIN,
-                            otherIdentityId,
-                            RoleHolderType.INDIVIDUAL,
+                    roles = { identityId, _ ->
+                        listOf(
+                            RoleFixture(
+                                Role.PFM_AUTHENTICATION_PROFILE_ADMIN,
+                                identityId,
+                                RoleHolderType.TEAM,
+                            )
                         )
-                    ),
-                    objectId = otherIdentityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    },
+                    objectId = { _, otherIdentityId -> otherIdentityId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                AuthenticationProfileRelationshipCase(
-                    description = "disabled authentication profile self: owner",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = false,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = emptyList(),
-                    objectId = identityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                authenticationProfileRelationshipCase(
+                    description = "team-held admin role self: owner",
+                    roles = { identityId, _ ->
+                        listOf(
+                            RoleFixture(
+                                Role.PFM_AUTHENTICATION_PROFILE_ADMIN,
+                                identityId,
+                                RoleHolderType.TEAM,
+                            )
+                        )
+                    },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.OWNER,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
+                    description = "admin role held by another identity non-self: none",
+                    roles = { _, otherIdentityId ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, otherIdentityId))
+                    },
+                    objectId = { _, otherIdentityId -> otherIdentityId },
+                    expectedRelationship = Relationship.NONE,
+                ),
+                authenticationProfileRelationshipCase(
+                    description = "disabled authentication profile self: owner",
+                    authenticationProfileEnabled = false,
+                    roles = { _, _ -> emptyList() },
+                    objectId = { identityId, _ -> identityId },
+                    expectedRelationship = Relationship.OWNER,
+                ),
+                authenticationProfileRelationshipCase(
                     description = "null object identifier and admin role: steward",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(adminRole),
-                    objectId = null,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { identityId, _ ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId))
+                    },
+                    objectId = { _, _ -> null },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "null object identifier and no role: none",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = emptyList(),
-                    objectId = null,
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { _, _ -> emptyList() },
+                    objectId = { _, _ -> null },
                     expectedRelationship = Relationship.NONE,
                 ),
-                AuthenticationProfileRelationshipCase(
+                authenticationProfileRelationshipCase(
                     description = "non-default organisation mismatch: none",
-                    organisationId = nonDefaultOrganisationId,
-                    organisationEnabled = true,
-                    authenticationProfileId = identityId,
-                    authenticationProfileEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(adminRole),
-                    objectId = identityId,
-                    defaultOrganisationId = defaultOrganisationId,
+                    organisationId = ControlRoomTest.alternateOrganisationUuid,
+                    roles = { identityId, _ ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, identityId))
+                    },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.NONE,
                 ),
             )
+
+        private fun authenticationProfileRelationshipCase(
+            description: String,
+            organisationId: UUID = ControlRoomTest.defaultOrganisationUuid,
+            organisationEnabled: Boolean = true,
+            authenticationProfileEnabled: Boolean = true,
+            callerUserProfileEnabled: Boolean? = true,
+            roles: (UUID, UUID) -> List<RoleFixture>,
+            objectId: (UUID, UUID) -> UUID?,
+            expectedRelationship: Relationship,
+        ): AuthenticationProfileRelationshipCase {
+            val identityId = UUID.randomUUID()
+            val otherIdentityId = UUID.randomUUID()
+            return AuthenticationProfileRelationshipCase(
+                description = description,
+                organisationId = organisationId,
+                organisationEnabled = organisationEnabled,
+                authenticationProfileId = identityId,
+                authenticationProfileEnabled = authenticationProfileEnabled,
+                identityId = identityId,
+                callerUserProfileEnabled = callerUserProfileEnabled,
+                roles = roles(identityId, otherIdentityId),
+                objectId = objectId(identityId, otherIdentityId),
+                defaultOrganisationId = ControlRoomTest.defaultOrganisationUuid,
+                expectedRelationship = expectedRelationship,
+            )
         }
+
+        private fun individualRole(role: Role, holderId: UUID): RoleFixture =
+            RoleFixture(role, holderId, RoleHolderType.INDIVIDUAL)
     }
 }

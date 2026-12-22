@@ -58,7 +58,7 @@ class OrganisationRoleTest {
     @Test
     fun `role equality and hashCode use the full grant tuple`() {
         // Given
-        val holderId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val holderId = UUID.randomUUID()
         val role = OrganisationRole(Role.ORG_ORGANISATION_OWNER, holderId, RoleHolderType.INDIVIDUAL).apply {
             created = Instant.parse("2026-01-01T00:00:00Z")
             updated = created
@@ -187,7 +187,7 @@ class OrganisationRolePersistenceTest : ControlRoomTest() {
         // Given
         val created = Instant.parse("2026-01-01T00:00:00Z")
         val updated = Instant.parse("2026-01-02T00:00:00Z")
-        val holderId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val holderId = UUID.randomUUID()
         val organisation = fixtureOrganisation(organisationId, true).apply {
             this.created = created
             this.updated = updated
@@ -362,272 +362,215 @@ class OrganisationRepoTest : ControlRoomTest() {
 
     companion object {
         @JvmStatic
-        private fun relationshipCases(): Stream<OrganisationRelationshipCase> {
-            val defaultOrganisationId = ControlRoomTest.defaultOrganisationUuid
-            val nonDefaultOrganisationId = UUID.fromString("11111111-1111-1111-1111-111111111111")
-            val identityId = UUID.fromString("22222222-2222-2222-2222-222222222222")
-            val ownerRole = RoleFixture(Role.ORG_ORGANISATION_OWNER, identityId, RoleHolderType.INDIVIDUAL)
-            val provisioningRole =
-                RoleFixture(Role.PFM_ORGANISATION_PROVISIONING, identityId, RoleHolderType.INDIVIDUAL)
-            return Stream.of(
-                OrganisationRelationshipCase(
+        private fun relationshipCases(): Stream<OrganisationRelationshipCase> =
+            Stream.of(
+                relationshipCase(
                     description = "enabled default organisation owner: owner",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRelationship = Relationship.OWNER,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "enabled default organisation provisioning: steward",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(provisioningRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId ->
+                        listOf(individualRole(Role.PFM_ORGANISATION_PROVISIONING, holderId))
+                    },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "enabled default organisation owner and provisioning: steward",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole, provisioningRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId ->
+                        listOf(
+                            individualRole(Role.ORG_ORGANISATION_OWNER, holderId),
+                            individualRole(Role.PFM_ORGANISATION_PROVISIONING, holderId),
+                        )
+                    },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "enabled default organisation no role: affiliated",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = emptyList(),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { _ -> emptyList() },
                     expectedRelationship = Relationship.AFFILIATED,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "provisioning in non-default organisation: affiliated",
-                    organisationId = nonDefaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(provisioningRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    organisationId = ControlRoomTest.alternateOrganisationUuid,
+                    roles = { holderId ->
+                        listOf(individualRole(Role.PFM_ORGANISATION_PROVISIONING, holderId))
+                    },
                     expectedRelationship = Relationship.AFFILIATED,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "owner in non-default organisation: owner",
-                    organisationId = nonDefaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    organisationId = ControlRoomTest.alternateOrganisationUuid,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRelationship = Relationship.OWNER,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "disabled organisation with owner role: none",
-                    organisationId = defaultOrganisationId,
                     organisationEnabled = false,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRelationship = Relationship.NONE,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "missing caller profile with owner role: none",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = null,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRelationship = Relationship.NONE,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "disabled caller profile with owner role: none",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = false,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRelationship = Relationship.NONE,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "team-held owner role: affiliated",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole.copy(holderType = RoleHolderType.TEAM)),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId ->
+                        listOf(RoleFixture(Role.ORG_ORGANISATION_OWNER, holderId, RoleHolderType.TEAM))
+                    },
                     expectedRelationship = Relationship.AFFILIATED,
                 ),
-                OrganisationRelationshipCase(
+                relationshipCase(
                     description = "unrelated platform role with membership: affiliated",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(
-                        RoleFixture(
-                            Role.PFM_AUTHENTICATION_PROFILE_ADMIN,
-                            identityId,
-                            RoleHolderType.INDIVIDUAL,
-                        )
-                    ),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId ->
+                        listOf(individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, holderId))
+                    },
                     expectedRelationship = Relationship.AFFILIATED,
                 ),
+            )
+
+        private fun relationshipCase(
+            description: String,
+            organisationId: UUID = ControlRoomTest.defaultOrganisationUuid,
+            organisationEnabled: Boolean = true,
+            callerUserProfileEnabled: Boolean? = true,
+            roles: (UUID) -> List<RoleFixture>,
+            expectedRelationship: Relationship,
+        ): OrganisationRelationshipCase {
+            val identityId = UUID.randomUUID()
+            return OrganisationRelationshipCase(
+                description = description,
+                organisationId = organisationId,
+                organisationEnabled = organisationEnabled,
+                identityId = identityId,
+                callerUserProfileEnabled = callerUserProfileEnabled,
+                roles = roles(identityId),
+                defaultOrganisationId = ControlRoomTest.defaultOrganisationUuid,
+                expectedRelationship = expectedRelationship,
             )
         }
 
+        private fun individualRole(role: Role, holderId: UUID): RoleFixture =
+            RoleFixture(role, holderId, RoleHolderType.INDIVIDUAL)
+
         @JvmStatic
-        private fun rolesCases(): Stream<OrganisationRolesCase> {
-            val defaultOrganisationId = ControlRoomTest.defaultOrganisationUuid
-            val nonDefaultOrganisationId = UUID.fromString("11111111-1111-1111-1111-111111111111")
-            val identityId = UUID.fromString("22222222-2222-2222-2222-222222222222")
-            val ownerRole = RoleFixture(Role.ORG_ORGANISATION_OWNER, identityId, RoleHolderType.INDIVIDUAL)
-            val userAdminRole = RoleFixture(Role.ORG_USER_ADMIN, identityId, RoleHolderType.INDIVIDUAL)
-            val provisioningRole =
-                RoleFixture(Role.PFM_ORGANISATION_PROVISIONING, identityId, RoleHolderType.INDIVIDUAL)
-            val authenticationProfileAdminRole = RoleFixture(
-                Role.PFM_AUTHENTICATION_PROFILE_ADMIN,
-                identityId,
-                RoleHolderType.INDIVIDUAL,
-            )
-            val platformAdminRole = RoleFixture(Role.PFM_PLATFORM_ADMIN, identityId, RoleHolderType.INDIVIDUAL)
-            return Stream.of(
-                OrganisationRolesCase(
+        private fun rolesCases(): Stream<OrganisationRolesCase> =
+            Stream.of(
+                rolesCase(
                     description = "enabled caller with no roles: member sentinel",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = emptyList(),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { _ -> emptyList() },
                     expectedRoles = listOf(Role.ORG_ORGANISATION_MEMBER),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "individual owner role: owner",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRoles = listOf(Role.ORG_ORGANISATION_OWNER),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "individual user admin role: user admin",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(userAdminRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_USER_ADMIN, holderId)) },
                     expectedRoles = listOf(Role.ORG_USER_ADMIN),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "individual owner and user admin roles: both",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole, userAdminRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId ->
+                        listOf(
+                            individualRole(Role.ORG_ORGANISATION_OWNER, holderId),
+                            individualRole(Role.ORG_USER_ADMIN, holderId),
+                        )
+                    },
                     expectedRoles = listOf(Role.ORG_ORGANISATION_OWNER, Role.ORG_USER_ADMIN),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "platform roles in enabled default organisation: both",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(provisioningRole, authenticationProfileAdminRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId ->
+                        listOf(
+                            individualRole(Role.PFM_ORGANISATION_PROVISIONING, holderId),
+                            individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, holderId),
+                        )
+                    },
                     expectedRoles = listOf(
                         Role.PFM_ORGANISATION_PROVISIONING,
                         Role.PFM_AUTHENTICATION_PROFILE_ADMIN,
                     ),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "platform roles in non-default organisation: member sentinel",
-                    organisationId = nonDefaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(provisioningRole, authenticationProfileAdminRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    organisationId = ControlRoomTest.alternateOrganisationUuid,
+                    roles = { holderId ->
+                        listOf(
+                            individualRole(Role.PFM_ORGANISATION_PROVISIONING, holderId),
+                            individualRole(Role.PFM_AUTHENTICATION_PROFILE_ADMIN, holderId),
+                        )
+                    },
                     expectedRoles = listOf(Role.ORG_ORGANISATION_MEMBER),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "platform admin role only: member sentinel",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(platformAdminRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.PFM_PLATFORM_ADMIN, holderId)) },
                     expectedRoles = listOf(Role.ORG_ORGANISATION_MEMBER),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "team-held owner role: member sentinel",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole.copy(holderType = RoleHolderType.TEAM)),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId ->
+                        listOf(RoleFixture(Role.ORG_ORGANISATION_OWNER, holderId, RoleHolderType.TEAM))
+                    },
                     expectedRoles = listOf(Role.ORG_ORGANISATION_MEMBER),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "owner role in non-default organisation: owner",
-                    organisationId = nonDefaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    organisationId = ControlRoomTest.alternateOrganisationUuid,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRoles = listOf(Role.ORG_ORGANISATION_OWNER),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "disabled organisation with owner role: empty",
-                    organisationId = defaultOrganisationId,
                     organisationEnabled = false,
-                    identityId = identityId,
-                    callerUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRoles = emptyList(),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "missing caller profile with owner role: empty",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = null,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRoles = emptyList(),
                 ),
-                OrganisationRolesCase(
+                rolesCase(
                     description = "disabled caller profile with owner role: empty",
-                    organisationId = defaultOrganisationId,
-                    organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = false,
-                    roles = listOf(ownerRole),
-                    defaultOrganisationId = defaultOrganisationId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
                     expectedRoles = emptyList(),
                 ),
+            )
+
+        private fun rolesCase(
+            description: String,
+            organisationId: UUID = ControlRoomTest.defaultOrganisationUuid,
+            organisationEnabled: Boolean = true,
+            callerUserProfileEnabled: Boolean? = true,
+            roles: (UUID) -> List<RoleFixture>,
+            expectedRoles: List<Role>,
+        ): OrganisationRolesCase {
+            val identityId = UUID.randomUUID()
+            return OrganisationRolesCase(
+                description = description,
+                organisationId = organisationId,
+                organisationEnabled = organisationEnabled,
+                identityId = identityId,
+                callerUserProfileEnabled = callerUserProfileEnabled,
+                roles = roles(identityId),
+                defaultOrganisationId = ControlRoomTest.defaultOrganisationUuid,
+                expectedRoles = expectedRoles,
             )
         }
     }
@@ -648,7 +591,7 @@ class UserProfileRepoTest : ControlRoomTest() {
     @Inject
     internal lateinit var databaseUpdater: DatabaseUpdater
 
-    private val secondOrganisationId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+    private val secondOrganisationId = ControlRoomTest.alternateOrganisationUuid
     private var secondOrganisationCreated = false
 
     @AfterEach
@@ -768,185 +711,195 @@ class UserProfileRepoTest : ControlRoomTest() {
 
     companion object {
         @JvmStatic
-        private fun relationshipCases(): Stream<UserProfileRelationshipCase> {
-            val identityId = UUID.fromString("22222222-2222-2222-2222-222222222222")
-            val targetId = UUID.fromString("33333333-3333-3333-3333-333333333333")
-            val ownerRole = RoleFixture(Role.ORG_ORGANISATION_OWNER, identityId, RoleHolderType.INDIVIDUAL)
-            val userAdminRole = RoleFixture(Role.ORG_USER_ADMIN, identityId, RoleHolderType.INDIVIDUAL)
-            return Stream.of(
-                UserProfileRelationshipCase(
+        private fun relationshipCases(): Stream<UserProfileRelationshipCase> =
+            Stream.of(
+                userProfileRelationshipCase(
                     description = "individual organisation owner role and enabled target: steward",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    objectId = targetId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "individual user admin role and enabled target: steward",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = true,
-                    roles = listOf(userAdminRole),
-                    objectId = targetId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_USER_ADMIN, holderId)) },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "organisation owner role and self: steward",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = null,
-                    roles = listOf(ownerRole),
-                    objectId = identityId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "enabled self and organisation without steward role: owner",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = null,
-                    roles = emptyList(),
-                    objectId = identityId,
+                    roles = { _ -> emptyList() },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.OWNER,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "enabled target caller and organisation: affiliated",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = true,
-                    roles = emptyList(),
-                    objectId = targetId,
+                    roles = { _ -> emptyList() },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.AFFILIATED,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "organisation owner role with disabled target: steward",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = false,
-                    roles = listOf(ownerRole),
-                    objectId = targetId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "disabled target without steward role: none",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = false,
-                    roles = emptyList(),
-                    objectId = targetId,
+                    roles = { _ -> emptyList() },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "disabled organisation with owner role: none",
                     organisationEnabled = false,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    objectId = targetId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "disabled organisation and self: none",
                     organisationEnabled = false,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = null,
-                    roles = emptyList(),
-                    objectId = identityId,
+                    roles = { _ -> emptyList() },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "disabled caller profile with owner role: none",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = false,
                     targetUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    objectId = targetId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "disabled caller profile and self: none",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = false,
                     targetUserProfileEnabled = null,
-                    roles = emptyList(),
-                    objectId = identityId,
+                    roles = { _ -> emptyList() },
+                    objectId = { identityId, _ -> identityId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "missing caller profile with owner role: none",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = null,
                     targetUserProfileEnabled = true,
-                    roles = listOf(ownerRole),
-                    objectId = targetId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_ORGANISATION_OWNER, holderId)) },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.NONE,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "null object identifier with user admin role: steward",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = null,
-                    roles = listOf(userAdminRole),
-                    objectId = null,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_USER_ADMIN, holderId)) },
+                    objectId = { _, _ -> null },
                     expectedRelationship = Relationship.STEWARD,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "null object identifier without steward role: none",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = null,
-                    roles = emptyList(),
-                    objectId = null,
+                    roles = { _ -> emptyList() },
+                    objectId = { _, _ -> null },
                     expectedRelationship = Relationship.NONE,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "team-held user admin role ignored: affiliated",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = true,
-                    roles = listOf(userAdminRole.copy(holderType = RoleHolderType.TEAM)),
-                    objectId = targetId,
+                    roles = { holderId ->
+                        listOf(RoleFixture(Role.ORG_USER_ADMIN, holderId, RoleHolderType.TEAM))
+                    },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.AFFILIATED,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "second organisation schema with missing caller profile: none",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = true,
-                    roles = listOf(userAdminRole),
-                    objectId = targetId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_USER_ADMIN, holderId)) },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.NONE,
                     crossOrganisation = true,
                 ),
-                UserProfileRelationshipCase(
+                userProfileRelationshipCase(
                     description = "second organisation schema with caller, target and role only in default: affiliated",
                     organisationEnabled = true,
-                    identityId = identityId,
                     callerUserProfileEnabled = true,
                     targetUserProfileEnabled = true,
-                    roles = listOf(userAdminRole),
-                    objectId = targetId,
+                    roles = { holderId -> listOf(individualRole(Role.ORG_USER_ADMIN, holderId)) },
+                    objectId = { _, targetId -> targetId },
                     expectedRelationship = Relationship.AFFILIATED,
                     crossOrganisation = true,
                     callerUserProfileInSecondSchema = true,
                 ),
+            )
+
+        private fun individualRole(role: Role, holderId: UUID): RoleFixture =
+            RoleFixture(role, holderId, RoleHolderType.INDIVIDUAL)
+
+        private fun userProfileRelationshipCase(
+            description: String,
+            organisationEnabled: Boolean,
+            callerUserProfileEnabled: Boolean?,
+            targetUserProfileEnabled: Boolean?,
+            roles: (UUID) -> List<RoleFixture>,
+            objectId: (UUID, UUID) -> UUID?,
+            expectedRelationship: Relationship,
+            crossOrganisation: Boolean = false,
+            callerUserProfileInSecondSchema: Boolean = false,
+        ): UserProfileRelationshipCase {
+            val identityId = UUID.randomUUID()
+            val targetId = UUID.randomUUID()
+            return UserProfileRelationshipCase(
+                description = description,
+                organisationEnabled = organisationEnabled,
+                identityId = identityId,
+                callerUserProfileEnabled = callerUserProfileEnabled,
+                targetUserProfileEnabled = targetUserProfileEnabled,
+                roles = roles(identityId),
+                objectId = objectId(identityId, targetId),
+                expectedRelationship = expectedRelationship,
+                crossOrganisation = crossOrganisation,
+                callerUserProfileInSecondSchema = callerUserProfileInSecondSchema,
             )
         }
     }

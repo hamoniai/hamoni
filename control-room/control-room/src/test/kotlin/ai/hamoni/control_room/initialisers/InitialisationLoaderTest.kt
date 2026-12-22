@@ -32,7 +32,7 @@ import java.util.UUID
 class InitialisationLoaderTest {
 
     private val json = Json
-    private val defaultOrganisationId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+    private val defaultOrganisationId = UUID.randomUUID()
     private val loader = InitialisationLoader.createLoader(json, schema())
 
     @Test
@@ -118,7 +118,7 @@ class InitialisationLoaderTest {
     @Test
     fun `an identifier declared for another organisation is kept`() {
         // Given
-        val otherId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val otherId = UUID.randomUUID()
 
         // When
         val sections = loader.readInitialisation(documentWithOtherId(otherId), defaultOrganisationId)

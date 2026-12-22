@@ -48,7 +48,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.Principal
 import java.util.Optional
-import java.util.UUID
 
 /**
  * Behaviour of the default-organisation initialiser.
@@ -66,7 +65,7 @@ class OrganisationInitialiserTest : ControlRoomTest() {
     @TempDir
     lateinit var tempDir: Path
 
-    private val organisationId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+    private val organisationId = ControlRoomTest.defaultOrganisationUuid
 
     private lateinit var schemaPath: Path
     private lateinit var defaultsPath: Path

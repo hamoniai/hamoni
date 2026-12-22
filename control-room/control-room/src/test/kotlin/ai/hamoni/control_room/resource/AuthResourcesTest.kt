@@ -56,8 +56,8 @@ class AuthResourcesTest : ControlRoomTest() {
     @InjectMock
     lateinit var securityHelpers: SecurityHelpers
 
-    private val organisationId = UUID.fromString("11111111-1111-1111-1111-111111111111")
-    private val providerId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+    private val organisationId = UUID.randomUUID()
+    private val providerId = UUID.randomUUID()
 
     @Test
     @TestSecurity
@@ -319,5 +319,5 @@ class AuthResourcesTest : ControlRoomTest() {
             issuer = "https://issuer.example.com",
             issuerSubject = "subject",
             enabled = true
-        ).apply { id = UUID.fromString("33333333-3333-3333-3333-333333333333") }
+        ).apply { id = UUID.randomUUID() }
 }
