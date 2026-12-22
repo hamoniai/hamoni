@@ -360,7 +360,7 @@ class OrganisationService @Inject internal constructor(
                 .onItem().transformToUni { _ ->
                     organisationRepository.getOrganisationState(tenantUuid)
                 }
-                .onFailure().transform { throwable ->
+                .onFailure { it !is ServiceException }.transform { throwable ->
                     ServiceException(::state, "Unable to determine organisation state", throwable)
                 }
         }

@@ -164,7 +164,9 @@ class Organisation(
     /**
      * The entity repository
      */
-    internal interface Repo : RecordRepository.Reactive.CustomId<Organisation, UUID>, PermissibleRepo {
+    internal interface Repo :
+        RecordRepository.Reactive.CustomId<Organisation, UUID>,
+        PermissibleRepo {
         companion object {
             private lateinit var getSettingByKeySql: String
             private lateinit var getSettingsByKeysSql: String
@@ -238,9 +240,8 @@ class Organisation(
                         VALUES(:organisationId, :role, :holderId, :holderType, :created, :updated)
                     """.trimIndent()
 
-                    // caller is the current identity
-                    // Must allow access even if the default organisation is disabled, however in that case, only the
-                    // owner result is valid because the enhanced role comes from the organisation.
+                    // Relationship of the current identity to the organisation. The caller's profile and the
+                    // organisation must be enabled; a disabled organisation resolves to NONE.
                     relationshipSql = """
                         select
                             case max(case
@@ -484,11 +485,12 @@ class Organisation(
                 }
 
         /**
-         * A standard user's relationship to the current organisation. The organisation identifier is supplied by
-         * the current tenant schema, so [objectId] is not used by the query.
+         * A standard user's relationship to the organisation [objectId] in the current organisation schema. A
+         * disabled organisation resolves to [Relationship.NONE].
          *
-         * The query method omits the unused [objectId] parameter because Hibernate validates that every repository
-         * method parameter is referenced by the query.
+         * [objectId] is matched to the organisation identifier, [identityId] is the caller's authentication
+         * profile identifier, and [defaultOrganisationId] identifies the default organisation; a null value binds
+         * SQL NULL, so the default-organisation condition is false.
          */
         override fun evaluateRelationship(
             objectId: UUID?,
@@ -501,9 +503,7 @@ class Organisation(
                         .createSelectionQuery(relationshipSql, Relationship::class.java)
                         .setParameter("objectId", objectId)
                         .setParameter("identityId", identityId)
-                        // Will fail if the default organisation is null, but that's okay because it is only used
-                        // from compile time locations.
-                        .setParameter("defaultOrganisationId", defaultOrganisationId!!)
+                        .setParameter("defaultOrganisationId", defaultOrganisationId)
                         .singleResult
                 }
     }
@@ -964,7 +964,9 @@ class UserProfile(
     /**
      * The entity repository
      */
-    internal interface Repo : RecordRepository.Reactive.CustomId<UserProfile, UUID>, PermissibleRepo {
+    internal interface Repo :
+        RecordRepository.Reactive.CustomId<UserProfile, UUID>,
+        PermissibleRepo {
         /**
          * Workarounds for the buggy annotation processor
          */
@@ -978,9 +980,8 @@ class UserProfile(
                     sessionFactory
                 }
 
-                // caller is the current identity
-                // Must allow access even if the default organisation is disabled, however in that case, only the
-                // owner result is valid because the enhanced role comes from the organisation.
+                // Relationship of the current identity to the user profile. The caller's profile and the
+                // organisation must be enabled; a disabled organisation resolves to NONE.
                 relationshipSql = """
                     select
                         case max(case

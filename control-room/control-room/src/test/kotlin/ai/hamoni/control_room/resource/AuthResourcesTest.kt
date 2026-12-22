@@ -82,6 +82,26 @@ class AuthResourcesTest : ControlRoomTest() {
     @Test
     @TestSecurity
     @TestSecurityRoles
+    fun disabledProfileLoginRejected() {
+        // Given
+        givenKnownProvider(profile().apply { enabled = false })
+        every { authenticationService.logout() } returns Uni.createFrom().voidItem()
+
+        // When
+        val response =
+            given()
+                .redirects().follow(false)
+                .queryParam(OidcTenantConfigResolver.PROVIDER_QUERY_PARAMETER, providerId)
+                .`when`().get(LOGIN_PATH)
+
+        // Then
+        response.then().statusCode(403)
+        verify(exactly = 1) { authenticationService.logout() }
+    }
+
+    @Test
+    @TestSecurity
+    @TestSecurityRoles
     fun `a local return url redirects to that path`() {
         // Given
         givenKnownProvider()
@@ -262,11 +282,11 @@ class AuthResourcesTest : ControlRoomTest() {
             .body(equalTo("true"))
     }
 
-    private fun givenKnownProvider() {
+    private fun givenKnownProvider(profile: AuthenticationProfile = profile()) {
         every { securityHelpers.getIdentityProviderById(providerId) } returns
             Uni.createFrom().item(identityProvider())
         every { securityHelpers.getAndSyncAuthenticationProfile() } returns
-            Uni.createFrom().item(profile())
+            Uni.createFrom().item(profile)
     }
 
     private fun identityProvider(): OrganisationIdentityProvider =

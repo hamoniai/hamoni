@@ -154,7 +154,9 @@ class AuthenticationProfile(
     /**
      * The entity repository
      */
-    internal interface Repo : RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID>, PermissibleRepo {
+    internal interface Repo :
+        RecordRepository.Reactive.CustomId<AuthenticationProfile, UUID>,
+        PermissibleRepo {
         /**
          * Workarounds for the buggy annotation processor
          */
@@ -168,9 +170,10 @@ class AuthenticationProfile(
                     sessionFactory
                 }
 
-                // caller is the current identity
-                // Must allow access even if the default organisation is disabled, however in that case, only the
-                // owner result is valid because the enhanced role comes from the organisation.
+                // Relationship of the current identity to the authentication profile. STEWARD requires the
+                // PFM_AUTHENTICATION_PROFILE_ADMIN role with both the organisation and the caller's profile
+                // enabled; OWNER is resolved by identifier equality (:objectId = :identityId). A disabled
+                // organisation does not resolve STEWARD.
                 relationshipSql = """
                     select
                         case max(case
@@ -245,9 +248,7 @@ class AuthenticationProfile(
                         .createSelectionQuery(relationshipSql, Relationship::class.java)
                         .setParameter("objectId", objectId)
                         .setParameter("identityId", identityId)
-                        // Will fail if the default organisation is null, but that's okay because it is only used
-                        // from compile time locations.
-                        .setParameter("defaultOrganisationId", defaultOrganisationId!!)
+                        .setParameter("defaultOrganisationId", defaultOrganisationId)
                         .singleResult
                 }
     }

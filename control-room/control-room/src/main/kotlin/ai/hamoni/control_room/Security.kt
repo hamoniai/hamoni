@@ -125,7 +125,8 @@ class PlatformAuthoriser @Inject internal constructor(
     /**
      * Standard permissions. Closed world, no cross implications, i.e. having READ_FULL does not imply having FULL.
      */
-    private val relationshipToPermissionMapping: Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>> =
+    private val relationshipToPermissionMapping:
+        Map<KClass<out PermissibleEntity>, Map<Relationship, Set<Permission>>> =
         mapOf(
             // No special concerns
             AuthenticationProfile::class to mapOf(
@@ -309,13 +310,15 @@ class PlatformAuthoriser @Inject internal constructor(
             val apId = getAuthenticationProfileId()
             when {
                 tenantResolver.resolveTenantId() == defaultOrganisationId && null != apId ->
-                    // check for id == apiId is done in statement
+                    // The repository query evaluates both the platform administrator role and the self owner.
                     authenticationProfileRepository.evaluateRelationship(
                         id,
                         apId,
                         configurationService.defaultOrganisationId,
                     )
+
                 null != apId && id == apId -> Uni.createFrom().item(Relationship.OWNER)
+
                 else -> Uni.createFrom().item(Relationship.NONE)
             }
         }
@@ -337,12 +340,16 @@ class PlatformAuthoriser @Inject internal constructor(
                 id.toString() != tenantResolver.resolveTenantId() -> Uni.createFrom().failure(
                     SecurityException(::checkObjectPermission, "request access organisation outside of scope")
                 )
+
                 Role.PFM_ORGANISATION_PROVISIONING.name in securityIdentity.roles ->
                     Uni.createFrom().item(Relationship.STEWARD)
+
                 Role.ORG_ORGANISATION_OWNER.name in securityIdentity.roles ->
                     Uni.createFrom().item(Relationship.OWNER)
+
                 Role.ORG_ORGANISATION_MEMBER.name in securityIdentity.roles ->
                     Uni.createFrom().item(Relationship.AFFILIATED)
+
                 else -> Uni.createFrom().failure(
                     NotAuthorisedException(
                         ::getObjectRelationshipOrganisation,
@@ -400,8 +407,10 @@ class PlatformAuthoriser @Inject internal constructor(
      * Get the effective roles this user has in the current organisation at the time of calling.
      *
      * This is a presentation projection for the interface; it is never an authorisation input. The organisation
-     * state and the caller's held role rows gate the result, and every denial is the common security failure rather
-     * than an empty set.
+     * state and the caller's held role rows gate the result rather than returning an empty set: an invalid
+     * organisation identifier and not-created/not-initialised states fail with [ServiceException], a
+     * disabled/error state and a missing caller identifier fail with [SecurityException], and empty role rows
+     * fail with [NotAuthorisedException].
      */
     fun getRoles(): Uni<Set<Role>> =
         if (isCurrentUserSystem()) {
@@ -920,7 +929,8 @@ class SecurityHelpers @Inject constructor(
      */
     internal fun databaseWarmup(): Uni<Unit> =
         executePrivilegedRequestForOrganisation(
-            PLATFORM_SCHEMA
+            PLATFORM_SCHEMA,
+            isPreAuth = true
         ) {
             AuthenticationProfile.Repo.registerQueries(sessionFactory)
                 .onItem().transformToUni {

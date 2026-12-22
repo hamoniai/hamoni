@@ -58,13 +58,27 @@ import javax.sql.DataSource
  * Test support classes
  */
 
+const val IDENTITY_ALTERNATE = "alternate"
+const val IDENTITY_DEFAULT = "default"
+
 /**
  * Base class for all control room tests.
  */
 abstract class ControlRoomTest {
     companion object {
+        // Default objects
         val defaultOrganisationUuid: UUID = UUID.randomUUID()
         val defaultOrganisationId: String = defaultOrganisationUuid.toString()
+
+        val defaultIdentityUuid: UUID = UUID.randomUUID()
+        val defaultIdentityId: String = defaultIdentityUuid.toString()
+
+        // For cross organisation tests
+        val alternateOrganisationUuid: UUID = UUID.randomUUID()
+        val alternateOrganisationId: String = alternateOrganisationUuid.toString()
+
+        val alternateIdentityUuid: UUID = UUID.randomUUID()
+        val alternateIdentityId: String = alternateIdentityUuid.toString()
     }
 
     @Inject
@@ -100,7 +114,7 @@ abstract class ControlRoomTest {
             "\"$organisation\".\"organisation\"",
             "\"$PLATFORM_SCHEMA\".\"authnprofile_organisations\"",
             "\"$PLATFORM_SCHEMA\".\"authnprofile\"",
-            "\"$PLATFORM_SCHEMA\".\"identity_provider_index\"",
+            "\"$PLATFORM_SCHEMA\".\"idpindex\"",
         ).forEach { table ->
             runCatching {
                 dataSource.connection.use { connection ->
@@ -150,14 +164,27 @@ class ApplicationTestSecurityIdentityAugmentor : TestSecurityIdentityAugmentor {
         if (annotations.filterIsInstance<TestSecurityRoles>().count() > 0) {
             // [TestSecurity] on its own is anonymous; [TestSecurityRoles] upgrades it.
             val idAnnotation = annotations.filterIsInstance<TestSecurityRoles>().first()
+            val builder =
+                QuarkusSecurityIdentity.builder()
+                    .setPrincipal { idAnnotation.type.name }
+                    .addAttribute(ID_ATTRIBUTE_ID_TYPE, idAnnotation.type)
+                    .setAnonymous(false)
 
-            QuarkusSecurityIdentity.builder()
-                .setPrincipal { idAnnotation.type.name }
-                .addRoles(identity.roles + getTestRoles(annotations))
-                .addAttribute(ID_ATTRIBUTE_ID_TYPE, idAnnotation.type)
-                .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, identity.principal)
-                .setAnonymous(false)
-                .build()
+            if (idAnnotation.type == IdType.SYSTEM) {
+                builder.addRoles(identity.roles + getTestRoles(annotations))
+                    .addAttribute(ID_ATTRIBUTE_ON_BEHALF_OF, identity.principal)
+            } else {
+                // Standard-user tests carry their caller identity through @TestSecurity(user = "<default|alternate>").
+                when (identity.principal.name) {
+                    IDENTITY_DEFAULT -> builder.addAttribute(ID_ATTRIBUTE_ID, ControlRoomTest.defaultIdentityUuid)
+                    IDENTITY_ALTERNATE -> builder.addAttribute(ID_ATTRIBUTE_ID, ControlRoomTest.alternateIdentityUuid)
+                    else -> throw IllegalStateException(
+                        "A ${IdType.USER} test identity requires @TestSecurity(user = \"<default|alternate>\")"
+                    )
+                }
+            }
+
+            builder.build()
         } else if (identity.isAnonymous) {
             identity
         } else {

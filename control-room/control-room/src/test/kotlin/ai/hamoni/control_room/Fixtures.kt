@@ -68,14 +68,18 @@ internal fun fixtureOrganisation(id: UUID, enabled: Boolean): Organisation =
 /**
  * An organisation role row for a repository test fixture.
  */
-internal fun fixtureOrganisationRole(role: RoleFixture): OrganisationRole =
+internal fun fixtureOrganisationRole(
+    role: RoleFixture,
+    created: Instant = FIXTURE_CREATED,
+    updated: Instant = FIXTURE_CREATED,
+): OrganisationRole =
     OrganisationRole(
         role = role.role,
         holderId = role.holderId,
         holderType = role.holderType,
     ).apply {
-        created = FIXTURE_CREATED
-        updated = FIXTURE_CREATED
+        this.created = created
+        this.updated = updated
     }
 
 /**
@@ -143,44 +147,4 @@ internal fun insertFixtureRows(inserts: List<() -> Uni<*>>): Uni<Unit> =
                 insert().onItem().transform { Unit }
             }
         }
-    }
-
-/**
- * Insert a role row directly for the persistence fixture, independent of the create-path mutation.
- */
-internal fun insertRoleRow(
-    organisationRepository: Organisation.Repo,
-    organisationId: UUID,
-    role: Role,
-    holderId: UUID,
-    holderType: RoleHolderType,
-    created: Instant,
-    updated: Instant,
-): Uni<Int> =
-    SessionOperations.withStatelessTransaction { _ ->
-        organisationRepository.session
-            .onItem().transformToUni { session ->
-                session
-                    .createNativeMutationQuery(
-                        """
-                        INSERT INTO
-                            {h-schema}"organisation_role"(
-                                "organisation_id",
-                                "role",
-                                "holder_id",
-                                "holder_type",
-                                "created",
-                                "updated"
-                            )
-                        VALUES(:organisationId, :role, :holderId, :holderType, :created, :updated)
-                        """.trimIndent()
-                    )
-                    .setParameter("organisationId", organisationId)
-                    .setParameter("role", role.name)
-                    .setParameter("holderId", holderId)
-                    .setParameter("holderType", holderType.name)
-                    .setParameter("created", created)
-                    .setParameter("updated", updated)
-                    .executeUpdate()
-            }
     }

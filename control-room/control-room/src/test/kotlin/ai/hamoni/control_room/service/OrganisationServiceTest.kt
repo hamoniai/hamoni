@@ -18,13 +18,18 @@
 package ai.hamoni.control_room.service
 
 import ai.hamoni.common.core.Permission
+import ai.hamoni.common.core.exception.NotAuthorisedException
+import ai.hamoni.common.core.exception.SecurityException
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.control_room.ControlRoomTest
+import ai.hamoni.control_room.IdType
 import ai.hamoni.control_room.PlatformAuthoriser
 import ai.hamoni.control_room.Role
+import ai.hamoni.control_room.RoleFixture
 import ai.hamoni.control_room.TestSecurityRoles
 import ai.hamoni.control_room.TestTenant
 import ai.hamoni.control_room.WithDatabaseProfile
+import ai.hamoni.control_room.data.AuthenticationProfile
 import ai.hamoni.control_room.data.IdentityProviderIndex
 import ai.hamoni.control_room.data.Organisation
 import ai.hamoni.control_room.data.OrganisationHydration
@@ -34,11 +39,17 @@ import ai.hamoni.control_room.data.OrganisationSetting
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
 import ai.hamoni.control_room.data.RoleHolderType
+import ai.hamoni.control_room.data.UserProfile
+import ai.hamoni.control_room.fixtureOrganisation
+import ai.hamoni.control_room.fixtureOrganisationRole
+import ai.hamoni.control_room.fixtureUserProfile
+import ai.hamoni.control_room.insertFixture
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
 import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
+import io.quarkus.security.identity.CurrentIdentityAssociation
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
 import io.quarkus.test.security.TestSecurity
@@ -46,6 +57,7 @@ import io.quarkus.test.vertx.RunOnVertxContext
 import io.quarkus.test.vertx.UniAsserter
 import io.smallrye.mutiny.Uni
 import jakarta.inject.Inject
+import jakarta.persistence.Tuple
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -57,8 +69,8 @@ import java.util.UUID
 /**
  * Behaviour of the organisation service against the data test database.
  *
- * The profile creates the schema; each test creates its organisation placeholder through the service
- * and the parent resets the data afterwards.
+ * The profile creates the schema; tests create their organisation placeholder through the service or with
+ * direct repository fixtures, and the parent resets the data afterwards.
  */
 @QuarkusTest
 @TestProfile(WithDatabaseProfile::class)
@@ -70,7 +82,19 @@ class OrganisationServiceTest : ControlRoomTest() {
     @Inject
     internal lateinit var organisationRepository: Organisation.Repo
 
+    @Inject
+    internal lateinit var userProfileRepository: UserProfile.Repo
+
+    @Inject
+    lateinit var currentIdentityAssociation: CurrentIdentityAssociation
+
     private val organisationId: UUID = ControlRoomTest.defaultOrganisationUuid
+    private val callerId: UUID = UUID.fromString(CALLER_ID)
+
+    private companion object {
+        private const val CALLER_ID = "77777777-7777-4777-8777-777777777777"
+        private val FIXTURE_TIME: Instant = Instant.parse("2026-01-01T00:00:00Z")
+    }
 
     @BeforeEach
     fun clearOrganisation() {
@@ -267,7 +291,7 @@ class OrganisationServiceTest : ControlRoomTest() {
 
         // Then
         asserter.assertFailedWith(supplier) { failure ->
-            assertThat(failure).isInstanceOf(ServiceException::class.java)
+            assertThat(failure).isInstanceOf(NotAuthorisedException::class.java)
         }
     }
 
@@ -435,10 +459,10 @@ class OrganisationServiceTest : ControlRoomTest() {
         )
 
         // When
-        asserter.execute<Void> {
+        asserter.execute<Unit> {
             mockedService.get(setOf(OrganisationHydration.SETTINGS, OrganisationHydration.ROLES))
                 .onItem().transformToUni { mockedService.get(emptySet()) }
-                .replaceWithVoid()
+                .onItem().transform { Unit }
         }
 
         // Then
@@ -462,6 +486,277 @@ class OrganisationServiceTest : ControlRoomTest() {
                 )
             }
         }
+    }
+
+    @Test
+    @DisplayName("state/read-level: require full read to determine the organisation state")
+    @TestSecurity(user = CALLER_ID)
+    @TestSecurityRoles(type = IdType.USER)
+    @RunOnVertxContext
+    fun stateRequiresReadFull(asserter: UniAsserter) {
+        // Given
+        asserter.execute<Unit> { insertCallerFixture() }
+
+        // When
+        val supplier = { service.state() }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
+        }
+    }
+
+    @Test
+    @DisplayName("state/lookup-failure: wrap a non-security lookup failure as a service exception")
+    @TestSecurity
+    @RunOnVertxContext
+    fun stateWrapsNonSecurityLookupFailure(asserter: UniAsserter) {
+        // Given
+        val mockedRepository = mockk<Organisation.Repo>()
+        val platformAuthoriser = mockk<PlatformAuthoriser>()
+        val tenantResolver = mockk<TenantResolver>()
+        val cause = IllegalStateException("state lookup failed")
+        every { tenantResolver.resolveTenantId() } returns organisationId.toString()
+        every {
+            platformAuthoriser.checkObjectPermission(Permission.READ_FULL, Organisation::class, organisationId)
+        } returns Uni.createFrom().item(Unit)
+        every { mockedRepository.getOrganisationState(organisationId) } returns
+            Uni.createFrom().failure(cause)
+        val mockedService = OrganisationService(
+            mockedRepository,
+            mockk<OrganisationIdentityProvider.Repo>(),
+            mockk<IdentityProviderIndex.Repo>(),
+            platformAuthoriser,
+            tenantResolver,
+        )
+
+        // When
+        val supplier = { mockedService.state() }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
+            assertThat(failure).isInstanceOf(ServiceException::class.java)
+            assertThat(failure.cause).isSameAs(cause)
+        }
+    }
+
+    @Test
+    @DisplayName("get/settings-hydration: require full read for the settings hydration")
+    @TestSecurity(user = CALLER_ID)
+    @TestSecurityRoles(type = IdType.USER)
+    @RunOnVertxContext
+    fun settingsHydrationRequiresReadFull(asserter: UniAsserter) {
+        // Given
+        asserter.execute<Unit> { insertCallerFixture() }
+
+        // When
+        val hydrated = { service.get(setOf(OrganisationHydration.SETTINGS)) }
+
+        // Then
+        asserter.assertFailedWith(hydrated) { failure ->
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
+        }
+        asserter.assertThat({ service.get() }) { organisation ->
+            assertThat(organisation.id).isEqualTo(organisationId)
+        }
+    }
+
+    @Test
+    @DisplayName("affiliated/settings: pass setting reads and fail full read")
+    @TestSecurity(user = CALLER_ID)
+    @TestSecurityRoles(type = IdType.USER)
+    @RunOnVertxContext
+    fun affiliatedSettingsPermissions(asserter: UniAsserter) {
+        // Given
+        asserter.execute<Unit> { insertCallerFixture() }
+        asserter.execute<Int> {
+            SessionOperations.withStatelessTransaction { _ ->
+                organisationRepository.insertSetting(
+                    organisationId,
+                    OrganisationSetting(OrganisationSettingKey.Country, "GB").apply {
+                        created = FIXTURE_TIME
+                        updated = FIXTURE_TIME
+                    },
+                )
+            }
+        }
+
+        // When / Then
+        asserter.assertThat({ service.getSetting(OrganisationSettingKey.Country) }) { value ->
+            assertThat(value).isEqualTo("GB")
+        }
+        asserter.assertThat({
+            service.getSettings(setOf(OrganisationSettingKey.Country, OrganisationSettingKey.Language))
+        }) { values ->
+            assertThat(values[OrganisationSettingKey.Country]).isEqualTo("GB")
+            assertThat(values[OrganisationSettingKey.Language]).isEqualTo("en")
+        }
+        asserter.assertFailedWith({ service.get(setOf(OrganisationHydration.SETTINGS)) }) { failure ->
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
+        }
+    }
+
+    @Test
+    @DisplayName("owner/authorised: grant the organisation owner matrix row")
+    @TestSecurity(user = CALLER_ID)
+    @TestSecurityRoles(type = IdType.USER)
+    @RunOnVertxContext
+    fun ownerRoleGrantChecks(asserter: UniAsserter) {
+        // Given
+        val ownerRole = RoleFixture(Role.ORG_ORGANISATION_OWNER, callerId, RoleHolderType.INDIVIDUAL)
+        asserter.execute<Unit> { insertCallerFixture(roles = listOf(ownerRole)) }
+        val conditionalDelete = authoriserFor(multiOrganisation = true, selfProvisioning = true)
+        val withoutSelfProvisioning = authoriserFor(multiOrganisation = true, selfProvisioning = false)
+        val withoutMultiOrganisation = authoriserFor(multiOrganisation = false, selfProvisioning = true)
+        val withoutConditionalDelete = authoriserFor(multiOrganisation = false, selfProvisioning = false)
+
+        // When / Then
+        asserter.assertThat({ service.get() }) { organisation ->
+            assertThat(organisation.id).isEqualTo(organisationId)
+        }
+        asserter.assertThat({ service.state() }) { state ->
+            assertThat(state).isEqualTo(OrganisationState.ACTIVE)
+        }
+        asserter.assertThat({ service.addIdentityProvider(provider()) }) { added ->
+            assertThat(added.id).isNotNull()
+            assertThat(added.name).isEqualTo("Example provider")
+        }
+        asserter.assertFailedWith({ service.create(organisation()) }) { failure ->
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
+        }
+        asserter.assertFailedWith({
+            checkOrganisationPermission(conditionalDelete, Permission.UPDATE_FULL)
+        }) { failure ->
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
+        }
+        asserter.assertThat({
+            checkOrganisationPermission(conditionalDelete, Permission.DELETE)
+        }) { result ->
+            assertThat(result).isEqualTo(Unit)
+        }
+        listOf(withoutSelfProvisioning, withoutMultiOrganisation, withoutConditionalDelete).forEach { authoriser ->
+            asserter.assertFailedWith({
+                checkOrganisationPermission(authoriser, Permission.DELETE)
+            }) { failure ->
+                assertThat(failure).isInstanceOf(SecurityException::class.java)
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("getSetting/read-level: check read permission for a setting")
+    @TestSecurity
+    @RunOnVertxContext
+    fun getSettingRequiresRead(asserter: UniAsserter) {
+        // Given
+        val mockedRepository = mockk<Organisation.Repo>()
+        val platformAuthoriser = mockk<PlatformAuthoriser>()
+        val tenantResolver = mockk<TenantResolver>()
+        every { tenantResolver.resolveTenantId() } returns organisationId.toString()
+        every {
+            platformAuthoriser.checkObjectPermission(Permission.READ, Organisation::class, organisationId)
+        } returns Uni.createFrom().item(Unit)
+        every { mockedRepository.getSetting(OrganisationSettingKey.Country) } returns
+            Uni.createFrom().item("GB")
+        val mockedService = OrganisationService(
+            mockedRepository,
+            mockk<OrganisationIdentityProvider.Repo>(),
+            mockk<IdentityProviderIndex.Repo>(),
+            platformAuthoriser,
+            tenantResolver,
+        )
+
+        // When
+        val supplier = { mockedService.getSetting(OrganisationSettingKey.Country) }
+
+        // Then
+        asserter.assertThat(supplier) { value ->
+            assertThat(value).isEqualTo("GB")
+            verify(exactly = 1) {
+                platformAuthoriser.checkObjectPermission(Permission.READ, Organisation::class, organisationId)
+            }
+            verify(exactly = 0) {
+                platformAuthoriser.checkObjectPermission(Permission.READ_FULL, Organisation::class, organisationId)
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("getSettings/read-level: check read permission for a set of settings")
+    @TestSecurity
+    @RunOnVertxContext
+    fun getSettingsKeysRequiresRead(asserter: UniAsserter) {
+        // Given
+        val mockedRepository = mockk<Organisation.Repo>()
+        val platformAuthoriser = mockk<PlatformAuthoriser>()
+        val tenantResolver = mockk<TenantResolver>()
+        val keys = setOf(OrganisationSettingKey.Country, OrganisationSettingKey.Language)
+        every { tenantResolver.resolveTenantId() } returns organisationId.toString()
+        every {
+            platformAuthoriser.checkObjectPermission(Permission.READ, Organisation::class, organisationId)
+        } returns Uni.createFrom().item(Unit)
+        every { mockedRepository.getSettings(keys) } returns Uni.createFrom().item(emptyList<Tuple>())
+        val mockedService = OrganisationService(
+            mockedRepository,
+            mockk<OrganisationIdentityProvider.Repo>(),
+            mockk<IdentityProviderIndex.Repo>(),
+            platformAuthoriser,
+            tenantResolver,
+        )
+
+        // When
+        val supplier = { mockedService.getSettings(keys) }
+
+        // Then
+        asserter.assertThat(supplier) { values ->
+            assertThat(values[OrganisationSettingKey.Country]).isEqualTo(OrganisationSettingKey.Country.default)
+            assertThat(values[OrganisationSettingKey.Language]).isEqualTo(OrganisationSettingKey.Language.default)
+            verify(exactly = 1) {
+                platformAuthoriser.checkObjectPermission(Permission.READ, Organisation::class, organisationId)
+            }
+            verify(exactly = 0) {
+                platformAuthoriser.checkObjectPermission(Permission.READ_FULL, Organisation::class, organisationId)
+            }
+        }
+    }
+
+    private fun checkOrganisationPermission(authoriser: PlatformAuthoriser, permission: Permission): Uni<Unit> =
+        SessionOperations.withStatelessSession { _ ->
+            authoriser.checkObjectPermission(permission, Organisation::class, organisationId)
+        }
+
+    private fun insertCallerFixture(
+        roles: List<RoleFixture> = emptyList(),
+        organisationEnabled: Boolean = true,
+        callerProfileEnabled: Boolean = true,
+    ): Uni<Unit> =
+        insertFixture(
+            organisationRepository = organisationRepository,
+            userProfileRepository = userProfileRepository,
+            organisation = fixtureOrganisation(organisationId, organisationEnabled),
+            callerUserProfile = fixtureUserProfile(callerId, callerProfileEnabled),
+            roles = roles.map { fixtureOrganisationRole(it) },
+        )
+
+    private fun authoriserFor(multiOrganisation: Boolean, selfProvisioning: Boolean): PlatformAuthoriser {
+        val configurationService = mockk<ConfigurationService>()
+        every { configurationService.defaultOrganisationId } returns organisationId
+        every { configurationService.isMultiOrganisation } returns multiOrganisation
+        every { configurationService.isMultiOrganisationSelfProvisioning } returns selfProvisioning
+        return PlatformAuthoriser(
+            configurationService,
+            currentIdentityAssociation.identity,
+            object : TenantResolver {
+                override fun getDefaultTenantId(): String = organisationId.toString()
+
+                override fun resolveTenantId(): String = organisationId.toString()
+
+                override fun isRoot(tenantId: String?): Boolean = false
+            },
+            organisationRepository,
+            mockk<AuthenticationProfile.Repo>(relaxed = true),
+            userProfileRepository,
+        )
     }
 
     private fun organisation(enabled: Boolean = true): Organisation = organisation(organisationId, enabled)

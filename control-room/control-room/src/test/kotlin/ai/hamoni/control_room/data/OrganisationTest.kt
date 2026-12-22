@@ -28,7 +28,6 @@ import ai.hamoni.control_room.fixtureOrganisationRole
 import ai.hamoni.control_room.fixtureUserProfile
 import ai.hamoni.control_room.initialisers.DatabaseUpdater
 import ai.hamoni.control_room.insertFixture
-import ai.hamoni.control_room.insertRoleRow
 import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
 import io.quarkus.test.junit.QuarkusTest
 import io.quarkus.test.junit.TestProfile
@@ -175,6 +174,9 @@ class OrganisationRolePersistenceTest : ControlRoomTest() {
     @Inject
     internal lateinit var organisationRepository: Organisation.Repo
 
+    @Inject
+    internal lateinit var userProfileRepository: UserProfile.Repo
+
     private val organisationId = ControlRoomTest.defaultOrganisationUuid
 
     @Test
@@ -186,25 +188,21 @@ class OrganisationRolePersistenceTest : ControlRoomTest() {
         val created = Instant.parse("2026-01-01T00:00:00Z")
         val updated = Instant.parse("2026-01-02T00:00:00Z")
         val holderId = UUID.fromString("22222222-2222-2222-2222-222222222222")
-        val organisation = Organisation(name = "Role organisation", enabled = true).apply {
-            id = organisationId
+        val organisation = fixtureOrganisation(organisationId, true).apply {
             this.created = created
             this.updated = updated
         }
-        asserter.execute<Void> {
-            SessionOperations.withStatelessTransaction { _ ->
-                organisationRepository.insert(organisation)
-            }
-        }
-        asserter.execute<Int> {
-            insertRoleRow(
-                organisationRepository,
-                organisationId,
-                Role.ORG_ORGANISATION_OWNER,
-                holderId,
-                RoleHolderType.INDIVIDUAL,
-                created,
-                updated,
+        val role = fixtureOrganisationRole(
+            RoleFixture(Role.ORG_ORGANISATION_OWNER, holderId, RoleHolderType.INDIVIDUAL),
+            created = created,
+            updated = updated,
+        )
+        asserter.execute<Unit> {
+            insertFixture(
+                organisationRepository = organisationRepository,
+                userProfileRepository = userProfileRepository,
+                organisation = organisation,
+                roles = listOf(role),
             )
         }
 
@@ -218,12 +216,12 @@ class OrganisationRolePersistenceTest : ControlRoomTest() {
         // Then
         asserter.assertThat(supplier) { result ->
             assertThat(result.roles).hasSize(1)
-            val role = result.roles.single()
-            assertThat(role.role).isEqualTo(Role.ORG_ORGANISATION_OWNER)
-            assertThat(role.holderId).isEqualTo(holderId)
-            assertThat(role.holderType).isEqualTo(RoleHolderType.INDIVIDUAL)
-            assertThat(role.created).isEqualTo(created)
-            assertThat(role.updated).isEqualTo(updated)
+            val stored = result.roles.single()
+            assertThat(stored.role).isEqualTo(Role.ORG_ORGANISATION_OWNER)
+            assertThat(stored.holderId).isEqualTo(holderId)
+            assertThat(stored.holderType).isEqualTo(RoleHolderType.INDIVIDUAL)
+            assertThat(stored.created).isEqualTo(created)
+            assertThat(stored.updated).isEqualTo(updated)
         }
     }
 }
@@ -269,6 +267,7 @@ data class UserProfileRelationshipCase(
     val objectId: UUID?,
     val expectedRelationship: Relationship,
     val crossOrganisation: Boolean = false,
+    val callerUserProfileInSecondSchema: Boolean = false,
 )
 
 /**
@@ -696,6 +695,14 @@ class UserProfileRepoTest : ControlRoomTest() {
             }
             asserter.execute<Unit> {
                 TestTenant.id = secondOrganisationId.toString()
+                val secondCallerUserProfile =
+                    if (testCase.callerUserProfileInSecondSchema &&
+                        testCase.callerUserProfileEnabled != null
+                    ) {
+                        fixtureUserProfile(testCase.identityId, testCase.callerUserProfileEnabled)
+                    } else {
+                        null
+                    }
                 val targetUserProfile =
                     if (testCase.objectId != null && testCase.targetUserProfileEnabled != null) {
                         fixtureUserProfile(testCase.objectId, testCase.targetUserProfileEnabled)
@@ -706,6 +713,7 @@ class UserProfileRepoTest : ControlRoomTest() {
                     organisationRepository = organisationRepository,
                     userProfileRepository = userProfileRepository,
                     organisation = fixtureOrganisation(secondOrganisationId, testCase.organisationEnabled),
+                    callerUserProfile = secondCallerUserProfile,
                     targetUserProfile = targetUserProfile,
                 )
             }
@@ -917,7 +925,7 @@ class UserProfileRepoTest : ControlRoomTest() {
                     expectedRelationship = Relationship.AFFILIATED,
                 ),
                 UserProfileRelationshipCase(
-                    description = "second organisation schema isolation: none",
+                    description = "second organisation schema with missing caller profile: none",
                     organisationEnabled = true,
                     identityId = identityId,
                     callerUserProfileEnabled = true,
@@ -926,6 +934,18 @@ class UserProfileRepoTest : ControlRoomTest() {
                     objectId = targetId,
                     expectedRelationship = Relationship.NONE,
                     crossOrganisation = true,
+                ),
+                UserProfileRelationshipCase(
+                    description = "second organisation schema with caller, target and role only in default: affiliated",
+                    organisationEnabled = true,
+                    identityId = identityId,
+                    callerUserProfileEnabled = true,
+                    targetUserProfileEnabled = true,
+                    roles = listOf(userAdminRole),
+                    objectId = targetId,
+                    expectedRelationship = Relationship.AFFILIATED,
+                    crossOrganisation = true,
+                    callerUserProfileInSecondSchema = true,
                 ),
             )
         }
