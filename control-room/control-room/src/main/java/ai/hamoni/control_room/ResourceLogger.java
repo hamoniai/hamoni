@@ -75,6 +75,12 @@ public interface ResourceLogger {
             value = "Authorisation error, user ''{0}'' attempted to access {1} ''{2}'': {3}")
     void authorisationError(UUID callerId, String objectType, UUID objectId, String message);
 
+    @LogMessage(level = Logger.Level.WARN)
+    @Message(
+            id = 201,
+            format = Message.Format.MESSAGE_FORMAT,
+            value = "Error getting roles, user ''{0}'' attempted to get roles from organisation ''{1}'': {2}")
+    void rolesError(UUID callerId, UUID objectId, String message);
 
     /*
      * Schema export commands

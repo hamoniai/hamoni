@@ -19,6 +19,8 @@ package ai.hamoni.control_room.resource
 
 import ai.hamoni.common.core.APPLICATION_JSON_UTF8
 import ai.hamoni.control_room.LANDING_PATH
+import ai.hamoni.control_room.PlatformAuthoriser
+import ai.hamoni.control_room.Role
 import ai.hamoni.control_room.SecurityHelpers
 import ai.hamoni.control_room.data.AuthenticationProfile
 import ai.hamoni.control_room.data.AuthenticationProfileHydration
@@ -48,6 +50,7 @@ import org.jboss.resteasy.reactive.RestResponse
 class AuthenticationResource @Inject constructor(
     private val authenticationService: AuthenticationService,
     private val authenticationProfileService: AuthenticationProfileService,
+    private val platformAuthoriser: PlatformAuthoriser,
     private val securityHelpers: SecurityHelpers,
 ) {
     /**
@@ -149,5 +152,24 @@ class AuthenticationResource @Inject constructor(
         authenticationProfileService.get(setOf(AuthenticationProfileHydration.ORGANISATIONS))
             .onItem().transform { data ->
                 RestResponse.ok(data.organisations)
+            }
+
+    /**
+     * Get the roles held in the organisation. This requires an organisation header and is a type C interface,
+     * i.e. to support the frontend working only. it shows which roles are held by the user in the specified
+     * organisation, but does not state which object(s) the roles are held on. We could not use the
+     * /organisation/roles endpoint for two reasons, a) this contains more than just organisation roles (platform,
+     * teams etc), and b) that is already taken by the organisation roles admin.
+     *
+     * If the user has no access to the organistaion (or the organisation does not exist), it will return a 403.
+     */
+    @Extension(name = "x-smallrye-profile-ui", value = "")
+    @GET
+    @Path("/roles")
+    @Produces(APPLICATION_JSON_UTF8)
+    fun roles(): Uni<RestResponse<Set<Role>>> =
+        platformAuthoriser.getRoles()
+            .onItem().transform { data ->
+                RestResponse.ok(data)
             }
 }

@@ -23,6 +23,7 @@ import ai.hamoni.common.core.REQUEST_ORGANISATION_ID
 import ai.hamoni.common.core.Relationship
 import ai.hamoni.common.core.UUID_NAMESPACE_DOMAIN_AND_NAME
 import ai.hamoni.common.core.data.PermissibleEntity
+import ai.hamoni.common.core.exception.ApplicationException
 import ai.hamoni.common.core.exception.EntityNotFoundException
 import ai.hamoni.common.core.exception.InvalidParameterException
 import ai.hamoni.common.core.exception.NotAuthorisedException
@@ -409,8 +410,7 @@ class PlatformAuthoriser @Inject internal constructor(
      * This is a presentation projection for the interface; it is never an authorisation input. The organisation
      * state and the caller's held role rows gate the result rather than returning an empty set: an invalid
      * organisation identifier and not-created/not-initialised states fail with [ServiceException], a
-     * disabled/error state and a missing caller identifier fail with [SecurityException], and empty role rows
-     * fail with [NotAuthorisedException].
+     * disabled/error state and a missing caller identifier fail with [SecurityException].
      */
     fun getRoles(): Uni<Set<Role>> =
         if (isCurrentUserSystem()) {
@@ -456,7 +456,7 @@ class PlatformAuthoriser @Inject internal constructor(
                     }
                     .onItem().transformToUni { rows ->
                         if (rows.isEmpty()) {
-                            Uni.createFrom().failure(NotAuthorisedException(::getRoles, "no access"))
+                            Uni.createFrom().failure(NotAuthorisedException(::getRoles, "no access to organisation"))
                         } else {
                             buildSet(10) {
                                 // The query emits ORG_ORGANISATION_MEMBER only in the no-role sentinel row; when role
@@ -476,6 +476,21 @@ class PlatformAuthoriser @Inject internal constructor(
                         }
                     }
             }
+                // We want to prevent organisation enumeration, so if there is an error that will produce
+                // a different result, we want to hide that. Anything that is truly an error should return an
+                // error 500, however for all other items, we hide it behind a 403, with the cause mapped. As
+                // we will hide the error, we might want to log that before. Need to decide on that in the future.
+                .onFailure().transform { e ->
+                    // Intentionally logging here because we will hide the error.
+                    ResourceLogger.LOGGER.rolesError(callerId, organisationId, e.message)
+                    if (e is ApplicationException) {
+                        // Anything handled gets a 403.
+                        NotAuthorisedException(::getRoles, "no access")
+                    } else {
+                        // Anything else gets a 500.
+                        Exception("unknown error", e)
+                    }
+                }
         }
 
     /**
