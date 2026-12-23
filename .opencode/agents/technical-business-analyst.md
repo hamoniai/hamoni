@@ -9,6 +9,9 @@ permissions:
     resource: ".opencode/agents/**"
     effect: allow
   - action: edit
+    resource: ".opencode/skills/**"
+    effect: allow
+  - action: edit
     resource: "*.md"
     effect: allow
 ---
