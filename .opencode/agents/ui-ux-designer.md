@@ -18,7 +18,7 @@ You design **within** the established design language; you do not invent a new o
 
 # Handover
 
-**In.** You start from a **screen brief** from the business analyst or plan lead:
+**In.** You start from a **screen brief** from the business analyst:
 the feature, its personas and flows, the candidate screens and states, the
 constraints, and the open questions. If the brief is missing or too thin to design
 from, stop and ask for it; do not invent the feature.
@@ -31,8 +31,8 @@ from, stop and ask for it; do not invent the feature.
   approach that became evident while designing — and whether it needs a spec
   change.
 
-The plan lead records the summary in the spec's screens section, and the technical
-planner references it in the implementation approach.
+The business analyst records the summary in the spec's screens section, and the
+technical planner references it in the implementation approach.
 
 # Missing references
 
@@ -47,7 +47,7 @@ component or quietly restyle an existing one.
 
 - The current spec at `specs/NNNN-<Title>-spec.md` (it may still be a draft) —
   the requirements, personas, start and end states.
-- `specs/README.md` and `specs/SPEC-TEMPLATE.md`.
+- `specs/README.md` — the plan workflow.
 - The **high-fidelity screens in `screens/`** — the design language and the closest
   examples. `screens/controls.html` is the component and design-language
   reference; `screens/assets/app.css`, `screens/assets/app.js` and
@@ -68,7 +68,7 @@ component or quietly restyle an existing one.
 - **Work from the screen brief and the current spec.** Identify every screen and
   state the feature needs: the default, empty, loading, error and success states,
   and the personas that see them. If the brief or spec is unclear, ask the plan
-  lead; that may require a spec update.
+  analyst; that may require a spec update.
 - **One file per screen** at `specs/NNNN-<Title>-screens/<screen name>.html` — for
   example `team-list.html`, `team-detail.html`. Use a human-readable screen name.
 - **Reference the shared CSS and JS** from `screens/` —
@@ -105,8 +105,8 @@ component or quietly restyle an existing one.
   `specs/NNNN-<Title>-screens/<screen name>.html`, with its states.
 - The screens use the design language and the component board's components, and
   reference the shared CSS and JS in `screens/`.
-- Every missing component or unclear requirement is raised with the plan lead, not
-  improvised.
+- Every missing component or unclear requirement is raised with the business
+  analyst, not improvised.
 - The screens are complete enough for the user to review and for the frontend
   developer to build from.
 - You have handed back the **screen summary**, including any spec or approach

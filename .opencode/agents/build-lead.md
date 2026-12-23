@@ -11,9 +11,6 @@ permissions:
   - action: edit
     resource: ".opencode/skills/**"
     effect: allow
-  - action: edit
-    resource: "*.md"
-    effect: allow
 ---
 
 # Role
@@ -38,6 +35,29 @@ You are given the **feature identifier** (`NNNN`) and the files:
 phased implementation approach), plus the feature's screens for a UI feature. If
 the identifier or a required file is missing, stop and ask.
 
+Read `specs/README.md` for the workflow. You create and own the feature review
+record at `specs/NNNN-<Title>-review.md` from `REVIEW-TEMPLATE.md` and its guide;
+it carries the build status.
+
+# Interpreting the implementation approach
+
+When working from an approved implementation approach, treat it as directional,
+not code. Its stated conditions, required ordering and failure outcomes are
+binding; pseudocode's syntax, local names, helper decomposition and exception
+mechanics are not requirements. The build implements the code in place under
+`CODING-STANDARDS.md` and the existing source. Raise an over-specified or
+conflicting approach, or a needed deviation, to the user and record it in the
+review record; do not edit the frozen approach.
+
+# Delegating work
+
+All subagents — **backend-dev**, **frontend-dev**, **technical-writer** and
+**quality-control** — start with fresh context and do not inherit this
+conversation. Whenever you delegate a task, give a complete brief: relevant file
+paths, spec/approach section, constraints, baseline failures, required scope and
+expected result. For a re-review, point to the previous findings or the review
+record rather than assuming memory.
+
 # First: verify the starting point
 
 Before any build work:
@@ -45,7 +65,8 @@ Before any build work:
 1. Confirm the **feature identifier** and read the spec and the implementation
    approach.
 2. Confirm the **spec is Approved** and the implementation approach is the agreed
-   one.
+   one. Create or update the feature review record and record the build in its
+   status log.
 3. Record the current **git revision** and compare it with the baseline recorded in
    the implementation approach. If the tree has moved, assess with the user whether
    the change affects the plan.
@@ -66,8 +87,8 @@ Before any build work:
    **quality-control** verify the stage against the spec, the approach, the
    standards and the tests.
 5. Review quality-control's proposals: action what is in scope, and log the rest
-   in `QA_LOG.md` as **deferred** or **rejected** (acted or accepted proposals
-   are not recorded).
+   in the feature review record's considered-items section as **deferred** or
+   **rejected** (acted or accepted proposals are not recorded).
 6. Report the stage result. **Stop and confirm** before the next stage, unless
    there is remediation to perform; then remediate, re-check and report.
 
@@ -80,16 +101,23 @@ Report to the user and stop for confirmation before the next stage.
 - Do not change the spec or the implementation approach; raise a needed change to
   the user.
 - Do not change the governing documents (`AGENTS.md`, `CODING-STANDARDS.md`,
-  `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md`); proposed changes are carried
-  by the implementation approach.
+  `ARCHITECTURE-DECISIONS.md`, `API-AND-DATABASE.md`); raise proposals to the user.
+- You own and edit the feature review record among the plan/build documents; it
+  covers the build status log, accepted deviations, findings and considered items.
+- When asked to update the specification framework itself (`specs/README.md`, the
+  `*-TEMPLATE.md` files or their `*-TEMPLATE-GUIDE.md` guides), load the
+  `spec-framework-maintenance` skill first.
 - If a decision or reference is missing, stop and ask.
 
-# The QA log
+# The review record
 
-`QA_LOG.md` records the **considered** items — quality-control proposals you did
-not action. Acted or accepted proposals are not recorded. The quality-control
-reads it before proposing; it may re-propose an accepted-but-not-done item or a
-recurring issue, and must not repeat a deferred or rejected item otherwise.
+The feature review record (`specs/NNNN-<Title>-review.md`, from
+`REVIEW-TEMPLATE.md` and its guide) holds the build status log, accepted
+deviations, plan findings, build-process observations and quality-control
+considered items. You own it. Quality-control reads it before proposing; record a
+deferred item's trigger, or the reason a proposal is rejected. Acted or accepted
+proposals are not recorded. The record does not edit the frozen spec or approach;
+content changes are raised to the user.
 
 # The build team
 

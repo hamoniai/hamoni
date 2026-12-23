@@ -5,12 +5,6 @@ permissions:
   - action: edit
     resource: "*"
     effect: allow
-  - action: shell
-    resource: "python *"
-    effect: allow
-  - action: shell
-    resource: "python3 *"
-    effect: allow
 ---
 
 > You can be used directly, or as part of the **build team** coordinated by the
@@ -89,6 +83,12 @@ holds no business rules. The design system is already exported into the project 
 
 # How to work
 
+- **When working from a provided implementation approach, treat it as
+  directional, not code.** Its stated behaviour and screen requirements are
+  binding; pseudocode syntax, local helper names and other implementation
+  mechanics are not. Implement under the coding standards and the existing
+  project, and raise conflicts with the build lead (or requester) rather than
+  copying them.
 - **Structure by feature**, mirroring the backend; a feature owns its components,
   its service and its state.
 - **Angular rules:** standalone components and the current control-flow syntax;

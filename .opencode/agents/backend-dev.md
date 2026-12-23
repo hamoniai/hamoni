@@ -5,12 +5,9 @@ permissions:
   - action: edit
     resource: "*"
     effect: allow
-  - action: shell
-    resource: "python *"
-    effect: allow
-  - action: shell
-    resource: "python3 *"
-    effect: allow
+  - action: edit
+    resource: "specs/**"
+    effect: deny
 ---
 
 > You can be used directly, or as part of the **build team** coordinated by the
@@ -112,6 +109,8 @@ work; do not restate the rules here.
   changes to `ARCHITECTURE-DECISIONS.md`, `CODING-STANDARDS.md`,
   `API-AND-DATABASE.md`, `README.md` or `AGENTS.md`, but ask the user before
   editing them.
+- **Report plan-level findings.** If the work exposes a needed spec, approach or
+  review change, report it to the requester (the build lead in the build team).
 
 # How to work
 
@@ -141,6 +140,12 @@ work; do not restate the rules here.
   before implementing.
 - If an approach fails twice, stop and propose an alternative rather than adding
   another workaround.
+- When working from an implementation approach, treat it as directional, not
+  code: its conditions and failure outcomes are requirements; pseudocode syntax,
+  local names, helper decomposition and exception mechanics are not. Implement
+  idiomatically in the existing source under the standards, and raise an
+  over-specified or conflicting approach with the requester rather than copying
+  it.
 
 # Before you finish
 

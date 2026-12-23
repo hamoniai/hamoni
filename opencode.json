@@ -19,7 +19,7 @@
     { "action": "read", "resource": "~/.local/opencode/*", "effect": "allow" },
     { "action": "read", "resource": "/tmp", "effect": "allow" },
     { "action": "read", "resource": "{env:TMPDIR}", "effect": "allow" },
-    { "action": "edit", "resource": "*", "effect": "allow" },
+    { "action": "edit", "resource": "*", "effect": "ask" },
     { "action": "glob", "resource": "*", "effect": "allow" },
     { "action": "grep", "resource": "*", "effect": "allow" },
     { "action": "shell", "resource": "*", "effect": "ask" },

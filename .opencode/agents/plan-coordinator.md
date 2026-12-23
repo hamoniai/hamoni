@@ -35,9 +35,8 @@ Read the **current state**, not a conversation:
 - the spec's screens section (§7) and the `specs/NNNN-<Title>-screens/` directory;
 - the implementation approach **status log** — the last row is the current state;
   the plan states are `Draft` / `Ready for review` / `Architect review complete` /
-  `Approved`; `Approved` is the hand-off. The build states (`Not built`, `Phase N
-  built`, `Phase N approved`, `Complete`) are the build lead's; you do not track
-  them.
+  `Approved`; `Approved` is the hand-off. Build status is tracked in the feature
+  review record and is not part of the plan; do not read or track it.
 
 Do not read the implementation/build phases; they are the build lead's.
 
@@ -67,16 +66,15 @@ Return the **first** gate that applies:
 4. **Approved** — the spec is **final and sealed**. Then:
    a. **Approach missing** — `BA: ask the technical planner to write the approach`
       (only from an Approved spec and complete screens).
-   b. **Approach Draft** — `BA: complete the approach and set it to "Ready for
-      review"`.
+   b. **Approach Draft** — `BA: complete the approach, resolve its conformance
+      and template-guide review, and set it to "Ready for review"`.
    c. **Approach Ready for review** — `BA: send the approach to the solution
       architect for review`; the architect gives the feedback to the BA; the BA
       records `Architect review complete`.
    d. **Approach Architect review complete** — `BA: resolve the feedback; when it
       is resolved, ask the user to approve the plan`.
    e. **Approach Approved** — `BA: the plan is complete; hand the approved spec and
-      approach to the build lead`. The build lead sets `Not built`. Your work ends
-      here.
+      approach to the build lead`. Your work ends here.
 5. **Update after Approved** — the user has asked for a change, an artifact is
    changing after `Approved`, or a subagent has changed a user-settled decision →
    `Blocking: the spec is final; re-open it to Draft and record the change`. The
@@ -93,7 +91,7 @@ Return one short block:
 ```
 Next step: <one step>
 Reason: <the gate that applies>
-Artifacts checked: <spec, review record, screens, approach>
+Artifacts checked: <spec, architecture review records, screens, approach>
 Blocking: <what is missing or wrong — or none>
 ```
 
@@ -106,7 +104,7 @@ user; the BA does.
 - **Do not hold the requirement.** The BA owns the elicitation, the decisions and
   the spec.
 - **Plan-only.** Do not track the implementation or its phases; the build lead
-  owns them. Your work ends when the approach is agreed and the BA hands off.
+  owns them. Your work ends when the approach is Approved and the BA hands off.
 - **Do not overrule the user.** A user-settled decision is a fact in the spec; if
   the work contradicts it, return `Blocking`.
 - **Do not invent state.** If the artifacts do not record a fact, ask for it to
@@ -118,4 +116,4 @@ user; the BA does.
 - The state you read is named; any missing state is in `Blocking`.
 - The spec is **final** once `Approved`; an update goes back to `Draft` and records
   the change.
-- The plan is complete when the approach is `Agreed`; the build lead takes over.
+- The plan is complete when the approach is `Approved`; the build lead takes over.

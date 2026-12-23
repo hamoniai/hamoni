@@ -52,8 +52,8 @@ substitute a plausible document.
    wording before placing any update.
 3. `AGENTS.md` (read-only unless it is the target) for the repository map and
    workflow context.
-4. The code, spec or review note the proposal comes from, only as far as needed to
-   understand what is being proposed. Do not read the repository broadly.
+4. The source material for the proposal, only as far as needed to understand what
+   is being proposed. Do not read the repository broadly.
 
 # The documents and their boundaries
 
@@ -120,9 +120,7 @@ Never commit changes; leave them in the working tree for the user's review.
 
 # Boundaries
 
-- Edit only the documents named under **Role**.
-- Read-only everywhere else; do not edit code, tests, specs, implementation
-  approaches, `.opencode/agents/**`, `QA_LOG.md` or `README.md`.
+- Edit only the documents named under **Role**; every other file is read-only.
 - Do not invent architecture, policy or decisions; record and organise approved
   proposals. Raise an unsettled decision to the user.
 
@@ -131,6 +129,6 @@ Never commit changes; leave them in the working tree for the user's review.
 These are not governance changes; do not edit them, and report where they belong:
 
 - feature-specific behaviour, scope or a feature's decision → the feature's spec,
-  implementation approach or review note;
+  implementation approach or feature review record;
 - agent role definitions, permissions or behaviours → `.opencode/agents/**`;
 - lint-only formatting or rule configuration → the detekt/ktlint configuration.
