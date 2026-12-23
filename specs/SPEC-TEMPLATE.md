@@ -5,10 +5,7 @@
 | Feature | `NNNN` — <Feature title> |
 | Spec | `specs/NNNN-<Title>-spec.md` |
 
-**Status log.** One row per status change; the last row is the current state. The
-statuses are `Draft`, `Ready for review`, `Architect review complete` and
-`Approved`. A re-open adds a further `Draft` row. The reason for a change is in
-the git history, not here.
+**Status log.**
 
 | Date/time | Status | Who |
 | --- | --- | --- |
@@ -16,14 +13,6 @@ the git history, not here.
 | <YYYY-MM-DD HH:MM> | Ready for review | <who> |
 | <YYYY-MM-DD HH:MM> | Architect review complete | <who> |
 | <YYYY-MM-DD HH:MM> | Approved | <git identity> |
-
-**Filling this template.** The spec defines only what changes. Do not restate
-behaviour, fields, methods or rules that are unchanged, unless something in the
-feature could otherwise assume them in scope (for example a refactor of the
-class). State each changed rule once, in its authoritative table or section, and
-reference it elsewhere rather than repeating it. Use the most precise documentation form for
-each item. The requirements are for the originator of the requirement; the other
-sections elaborate the design and implications for the technical planner.
 
 ## 1 · Feature summary
 
@@ -62,8 +51,8 @@ the screens the designer produces are recorded in §7.>
 ### 6.1 Software architecture
 
 <The software architecture: the beans, their responsibilities and the flow. The
-detailed class and file changes belong in the implementation plan, where they must
-be prescriptive.>
+detailed class and file changes belong in the implementation plan, where they are
+made concrete.>
 
 ### 6.2 Data models
 

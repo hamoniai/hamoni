@@ -83,8 +83,27 @@ concern, covered under UI design and language (Part III).
 - **Sealed hierarchies** for domain states and results. An exhaustive `when` over
   a sealed type is required; do not add an `else` branch that hides a new case.
 - **Errors are values where recoverable.** Use a result type, not an exception,
-  for an expected business outcome. Exceptions are for programming errors and
-  unrecoverable faults.
+  for an expected business outcome the caller branches on. A failure that the
+  boundary maps to an error response is instead thrown as its specific
+  application exception (below).
+- **Throw the application exception that expresses the failure, not the class
+  that raised it.** `ServiceException` is the base for a handled service
+  failure — not a class whose name must end in `Service` — and its subclasses
+  name the specific handled outcome (`EntityNotFoundException` for an absent
+  entity, `SecurityException`/`NotAuthorisedException` for an access denial). A
+  security helper or authorisation component is service-like: an operation
+  failure uses `ServiceException` or the matching domain exception, not
+  `SecurityException` because the class is security-related.
+- **`SecurityException` means an actual access denial or security concern.**
+  Never use it as a generic wrapper for a database, framework or other
+  technical failure, or for every exception thrown inside a security-related
+  method. Let an unmapped technical or framework failure propagate so the
+  framework maps it as a server error; where a service boundary must convert
+  one, preserve the original as the `cause` and use `ServiceException` or the
+  appropriate application exception.
+- **Let a handled application exception propagate unchanged.** Do not catch and
+  rewrap a `ServiceException` or its subclass; the specific subtype is the
+  handled outcome.
 - **No direct console output** (`println`). Use the logging facade (§14).
 
 ## 2. Project structure and namespaces
@@ -289,6 +308,11 @@ Do not:
   value non-null; forcing it can leave a hanging `!!` when an outer condition
   changes (§1.2).
 - Use an exception for an expected business outcome (§1.2).
+- Use `SecurityException` as a wrapper for a technical or database failure, or
+  choose an exception from the raising class name rather than the failure
+  (§1.2).
+- Catch and rewrap a `ServiceException` or its subclass that already expresses
+  the handled outcome (§1.2).
 - Write to the console instead of the logging facade (§1.2).
 - Leave commented-out code, debug scaffolding, or an untracked TODO behind (§6).
 - Add speculative configurability or abstraction for a future requirement that is
@@ -403,12 +427,23 @@ Do not:
   factory session is a different session and transaction.
 - **Optimistic locking** on aggregates that can be edited concurrently; surface a
   conflict as a domain outcome, not a server error.
-- **Queries are declared on the entity and executed by the repository.**
-  Register named queries with `@NamedQuery` or `@NamedQueries` on the entity
-  that owns the result, and reference them by name from the repository. Do not
-  construct JPQL or HQL inline in a resource or service when a named query
-  expresses the operation. Do not duplicate a registered query as an inline
-  string.
+- **Queries are declared with annotations and executed by the repository.**
+  Use the query annotation the stack validates at compile time — `@Query` on a
+  repository method, or `@NamedQuery`/`@NamedQueries` on the entity that owns
+  the result — and let the framework map the result directly. Do not construct
+  JPQL or HQL inline in a resource or service when a declared query expresses
+  the operation, and do not duplicate a registered query as an inline string.
+- **Manually register a query only when the annotation processor cannot resolve
+  it.** When a query relies on a custom type or return type the processor
+  rejects (for example a custom enum combined with a join), do not hand-map its
+  result in Kotlin. Register the query string in the repository companion's
+  `registerQueries(sessionFactory)` and validate it once at startup through the
+  platform query-warmup hook (the startup `databaseWarmup` calls each
+  repository's `registerQueries`). A new entity or repository using this
+  exception creates its own registration and is included in startup warmup.
+  Every dynamically registered query is covered by a real-data repository
+  test; document the processor limitation and the reason for the workaround
+  inline at the registration/query site.
 - **Isolation is by schema, not by a discriminator column** (ADR-0052). Global
   tables are addressed with an explicit schema qualifier; every other table
   belongs to an organisation schema whose name is the organisation identifier.
@@ -583,7 +618,17 @@ Do not:
 
 ## 14. Logging and observability
 
-- Log through the **`JBoss Logging` facade** (ADR-0036). No direct console output.
+- **Log through a registered `JBoss Logging` message-logger interface.** Declare
+  a Java `@MessageLogger` interface with `@LogMessage`/`@Message` methods and
+  call it through its logger constant (`LOGGER`); never create a raw
+  `Logger.getLogger(...)` field in application code. The interface is Java
+  because the annotation processor misreads Kotlin's non-null annotations. No
+  direct console output (ADR-0036).
+- **Message IDs are grouped into reserved ranges by area and intent.** Number
+  messages within their range (for example startup, authorisation and security,
+  commands and export) and leave deliberate gaps for future messages. Never
+  renumber an existing message to close a gap, and do not claim a reserved gap
+  arbitrarily.
 - **Structured, level-correct logs.** Informational for lifecycle events, debug
   for detail, warning and error for things a human must act on.
 - **Never log secrets or personal data.** No tokens, no credentials, no raw state
@@ -682,10 +727,16 @@ Do not:
 
 - **Always put `@TestSecurity` on a test or test class.** Without it, test
   security is disabled and `PlatformAuthoriser` checks will usually fail.
-- **Never pass arguments to `@TestSecurity`.** On its own it creates an anonymous
-  identity.
-- **Add `@TestSecurityRoles` when the test needs a Hamoni user**, listing the
-  roles it needs. The identity defaults to the system user.
+- **`@TestSecurity` on its own is anonymous.** Add `@TestSecurityRoles` for a
+  Hamoni identity.
+- **A Hamoni system identity uses `@TestSecurity` with default arguments plus
+  `@TestSecurityRoles(...)` with the default `IdType.SYSTEM`.** The system
+  identity carries the passed roles and the on-behalf-of principal.
+- **A standard-user identity uses `@TestSecurity(user = IDENTITY_DEFAULT)` or
+  `@TestSecurity(user = IDENTITY_ALTERNATE)` with
+  `@TestSecurityRoles(type = IdType.USER)`.** The test augmentor maps those
+  labels to the base default and alternate identity UUIDs. Never add an `id`
+  parameter to `@TestSecurityRoles` or pass a raw UUID as the `user` value.
 
 ### 16.6 Structure and literals
 
@@ -702,7 +753,9 @@ class ClassNameTest : ControlRoomTest() {
     @RunOnVertxContext
     @Test
     @TestSecurity
-    // @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING) // when the test needs roles
+    // @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING) // system identity with roles
+    // For a standard-user identity: @TestSecurity(user = IDENTITY_DEFAULT)
+    // with @TestSecurityRoles(type = IdType.USER)
     fun methodNameTest(asserter: UniAsserter) {
         // Given
 
@@ -733,6 +786,11 @@ class ClassNameTest : ControlRoomTest() {
 - **Security.** Set up the test-security annotations as described in §16.5.
 - **Literals.** Use existing constants for paths, header names and query-parameter
   names; do not duplicate them as literals.
+- **Identifiers.** Use the base test class's `default*` and `alternate*`
+  organisation and identity values for the shared default and alternate cases.
+  Do not declare shared fixed UUID constants in test classes; generate every
+  other identifier per test or per test case with `UUID.randomUUID()` so tests
+  cannot cross-pollute.
 - **Every domain state transition has a test.** The state models (ADR-0012,
   ADR-0013) and the pend and exception semantics (ADR-0014, ADR-0015) are the
   highest-risk areas and must be covered.
@@ -759,6 +817,9 @@ Do not:
   using the Hamoni audit framework (§13).
 - Log a secret, a token or personal data; or expose a bespoke health or metrics
   endpoint (§14).
+- Create a raw `Logger.getLogger(...)` field instead of using a registered
+  message-logger interface, or renumber existing log message IDs to close a gap
+  (§14).
 - Rely on in-memory-only state for a running process, or mock the database engine
   in a test (§12, §16).
 - Use a binary floating-point type for money or any decimal — use `BigDecimal`,
@@ -773,6 +834,9 @@ Do not:
   string code to an enum with `valueOf` or a fallback — instead of returning the
   value or a projection, or parse an enum or query parameter by hand when the
   framework can map or bind it (§10, §11).
+- Build or register a query string dynamically when a declared query annotation
+  can express it, or omit a dynamically registered query's startup warmup
+  registration or real-data repository test (§10).
 - Call a generic service method and slice its result in a resource (§11).
 - Use `emptyList()` to represent “not hydrated”, or a non-null collection where
   absence is meaningful (§1.2, §9).

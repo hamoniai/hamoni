@@ -6,13 +6,7 @@
 | Spec | `specs/NNNN-<Title>-spec.md` |
 | Baseline | <commit> |
 
-**Status log.** One row per status change; the last row is the current state. The
-plan team's states are the same as the spec: `Draft`, `Ready for review`,
-`Architect review complete` and `Approved`. `Approved` is the hand-off; the build
-lead then sets `Not built`. The build states are `Phase N built`, `Phase N
-approved` and `Complete`; a phase number replaces `N`, and each phase adds a
-`Phase N built` and a `Phase N approved` row. The reason for a change is in the
-git history, not here.
+**Status log.**
 
 | Date/time | Status | Who |
 | --- | --- | --- |
@@ -20,30 +14,6 @@ git history, not here.
 | <YYYY-MM-DD HH:MM> | Ready for review | <who> |
 | <YYYY-MM-DD HH:MM> | Architect review complete | <who> |
 | <YYYY-MM-DD HH:MM> | Approved | <git identity> |
-| <YYYY-MM-DD HH:MM> | Not built | <build lead> |
-| <YYYY-MM-DD HH:MM> | Phase N built | <who> |
-| <YYYY-MM-DD HH:MM> | Phase N approved | <git identity> |
-| <YYYY-MM-DD HH:MM> | Complete | <git identity> |
-
-This approach is written only from an **Approved** spec. If the spec is not
-**Approved**, stop and raise it with the BA.
-
-**All code in this approach is pseudocode and should not be taken literally.**
-It shows the intended logic and call flow only; the existing source and
-`CODING-STANDARDS.md` govern the implementation. The builder modifies the
-existing code in place and applies the standards, architecture decisions and
-existing code style.
-
-**Filling this template.** Use the most precise form for each item: pseudocode for
-logic and call flow, exact SQL for new data access, tables for data and
-configuration, a file list for file changes, and "unchanged" for a method that is
-not changed. Do not restate the Approved spec: reference its sections, matrices,
-conditions, requirements and test scenarios. Reuse the existing files, classes and
-layout; introduce a new class, interface, file or build step only where the spec
-requires it. Do not plan management of data added only to support a rule, and do
-not change versions or the build/release pipeline unless the spec requires it.
-Write each phase so it can be built and reviewed on its own, in the work order:
-the need, the screens and frontend, the API, the service, the data, the tests.
 
 ## 1 · Approach summary
 
@@ -81,17 +51,23 @@ change etc.>
 
 #### Service changes
 
-<Services, beans and call flow; pseudocode for new logic; "unchanged" for a
-method that is not changed.>
+<Services, beans, existing contracts and call flow; the conditions, order where
+material, failure points and required outcomes. Use pseudocode only where it
+communicates the logic; do not specify new private helper names/signatures or
+exception construction. "Unchanged" for a method that is not changed.>
 
 #### Data changes
 
-<Entities, tables, columns, keys, indexes, queries and migrations; exact SQL for
-new data access, or "none".>
+<Entities, tables, columns, keys, indexes, constraints, migrations; existing
+query reuse and query objectives (inputs, result shape, filters/joins, grain,
+ordering/distinctness, expected access path). Do not put compilable HQL/SQL in the
+approach; the build writes and validates it under the standards, or "none".>
 
 #### Testing
 
-<The positive and negative tests for this phase, with the scenario each covers.>
+<The test scope for this phase: trace to spec §11 scenario IDs, required
+positive/negative cases and the test layer. Do not prescribe test method names,
+parameterisation, fixtures or mock setup.>
 
 ### Phase N — <name>
 
@@ -99,7 +75,9 @@ new data access, or "none".>
 
 ## 3 · Overall testing
 
-<Cross-phase testing, and the traceability to the spec's test scenarios.>
+<Cross-phase testing and traceability to the spec's §11 scenarios: required
+behaviours, cases and test layers. Do not list exact test method names or
+implementation details.>
 
 ## 4 · Risks, issues and open questions
 

@@ -5,15 +5,9 @@
 | Feature | `0001` — Platform authorisation model |
 | Spec | `specs/0001-Platform authorisation model-spec.md` |
 | Baseline | `d121a521d00aba03e9119c0f8ff4b1886032cc2a` |
-| State | Phase 1 built |
+| State | Approved |
 
-**Status log.** One row per status change; the last row is the current state. The
-plan team's states are the same as the spec: `Draft`, `Ready for review`,
-`Architect review complete` and `Approved`. `Approved` is the hand-off; the build
-lead then sets `Not built`. The build states are `Phase N built`, `Phase N
-approved` and `Complete`; a phase number replaces `N`, and each phase adds a
-`Phase N built` and a `Phase N approved` row. The reason for a change is in the
-git history, not here.
+**Status log.**
 
 | Date/time | Status | Who |
 | --- | --- | --- |
@@ -21,8 +15,6 @@ git history, not here.
 | 2026-12-15 15:35 | Ready for review | Technical Business Analyst |
 | 2026-12-15 15:51 | Draft | Technical Business Analyst |
 | 2026-12-17 14:13 | Approved | Tim Hurman <tim.hurman@hamoni.ai> |
-| 2026-12-18 | Not built | Build Lead |
-| 2026-12-18 | Phase 1 built | Build Lead |
 
 This approach is written from the **Approved** spec. The spec's last status-log
 row is **Approved 2026-12-17 10:36** by Tim Hurman <tim.hurman@hamoni.ai>; it is
