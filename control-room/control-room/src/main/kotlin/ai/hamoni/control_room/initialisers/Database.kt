@@ -136,8 +136,10 @@ class DatabaseUpdater @Inject constructor(
      */
     @Suppress("unused")
     fun onStart(
-        @Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE)
-        @Suppress("UNUSED_PARAMETER") event: StartupEvent,
+        @Observes
+        @Priority(Interceptor.Priority.PLATFORM_BEFORE)
+        @Suppress("UNUSED_PARAMETER")
+        event: StartupEvent,
     ) {
         // Create a set of organisations to update. Doing this blocking because of the next step. If this gets big
         // might need to turn it into a Multi via a generator.

@@ -86,16 +86,10 @@ public interface ResourceLogger {
      * Schema export commands
      */
     @LogMessage(level = Logger.Level.INFO)
-    @Message(
-            id = 300,
-            format = Message.Format.MESSAGE_FORMAT,
-            value = "Generated schema migration: {0}")
+    @Message(id = 300, format = Message.Format.MESSAGE_FORMAT, value = "Generated schema migration: {0}")
     void generatedSchemaMigration(Path path);
 
     @LogMessage(level = Logger.Level.INFO)
-    @Message(
-            id = 301,
-            format = Message.Format.MESSAGE_FORMAT,
-            value = "Generated JSON schema: {0}")
+    @Message(id = 301, format = Message.Format.MESSAGE_FORMAT, value = "Generated JSON schema: {0}")
     void generatedJsonSchema(Path path);
 }

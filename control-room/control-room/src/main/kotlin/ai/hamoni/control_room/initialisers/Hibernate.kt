@@ -49,8 +49,10 @@ class HibernateInitialiser @Inject constructor(
      */
     @Suppress("unused")
     fun onStart(
-        @Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE)
-        @Suppress("UNUSED_PARAMETER") event: StartupEvent,
+        @Observes
+        @Priority(Interceptor.Priority.PLATFORM_BEFORE)
+        @Suppress("UNUSED_PARAMETER")
+        event: StartupEvent,
     ) {
         val instance = Arc.container().select(Mutiny.SessionFactory::class.java)
 

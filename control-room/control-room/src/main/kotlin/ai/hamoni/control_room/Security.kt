@@ -82,6 +82,7 @@ import java.security.Principal
 import java.util.UUID
 import java.util.function.Supplier
 import kotlin.jvm.optionals.getOrNull
+import kotlin.onFailure
 import kotlin.reflect.KClass
 import ai.hamoni.quarkus.ext.quarkus.multi_tenant.Config as MultiTenantConfig
 
@@ -411,86 +412,88 @@ class PlatformAuthoriser @Inject internal constructor(
      * organisation identifier and not-created/not-initialised states fail with [ServiceException], a
      * disabled/error state and a missing caller identifier fail with [SecurityException].
      */
-    fun getRoles(): Uni<Set<Role>> =
-        if (isCurrentUserSystem()) {
+    fun getRoles(): Uni<Set<Role>> {
+        val organisationId = runCatching { UUID.fromString(tenantResolver.resolveTenantId()) }.getOrNull()
+        val callerId = getAuthenticationProfileId()
+
+        return when {
             // Implemented for completeness, should not be called.
-            Uni.createFrom().item(securityIdentity.roles.map { Role.valueOf(it) }.toSet())
-        } else {
-            // Happy case is that this is a tenant. Fail if now.
-            val organisationId = runCatching { UUID.fromString(tenantResolver.resolveTenantId()) }.getOrNull()
-            val callerId = getAuthenticationProfileId()
+            isCurrentUserSystem() ->
+                Uni.createFrom().item(securityIdentity.roles.map { Role.valueOf(it) }.toSet())
 
             // Small possibility that it's not a UUID if the tenant override has been set badly.
-            if (organisationId == null) {
+            organisationId == null ->
                 Uni.createFrom().failure(ServiceException(::getRoles, "invalid organisation identifier"))
-            } else if (callerId == null) {
+
+            callerId == null ->
                 Uni.createFrom().failure(SecurityException(::getRoles, "invalid user context"))
-            } else {
-                organisationRepository.getOrganisationState(organisationId)
-                    .onItem().transformToUni { state ->
-                        when (state) {
-                            OrganisationState.ACTIVE -> organisationRepository.getRolesHeld(
+
+            // Usual case
+            else -> organisationRepository.getOrganisationState(organisationId)
+                .onItem().transformToUni { state ->
+                    when (state) {
+                        OrganisationState.ACTIVE -> organisationRepository.getRolesHeld(
+                            callerId,
+                            defaultOrganisationUuid
+                        )
+
+                        OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED ->
+                            Uni.createFrom().failure(ServiceException(::getRoles, "organisation error"))
+
+                        OrganisationState.DISABLED, OrganisationState.ERROR -> {
+                            ResourceLogger.LOGGER.authorisationError(
                                 callerId,
-                                defaultOrganisationUuid
+                                Organisation::class.simpleName,
+                                organisationId,
+                                "organisation is $state"
                             )
-
-                            OrganisationState.NOT_CREATED, OrganisationState.NOT_INITIALISED ->
-                                Uni.createFrom().failure(ServiceException(::getRoles, "organisation error"))
-
-                            OrganisationState.DISABLED, OrganisationState.ERROR -> {
-                                ResourceLogger.LOGGER.authorisationError(
-                                    callerId,
-                                    Organisation::class.simpleName,
-                                    organisationId,
-                                    "organisation is $state"
+                            Uni.createFrom().failure(
+                                SecurityException(
+                                    ::getRoles,
+                                    "attempt to access organisation in disabled/error state"
                                 )
-                                Uni.createFrom().failure(
-                                    SecurityException(
-                                        ::getRoles,
-                                        "attempt to access organisation in disabled/error state"
-                                    )
-                                )
-                            }
+                            )
                         }
                     }
-                    .onItem().transformToUni { rows ->
-                        if (rows.isEmpty()) {
-                            Uni.createFrom().failure(NotAuthorisedException(::getRoles, "no access to organisation"))
-                        } else {
-                            buildSet(10) {
-                                // The query emits ORG_ORGANISATION_MEMBER only in the no-role sentinel row; when role
-                                // rows exist it returns only those, so the member role is always added here. An owner
-                                // expands explicitly to ORG_USER_ADMIN so the interface does not infer implications.
-                                add(Role.ORG_ORGANISATION_MEMBER)
-                                rows.forEach { role ->
-                                    add(role)
-                                    // Role expansions
-                                    if (role == Role.ORG_ORGANISATION_OWNER) {
-                                        add(Role.ORG_USER_ADMIN)
-                                    }
-                                }
-                            }.let {
-                                Uni.createFrom().item(it)
-                            }
-                        }
-                    }
-            }
-                // We want to prevent organisation enumeration, so if there is an error that will produce
-                // a different result, we want to hide that. Anything that is truly an error should return an
-                // error 500, however for all other items, we hide it behind a 403, with the cause mapped. As
-                // we will hide the error, we might want to log that before. Need to decide on that in the future.
-                .onFailure().transform { e ->
-                    // Intentionally logging here because we will hide the error.
-                    ResourceLogger.LOGGER.rolesError(callerId, organisationId, e.message)
-                    if (e is ServiceException) {
-                        // Anything handled gets a 403.
-                        NotAuthorisedException(::getRoles, "no access")
+                }
+                .onItem().transformToUni { rows ->
+                    if (rows.isEmpty()) {
+                        Uni.createFrom().failure(NotAuthorisedException(::getRoles, "no access to organisation"))
                     } else {
-                        // Anything else gets a 500.
-                        Exception("unknown error", e)
+                        buildSet(10) {
+                            // The query emits ORG_ORGANISATION_MEMBER only in the no-role sentinel row; when role
+                            // rows exist it returns only those, so the member role is always added here. An owner
+                            // expands explicitly to ORG_USER_ADMIN so the interface does not infer implications.
+                            add(Role.ORG_ORGANISATION_MEMBER)
+                            rows.forEach { role ->
+                                add(role)
+                                // Role expansions
+                                if (role == Role.ORG_ORGANISATION_OWNER) {
+                                    add(Role.ORG_USER_ADMIN)
+                                }
+                            }
+                        }.let {
+                            Uni.createFrom().item(it)
+                        }
                     }
                 }
         }
+            // We want to prevent organisation enumeration, so if there is an error that will produce
+            // a different result, we want to hide that. Anything that is truly an error should return an
+            // error 500, however for all other items, we hide it behind a 403, with the cause mapped. As
+            // we will hide the error, we might want to log that before. Need to decide on that in the future.
+            .onFailure().transform { e ->
+                // Intentionally logging here because we will hide the error.
+                ResourceLogger.LOGGER.rolesError(callerId, organisationId, e.message)
+                if (e is ServiceException) {
+                    // Anything handled gets a 403.
+                    NotAuthorisedException(::getRoles, "no access")
+                } else {
+                    // Anything else gets a 500.
+                    Exception("unknown error", e)
+                }
+            }
+    }
 
     /**
      * Determine if the caller is a system user

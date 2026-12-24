@@ -245,8 +245,10 @@ class OrganisationInitialiser @Inject internal constructor(
      */
     @Suppress("unused")
     fun onStart(
-        @Observes @Priority(Interceptor.Priority.PLATFORM_AFTER)
-        @Suppress("UNUSED_PARAMETER") event: StartupEvent,
+        @Observes
+        @Priority(Interceptor.Priority.PLATFORM_AFTER)
+        @Suppress("UNUSED_PARAMETER")
+        event: StartupEvent,
     ) {
         val defaultOrganisationId = platformConfig.defaultOrganisation().id()
         ResourceLogger.LOGGER.organisationInitialisationUpdate(
