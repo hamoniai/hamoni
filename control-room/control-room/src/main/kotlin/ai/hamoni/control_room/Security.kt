@@ -82,7 +82,6 @@ import java.security.Principal
 import java.util.UUID
 import java.util.function.Supplier
 import kotlin.jvm.optionals.getOrNull
-import kotlin.onFailure
 import kotlin.reflect.KClass
 import ai.hamoni.quarkus.ext.quarkus.multi_tenant.Config as MultiTenantConfig
 

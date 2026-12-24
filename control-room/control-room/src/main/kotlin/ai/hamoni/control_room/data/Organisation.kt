@@ -29,7 +29,6 @@ import ai.hamoni.common.core.data.PermissibleRepo
 import ai.hamoni.common.core.data.SettingsEntity
 import ai.hamoni.common.core.data.SettingsHolderEntity
 import ai.hamoni.common.core.exception.RepositoryValidationException
-import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.common.core.shared.SettingKey
 import ai.hamoni.common.platform.serialization.UUIDSerializer
 import ai.hamoni.control_room.Role
@@ -108,7 +107,7 @@ class Organisation(
      * This is non-updatable so that general queries will not update it. There's a specific set of provisioning APIs
      * that will affect this. For general use, an organisation is enabled all the time it exists, but can be deleted.
      */
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.FULL)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.FULL)
     @Column(name = "enabled", nullable = false, updatable = false, unique = false, comment = "Enabled status")
     var enabled: Boolean,
 ) : KeyedEntity(),
@@ -130,7 +129,7 @@ class Organisation(
      * The `fk_organisation_roles` foreign key deliberately does not cascade. No organisation-delete operation exists
      * yet; a future one must remove these role rows in the same transaction (spec §6.2.2).
      */
-    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
+    @AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
     @ElementCollection
     @CollectionTable(
         name = "organisation_role",
@@ -378,7 +377,7 @@ class Organisation(
          * Team model exists, so any supplied team identifier fails validation.
          *
          * @return a successful `Uni<Unit>` when every supplied holder prerequisite exists, otherwise
-         * a failed `Uni` with a [ServiceException]
+         * a failed `Uni` with a [RepositoryValidationException]
          */
         fun createValidatePrerequisiteUsersAndTeams(userIds: Set<UUID>, teamIds: Set<UUID>): Uni<Unit> =
             when {
@@ -630,7 +629,7 @@ class OrganisationRole(
     /**
      * The granted role, stored by enum name.
      */
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
     @field:Column(name = "role", nullable = false, updatable = false, comment = "Role")
     @field:Enumerated(EnumType.STRING)
     override var role: Role,
@@ -638,7 +637,7 @@ class OrganisationRole(
     /**
      * The individual identity identifier or the delegate team identifier.
      */
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
     @field:Column(name = "holder_id", nullable = false, updatable = false, comment = "Role holder identifier")
     @Serializable(with = UUIDSerializer::class)
     override var holderId: UUID,
@@ -646,7 +645,7 @@ class OrganisationRole(
     /**
      * Whether the holder is an individual or a delegate team.
      */
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NEVER)
     @field:Column(name = "holder_type", nullable = false, updatable = false, comment = "Role holder type")
     @field:Enumerated(EnumType.STRING)
     override var holderType: RoleHolderType,
@@ -697,7 +696,7 @@ class OrganisationIdentityProvider(
      * Security note: the name appears on the login page, do not choose names that are identifying. It will be shown as
      * "continue with <name>".
      */
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
     @Column(
         name = "name",
         nullable = false,
@@ -707,20 +706,20 @@ class OrganisationIdentityProvider(
     )
     var name: String,
 
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
     @Column(name = "url", nullable = false, updatable = true, unique = true, comment = "URL for the OIDC provider")
     var url: String,
 
     // A client id is scoped to its issuer, so it is not unique across identity providers. The issuer URL identifies
     // the provider (ADR-0055); the client id is an attribute of that provider.
-    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
+    @AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
     @Column(name = "client_id", nullable = false, updatable = true, unique = false, comment = "The client id")
     var clientId: String,
 
     /**
      * On write, this value is stored or updated in the credential store. It is not available by read.
      */
-    @field:AttributeScope(read = AccessScope.NEVER, update = AccessScope.NORMAL)
+    @AttributeScope(read = AccessScope.NEVER, update = AccessScope.NORMAL)
     @param:Schema(writeOnly = true)
     @field:Transient
     var clientSecret: String? = null,
@@ -728,14 +727,14 @@ class OrganisationIdentityProvider(
     /**
      * True if this identity provider is enabled.
      */
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
+    @AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
     @Column(name = "enabled", nullable = false, updatable = true, unique = false, comment = "Enabled status")
     var enabled: Boolean,
 
     /**
      * Display order of the identity providers.
      */
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.NORMAL)
     @Column(name = "order", nullable = false, updatable = true, unique = true, comment = "Display order")
     var order: Int,
 ) : KeyedEntity() {
@@ -1013,7 +1012,7 @@ class UserProfile(
     /**
      * True if the identity is an enabled member of the organisation.
      */
-    @field:AttributeScope(read = AccessScope.NORMAL, update = AccessScope.FULL)
+    @AttributeScope(read = AccessScope.NORMAL, update = AccessScope.FULL)
     @Column(name = "enabled", nullable = false, updatable = false, unique = false, comment = "Enabled status")
     var enabled: Boolean,
 ) : KeyedEntity(),
@@ -1022,7 +1021,7 @@ class UserProfile(
     /**
      * The profile's settings, populated when the profile settings are read.
      */
-    @field:AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
+    @AttributeScope(read = AccessScope.FULL, update = AccessScope.NORMAL)
     @ElementCollection
     @CollectionTable(
         name = "user_profile_setting",
