@@ -33,9 +33,7 @@ import kotlin.reflect.KClass
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.BINARY)
 @MustBeDocumented
-annotation class PermissionScope(
-    val governedBy: KClass<out PermissibleEntity>,
-)
+annotation class PermissionScope(val governedBy: KClass<out PermissibleEntity>)
 
 /**
  * The scope of an attribute on one axis. This should normally be defined in alphabetical order according to the code

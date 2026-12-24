@@ -24,15 +24,13 @@ import jakarta.ws.rs.ext.ParamConverterProvider
 import jakarta.ws.rs.ext.Provider
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.serializerOrNull
 import java.lang.reflect.Type
 
-/**
+/*
  * Custom converters
  */
 
@@ -40,17 +38,16 @@ import java.lang.reflect.Type
  * A converter provider for enums. The standard converter is not aware of serializable annotations.
  */
 @Provider
-class KotlinSerializationAwareParamConverterProvider @Inject constructor(
-    private val json: Json
-) : ParamConverterProvider {
+class KotlinSerializationAwareParamConverterProvider @Inject constructor(private val json: Json) :
+    ParamConverterProvider {
 
     override fun <T> getConverter(
         rawType: Class<T>,
         genericType: Type,
-        annotations: Array<out Annotation>
+        annotations: Array<out Annotation>,
     ): ParamConverter<T>? =
         if (rawType.isEnum && rawType.isAnnotationPresent(Serializable::class.java)) {
-            json.serializersModule.serializerOrNull(genericType)?.let { ser->
+            json.serializersModule.serializerOrNull(genericType)?.let { ser ->
                 @Suppress("UNCHECKED_CAST")
                 KotlinSerializationEnumConverter(json, ser as KSerializer<T>)
             }
@@ -63,10 +60,8 @@ class KotlinSerializationAwareParamConverterProvider @Inject constructor(
  * Kotlin serialization aware enum serializer. Only use for Enums as it takes shortcuts that are not safe for
  * other types.
  */
-class KotlinSerializationEnumConverter<T>(
-    private val json: Json,
-    private val serializer: KSerializer<T>
-) : ParamConverter<T> {
+class KotlinSerializationEnumConverter<T>(private val json: Json, private val serializer: KSerializer<T>) :
+    ParamConverter<T> {
 
     override fun fromString(value: String?): T? =
         value?.let {
@@ -78,4 +73,3 @@ class KotlinSerializationEnumConverter<T>(
             (json.encodeToJsonElement(serializer, value) as JsonPrimitive).contentOrNull
         }
 }
-

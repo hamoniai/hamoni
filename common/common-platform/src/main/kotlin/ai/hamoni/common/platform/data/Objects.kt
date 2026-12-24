@@ -29,18 +29,22 @@ sealed class Problem {
      * Reference RFC9457 type
      */
     abstract val type: String
+
     /**
      * Reference RFC9457 title
      */
     abstract val title: String
+
     /**
      * Reference RFC9457 status
      */
     abstract val status: Int
+
     /**
      * Reference RFC9457 detail
      */
     abstract val detail: String
+
     /**
      * Reference RFC9457 instance. Should contain:
      * urn:hamoni:error?requestId=<requestId>&code=<code>
@@ -56,7 +60,8 @@ sealed class Problem {
         override val title: String,
         override val status: Int,
         override val detail: String,
-        override val instance: String) : Problem()
+        override val instance: String,
+    ) : Problem()
 
     /**
      * A subclass of problem specifically for validation errors.
@@ -71,14 +76,15 @@ sealed class Problem {
         /**
          * Additional field - validation errors
          */
-        val errors: List<ValidationError>) : Problem()
+        val errors: List<ValidationError>,
+    ) : Problem()
 }
 
 /**
  * A class representing a validation problem
  */
 @Serializable
-data class ValidationError (
+data class ValidationError(
     /**
      * The exact error message of the error
      */
@@ -86,5 +92,5 @@ data class ValidationError (
     /**
      * The source of the error. Usually a JSON message pointer
      */
-    val source: String
+    val source: String,
 )

@@ -29,5 +29,5 @@ import io.smallrye.mutiny.Uni
  * TODO: the generic interface part
  */
 interface SettingsService {
-    //fun <T : Any> getSetting(key: OrganisationSettingKey<T>): Uni<T>
+    // fun <T : Any> getSetting(key: OrganisationSettingKey<T>): Uni<T>
 }

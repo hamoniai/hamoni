@@ -63,13 +63,13 @@ abstract class LocationAwareApplicationException : ApplicationException {
  */
 open class RepositoryException : LocationAwareApplicationException {
     constructor(repositoryMethod: KFunction<Any?>) :
-            super(repositoryMethod)
+        super(repositoryMethod)
     constructor(repositoryMethod: KFunction<Any?>, message: String) :
-            super(repositoryMethod, message)
+        super(repositoryMethod, message)
     constructor(repositoryMethod: KFunction<Any?>, message: String, cause: Throwable) :
-            super(repositoryMethod, message, cause)
+        super(repositoryMethod, message, cause)
     constructor(repositoryMethod: KFunction<Any?>, cause: Throwable) :
-            super(repositoryMethod, cause)
+        super(repositoryMethod, cause)
 }
 
 /**
@@ -77,13 +77,13 @@ open class RepositoryException : LocationAwareApplicationException {
  */
 open class ServiceException : LocationAwareApplicationException {
     constructor(serviceMethod: KFunction<Any?>) :
-            super(serviceMethod)
+        super(serviceMethod)
     constructor(serviceMethod: KFunction<Any?>, message: String) :
-            super(serviceMethod, message)
+        super(serviceMethod, message)
     constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) :
-            super(serviceMethod, message, cause)
+        super(serviceMethod, message, cause)
     constructor(serviceMethod: KFunction<Any?>, cause: Throwable) :
-            super(serviceMethod, cause)
+        super(serviceMethod, cause)
 }
 
 /**
@@ -92,7 +92,8 @@ open class ServiceException : LocationAwareApplicationException {
 open class EntityNotFoundException : ServiceException {
     constructor(serviceMethod: KFunction<Any?>) : super(serviceMethod)
     constructor(serviceMethod: KFunction<Any?>, message: String) : super(serviceMethod, message)
-    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) : super(serviceMethod, message, cause)
+    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) :
+        super(serviceMethod, message, cause)
     constructor(serviceMethod: KFunction<Any?>, cause: Throwable) : super(serviceMethod, cause)
 }
 
@@ -102,7 +103,8 @@ open class EntityNotFoundException : ServiceException {
 open class SecurityException : ServiceException {
     constructor(serviceMethod: KFunction<Any?>) : super(serviceMethod)
     constructor(serviceMethod: KFunction<Any?>, message: String) : super(serviceMethod, message)
-    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) : super(serviceMethod, message, cause)
+    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) :
+        super(serviceMethod, message, cause)
     constructor(serviceMethod: KFunction<Any?>, cause: Throwable) : super(serviceMethod, cause)
 }
 
@@ -112,7 +114,8 @@ open class SecurityException : ServiceException {
 open class NotAuthorisedException : SecurityException {
     constructor(serviceMethod: KFunction<Any?>) : super(serviceMethod)
     constructor(serviceMethod: KFunction<Any?>, message: String) : super(serviceMethod, message)
-    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) : super(serviceMethod, message, cause)
+    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) :
+        super(serviceMethod, message, cause)
     constructor(serviceMethod: KFunction<Any?>, cause: Throwable) : super(serviceMethod, cause)
 }
 
@@ -127,7 +130,6 @@ open class OrganisationNotSpecifiedException : ApplicationException {
     constructor(message: String, cause: Throwable) : super(message, cause)
     constructor(cause: Throwable) : super(cause)
 }
-
 
 /**
  * An exception mapping an invalid or bad input. Should not be used often, this is only for when
@@ -159,11 +161,11 @@ open class InvalidParameterException : ApplicationException {
  */
 open class RepositoryValidationException : RepositoryException {
     constructor(repositoryMethod: KFunction<Any?>) :
-            super(repositoryMethod)
+        super(repositoryMethod)
     constructor(repositoryMethod: KFunction<Any?>, message: String) :
-            super(repositoryMethod, message)
+        super(repositoryMethod, message)
     constructor(repositoryMethod: KFunction<Any?>, message: String, cause: Throwable) :
-            super(repositoryMethod, message, cause)
+        super(repositoryMethod, message, cause)
     constructor(repositoryMethod: KFunction<Any?>, cause: Throwable) :
-            super(repositoryMethod, cause)
+        super(repositoryMethod, cause)
 }

@@ -25,5 +25,4 @@ package ai.hamoni.common.core.util
 /**
  * Clean a url by removing a trailing slash if it is not the root.
  */
-fun CharSequence.cleanUrl(): CharSequence =
-    if (this.length > 1 && this.endsWith('/', false)) this.dropLast(1) else this
+fun CharSequence.cleanUrl(): CharSequence = if (this.length > 1 && this.endsWith('/', false)) this.dropLast(1) else this

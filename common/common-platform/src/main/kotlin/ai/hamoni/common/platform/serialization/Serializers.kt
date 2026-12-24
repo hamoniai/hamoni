@@ -38,9 +38,7 @@ object InstantIso8601Serializer : KSerializer<Instant> {
         encoder.encodeString(formatter.format(value))
     }
 
-    override fun deserialize(decoder: Decoder): Instant {
-        return formatter.parse(decoder.decodeString(), Instant::from)
-    }
+    override fun deserialize(decoder: Decoder): Instant = formatter.parse(decoder.decodeString(), Instant::from)
 }
 
 /**
@@ -57,7 +55,5 @@ object UUIDSerializer : KSerializer<UUID> {
         encoder.encodeString(value.toString())
     }
 
-    override fun deserialize(decoder: Decoder): UUID {
-        return UUID.fromString(decoder.decodeString())
-    }
+    override fun deserialize(decoder: Decoder): UUID = UUID.fromString(decoder.decodeString())
 }

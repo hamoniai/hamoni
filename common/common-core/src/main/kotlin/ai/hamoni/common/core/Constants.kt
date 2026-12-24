@@ -44,12 +44,18 @@ const val PROBLEM_TYPE_PREFIX = "https://hamoni.ai/problem/"
  * media types with character set.
  */
 const val APPLICATION_JSON_UTF8 = MediaType.APPLICATION_JSON + "; charset=utf-8"
-val APPLICATION_JSON_UTF8_TYPE = MediaType(APPLICATION_JSON_TYPE.type, APPLICATION_JSON_TYPE.subtype,
-    StandardCharsets.UTF_8.name())
+val APPLICATION_JSON_UTF8_TYPE = MediaType(
+    APPLICATION_JSON_TYPE.type,
+    APPLICATION_JSON_TYPE.subtype,
+    StandardCharsets.UTF_8.name()
+)
 
 const val APPLICATION_PROBLEM_JSON_UTF8 = "application/problem+json; charset=utf-8"
-val APPLICATION_PROBLEM_JSON_UTF8_TYPE = MediaType(APPLICATION_JSON_TYPE.type, "problem+json",
-    StandardCharsets.UTF_8.name())
+val APPLICATION_PROBLEM_JSON_UTF8_TYPE = MediaType(
+    APPLICATION_JSON_TYPE.type,
+    "problem+json",
+    StandardCharsets.UTF_8.name()
+)
 
 /*
  * Request/response properties.
@@ -60,6 +66,7 @@ const val REQUEST_ORGANISATION_ID = "X-Organisation-Id"
 /*
  * UUID custom namespaces
  */
+
 /**
  * Constant for a namespace that is a domain with key, i.e. a string encoded with "domain|key". This is used
  * in the Security Identity hashing with the values "<issuer>|<subject>".

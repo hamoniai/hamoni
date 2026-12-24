@@ -54,17 +54,13 @@ interface PermissibleRepo {
      *
      * Set the default organisation to null if not required.
      */
-    fun evaluateRelationship(
-        objectId: UUID?,
-        identityId: UUID,
-        defaultOrganisationId: UUID? = null,
-    ): Uni<Relationship>
+    fun evaluateRelationship(objectId: UUID?, identityId: UUID, defaultOrganisationId: UUID? = null): Uni<Relationship>
 }
 
 /**
  * Interface that any entity implementing settings must provide
  */
-interface SettingsEntity <T: SettingsHolderEntity<out SettingKey<out Any>>> {
+interface SettingsEntity<T : SettingsHolderEntity<out SettingKey<out Any>>> {
     var settings: MutableSet<T>
 }
 

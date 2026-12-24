@@ -36,6 +36,5 @@ class OffsetDateTimeToInstantConverter : AttributeConverter<Instant?, OffsetDate
     override fun convertToDatabaseColumn(attribute: Instant?): OffsetDateTime? =
         if (attribute == null) null else OffsetDateTime.ofInstant(attribute, ZoneOffset.UTC)
 
-    override fun convertToEntityAttribute(dbData: OffsetDateTime?): Instant? =
-        dbData?.toInstant()
+    override fun convertToEntityAttribute(dbData: OffsetDateTime?): Instant? = dbData?.toInstant()
 }
