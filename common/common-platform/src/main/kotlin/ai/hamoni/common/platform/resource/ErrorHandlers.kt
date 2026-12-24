@@ -24,11 +24,11 @@ import ai.hamoni.common.core.PROBLEM_TYPE_PREFIX
 import ai.hamoni.common.core.PRODUCT_ID
 import ai.hamoni.common.core.REQUEST_PROPERTY_ID
 import ai.hamoni.common.core.ResourceLogger
-import ai.hamoni.common.platform.data.Problem
-import ai.hamoni.common.platform.data.ValidationError
 import ai.hamoni.common.core.exception.EntityNotFoundException
 import ai.hamoni.common.core.exception.InvalidParameterException
 import ai.hamoni.common.core.exception.SecurityException
+import ai.hamoni.common.platform.data.Problem
+import ai.hamoni.common.platform.data.ValidationError
 import jakarta.validation.ConstraintViolationException
 import jakarta.validation.ValidationException
 import jakarta.ws.rs.NotFoundException
@@ -43,7 +43,6 @@ import java.util.*
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.reflect.KFunction
 import kotlin.reflect.jvm.javaMethod
-
 
 /**
  * Request ID filter to add tracking
@@ -67,11 +66,12 @@ class Filters {
      */
     @ServerResponseFilter
     fun requestIdResponseFilter(requestContext: ContainerRequestContext, responseContext: ContainerResponseContext) {
-        responseContext.headers.add(REQUEST_PROPERTY_ID,
-            requestContext.getProperty(REQUEST_PROPERTY_ID))
+        responseContext.headers.add(
+            REQUEST_PROPERTY_ID,
+            requestContext.getProperty(REQUEST_PROPERTY_ID)
+        )
     }
 }
-
 
 /**
  * Exception mappers
@@ -81,21 +81,23 @@ class ExceptionMappers {
     fun getRequestId(context: ContainerRequestContext) =
         (context.getProperty(REQUEST_PROPERTY_ID) as? String) ?: "<UNKNOWN>"
 
-    fun getServiceName(source: KFunction<Any?>): String {
-        return "${source.javaMethod!!.declaringClass.simpleName}#${source.name}"
-    }
+    fun getServiceName(source: KFunction<Any?>): String =
+        "${source.javaMethod!!.declaringClass.simpleName}#${source.name}"
 
     fun createErrorInstance(context: ContainerRequestContext, code: Int) =
         if (context.hasProperty(REQUEST_PROPERTY_ID)) {
-            "urn:${PRODUCT_ID}:error?requestId=${context.getProperty(REQUEST_PROPERTY_ID)}&code=${code}"
+            "urn:${PRODUCT_ID}:error?requestId=${context.getProperty(REQUEST_PROPERTY_ID)}&code=$code"
         } else {
-            "urn:${PRODUCT_ID}:error?code=${code}"
+            "urn:${PRODUCT_ID}:error?code=$code"
         }
 
     // Service exceptions
     @ServerExceptionMapper
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
-    fun handleConstraintViolationException(exception: ConstraintViolationException, context: ContainerRequestContext): RestResponse<Problem> {
+    fun handleConstraintViolationException(
+        exception: ConstraintViolationException,
+        context: ContainerRequestContext,
+    ): RestResponse<Problem> {
         val reference = getRequestId(context)
         val message = exception.constraintViolations
             .joinToString(
@@ -124,7 +126,10 @@ class ExceptionMappers {
 
     @ServerExceptionMapper
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
-    fun handleNotFoundExceptionMapper(exception: EntityNotFoundException, context: ContainerRequestContext): RestResponse<Problem> {
+    fun handleNotFoundExceptionMapper(
+        exception: EntityNotFoundException,
+        context: ContainerRequestContext,
+    ): RestResponse<Problem> {
         val reference = getRequestId(context)
         ResourceLogger.LOGGER.restNotFoundError(reference, getServiceName(exception.method))
 
@@ -143,7 +148,10 @@ class ExceptionMappers {
 
     @ServerExceptionMapper
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
-    fun handleInvalidParameterExceptionMapper(exception: InvalidParameterException, context: ContainerRequestContext): RestResponse<Problem> {
+    fun handleInvalidParameterExceptionMapper(
+        exception: InvalidParameterException,
+        context: ContainerRequestContext,
+    ): RestResponse<Problem> {
         val reference = getRequestId(context)
         ResourceLogger.LOGGER.formatError(reference, exception.field, exception.message)
 
@@ -165,7 +173,10 @@ class ExceptionMappers {
      */
     @ServerExceptionMapper
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
-    fun handleSecurityExceptionMapper(exception: SecurityException, context: ContainerRequestContext): RestResponse<Problem> {
+    fun handleSecurityExceptionMapper(
+        exception: SecurityException,
+        context: ContainerRequestContext,
+    ): RestResponse<Problem> {
         val reference = getRequestId(context)
         ResourceLogger.LOGGER.restSecurityError(reference, getServiceName(exception.method), exception.message)
 
@@ -185,7 +196,10 @@ class ExceptionMappers {
     // Framework exceptions
     @ServerExceptionMapper
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
-    fun handleResourceNotFoundExceptionMapper(exception: NotFoundException, context: ContainerRequestContext): RestResponse<Problem> {
+    fun handleResourceNotFoundExceptionMapper(
+        exception: NotFoundException,
+        context: ContainerRequestContext,
+    ): RestResponse<Problem> {
         val reference = getRequestId(context)
 
         // The Quarkus validation/parameter mapping creates this exception when there is a bad request.
@@ -237,12 +251,15 @@ class ExceptionMappers {
      */
     @ServerExceptionMapper
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
-    fun handleValidationExceptionMapper(exception: ValidationException, context: ContainerRequestContext): RestResponse<Problem> {
+    fun handleValidationExceptionMapper(
+        exception: ValidationException,
+        context: ContainerRequestContext,
+    ): RestResponse<Problem> {
         var e = exception.cause
         while (e != null) {
-           if (e is ConstraintViolationException) {
-               return handleConstraintViolationException(e, context)
-           }
+            if (e is ConstraintViolationException) {
+                return handleConstraintViolationException(e, context)
+            }
             e = e.cause
         }
         return handleExceptionMapper(exception, context)
