@@ -2678,7 +2678,7 @@ class PlatformAuthoriserTest : ControlRoomTest() {
     }
 
     @Test
-    @DisplayName("getRoles/unauthorised: propagate a failed organisation state lookup")
+    @DisplayName("getRoles/unauthorised: hide a failed organisation state lookup")
     @TestSecurity(user = IDENTITY_DEFAULT)
     @TestSecurityRoles(type = IdType.USER)
     @RunOnVertxContext
@@ -2695,8 +2695,9 @@ class PlatformAuthoriserTest : ControlRoomTest() {
 
         // Then
         asserter.assertFailedWith(supplier) { failure ->
-            // The current refactor propagates the repository failure unchanged.
-            assertThat(failure).isSameAs(stateFailure)
+            // A failed state lookup is hidden behind the unauthorised result.
+            assertThat(failure).isInstanceOf(NotAuthorisedException::class.java)
+            assertThat(failure).isNotSameAs(stateFailure)
             verify(exactly = 0) { organisationRepository.getRolesHeld(any(), any()) }
         }
     }

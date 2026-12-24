@@ -18,6 +18,7 @@
 package ai.hamoni.control_room.data
 
 import ai.hamoni.common.core.Relationship
+import ai.hamoni.common.core.exception.RepositoryValidationException
 import ai.hamoni.control_room.ControlRoomTest
 import ai.hamoni.control_room.Role
 import ai.hamoni.control_room.RoleFixture
@@ -281,6 +282,164 @@ class OrganisationRepoTest : ControlRoomTest() {
 
     @Inject
     internal lateinit var userProfileRepository: UserProfile.Repo
+
+    @Test
+    @DisplayName("createValidatePrerequisiteUsersAndTeams/empty: succeed when no holders are supplied")
+    @TestSecurity
+    @RunOnVertxContext
+    fun validationAcceptsEmptySets(asserter: UniAsserter) {
+        // When
+        val supplier = {
+            SessionOperations.withStatelessSession { _ ->
+                organisationRepository.createValidatePrerequisiteUsersAndTeams(emptySet(), emptySet())
+            }
+        }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
+            assertThat(result).isEqualTo(Unit)
+        }
+    }
+
+    @Test
+    @DisplayName("createValidatePrerequisiteUsersAndTeams/existing-users: succeed when every user holder exists")
+    @TestSecurity
+    @RunOnVertxContext
+    fun validationAcceptsExistingUsers(asserter: UniAsserter) {
+        // Given
+        val enabledUserId = UUID.randomUUID()
+        val disabledUserId = UUID.randomUUID()
+        asserter.execute<Unit> {
+            insertFixture(
+                organisationRepository = organisationRepository,
+                userProfileRepository = userProfileRepository,
+                holderUserProfile = fixtureUserProfile(enabledUserId, true),
+            )
+        }
+        asserter.execute<Unit> {
+            insertFixture(
+                organisationRepository = organisationRepository,
+                userProfileRepository = userProfileRepository,
+                holderUserProfile = fixtureUserProfile(disabledUserId, false),
+            )
+        }
+
+        // When
+        val supplier = {
+            SessionOperations.withStatelessSession { _ ->
+                organisationRepository.createValidatePrerequisiteUsersAndTeams(
+                    setOf(enabledUserId, disabledUserId),
+                    emptySet(),
+                )
+            }
+        }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
+            assertThat(result).isEqualTo(Unit)
+        }
+    }
+
+    @Test
+    @DisplayName(
+        "createValidatePrerequisiteUsersAndTeams/missing-user: fail with RepositoryValidationException when a user holder is missing"
+    )
+    @TestSecurity
+    @RunOnVertxContext
+    fun validationRejectsMissingUser(asserter: UniAsserter) {
+        // Given
+        val existingUserId = UUID.randomUUID()
+        val missingUserId = UUID.randomUUID()
+        asserter.execute<Unit> {
+            insertFixture(
+                organisationRepository = organisationRepository,
+                userProfileRepository = userProfileRepository,
+                holderUserProfile = fixtureUserProfile(existingUserId, true),
+            )
+        }
+
+        // When
+        val supplier = {
+            SessionOperations.withStatelessSession { _ ->
+                organisationRepository.createValidatePrerequisiteUsersAndTeams(
+                    setOf(existingUserId, missingUserId),
+                    emptySet(),
+                )
+            }
+        }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
+            assertThat(failure).isInstanceOf(RepositoryValidationException::class.java)
+        }
+    }
+
+    @Test
+    @DisplayName(
+        "createValidatePrerequisiteUsersAndTeams/duplicate-holder: accept user identifiers de-duplicated by Set"
+    )
+    @TestSecurity
+    @RunOnVertxContext
+    fun validationDeduplicatesUserHolders(asserter: UniAsserter) {
+        // Given
+        val userId = UUID.randomUUID()
+        asserter.execute<Unit> {
+            insertFixture(
+                organisationRepository = organisationRepository,
+                userProfileRepository = userProfileRepository,
+                holderUserProfile = fixtureUserProfile(userId, true),
+            )
+        }
+
+        // When
+        val supplier = {
+            SessionOperations.withStatelessSession { _ ->
+                organisationRepository.createValidatePrerequisiteUsersAndTeams(
+                    setOf(userId, userId),
+                    emptySet(),
+                )
+            }
+        }
+
+        // Then
+        asserter.assertThat(supplier) { result ->
+            assertThat(result).isEqualTo(Unit)
+        }
+    }
+
+    @Test
+    @DisplayName(
+        "createValidatePrerequisiteUsersAndTeams/team-holder: fail with RepositoryValidationException for any supplied team identifier"
+    )
+    @TestSecurity
+    @RunOnVertxContext
+    fun validationRejectsTeamHolder(asserter: UniAsserter) {
+        // Given
+        val userId = UUID.randomUUID()
+        val teamId = UUID.randomUUID()
+        asserter.execute<Unit> {
+            insertFixture(
+                organisationRepository = organisationRepository,
+                userProfileRepository = userProfileRepository,
+                holderUserProfile = fixtureUserProfile(userId, true),
+            )
+        }
+
+        // When
+        val supplier = {
+            SessionOperations.withStatelessSession { _ ->
+                organisationRepository.createValidatePrerequisiteUsersAndTeams(
+                    setOf(userId),
+                    setOf(teamId),
+                )
+            }
+        }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
+            assertThat(failure).isInstanceOf(RepositoryValidationException::class.java)
+        }
+    }
 
     @ParameterizedTest(name = "evaluateRelationship/{0}")
     @MethodSource("relationshipCases")

@@ -449,6 +449,31 @@ These apply unless a decision says otherwise, and refine `CODING-STANDARDS.md`
 - **Audit** writes go through the Hamoni audit framework into the organisation's
   audit store; they are not best-effort (ADR-0026).
 
+### 4.8 Validation and integrity boundaries
+
+- **Validate at the boundary that owns the rule.** Each boundary validates the
+  rules it owns and does not pass invalid or unvalidated input further in:
+  - **API resource** — validates caller-supplied parameters and request shape
+    before calling a service; never passes raw or unvalidated input to it.
+  - **Service or domain** — validates business integrity, aggregate rules and
+    preconditions before persistence, including that referenced prerequisite
+    records exist; a service does not create records owned by a separate
+    provisioning step. When required, it chains a repository validation check and lets its
+    failure propagate rather than owning the failure construction.
+  - **Repository** — persists aggregates, passes data through to the database
+    and provides data-access/existence queries; it does not own business
+    validation. A query or prerequisite check required by a service, including
+    across entities, belongs in the repository. A check that asserts a
+    data-access prerequisite is the repository's to fail: it fails its `Uni`
+    with a repository-layer exception when the prerequisite is absent. A query
+    whose result selects between valid outcomes returns its result for the
+    service to interpret.
+  - **Database** — enforces structural integrity through constraints; it does
+    not enforce business integrity or preconditions.
+  - **Platform, driver and infrastructure** — do not own business validation;
+    they validate their own technical concerns; for example the tenant resolver
+    validates the tenant identifier, not the connection or pool layer.
+
 ---
 
 ## 5. The frontend link

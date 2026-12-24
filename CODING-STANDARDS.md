@@ -86,14 +86,25 @@ concern, covered under UI design and language (Part III).
   for an expected business outcome the caller branches on. A failure that the
   boundary maps to an error response is instead thrown as its specific
   application exception (below).
-- **Throw the application exception that expresses the failure, not the class
-  that raised it.** `ServiceException` is the base for a handled service
-  failure — not a class whose name must end in `Service` — and its subclasses
-  name the specific handled outcome (`EntityNotFoundException` for an absent
-  entity, `SecurityException`/`NotAuthorisedException` for an access denial). A
+- **Throw the application exception for the layer that raised it and the
+  failure it expresses, not the class name.** A handled failure that carries
+  its origin is a `LocationAwareApplicationException` constructed with the
+  failing method reference, rooted in the layer that raised it: `RepositoryException`
+  for a repository failure and `ServiceException` for a service failure, each
+  with subclasses naming the specific handled outcome — `RepositoryValidationException`
+  for a failed repository validation check, `EntityNotFoundException` for an
+  absent entity, `SecurityException` or `NotAuthorisedException` for an access
+  denial. A repository operation uses `RepositoryException` or its matching
+  subclass; a service operation uses `ServiceException` or its matching
+  subclass. Never borrow a `ServiceException` for a repository failure, or a
+  `RepositoryException` for a service failure, just because it already exists. A
   security helper or authorisation component is service-like: an operation
   failure uses `ServiceException` or the matching domain exception, not
   `SecurityException` because the class is security-related.
+- **Stop when no layer-correct exception type exists.** If no exception of the
+  raising layer expresses the failure, do not reuse an exception from the other
+  layer or repurpose an unrelated subtype. Stop and propose the new type to the
+  user: a subclass of that layer's base, carrying the failing method reference.
 - **`SecurityException` means an actual access denial or security concern.**
   Never use it as a generic wrapper for a database, framework or other
   technical failure, or for every exception thrown inside a security-related
@@ -102,8 +113,8 @@ concern, covered under UI design and language (Part III).
   one, preserve the original as the `cause` and use `ServiceException` or the
   appropriate application exception.
 - **Let a handled application exception propagate unchanged.** Do not catch and
-  rewrap a `ServiceException` or its subclass; the specific subtype is the
-  handled outcome.
+  rewrap a `ServiceException`, a `RepositoryException` or their subclasses; the
+  specific subtype is the handled outcome.
 - **No direct console output** (`println`). Use the logging facade (§14).
 
 ## 2. Project structure and namespaces
@@ -173,10 +184,6 @@ concern, covered under UI design and language (Part III).
 - Keep a shared project **dependency-light**: a type belongs in `common/` only
   when both application areas need it and it brings no meaningful transitive
   dependency.
-- **Validate at the boundary that owns the rule.** Do not add business validation
-  to platform, driver or infrastructure code. The rule belongs in the service or
-  domain boundary that owns it; for example, a tenant identifier is validated by
-  the tenant resolver, not by the connection or pool layer.
 
 ## 3. Dependencies and version management
 
@@ -308,11 +315,13 @@ Do not:
   value non-null; forcing it can leave a hanging `!!` when an outer condition
   changes (§1.2).
 - Use an exception for an expected business outcome (§1.2).
-- Use `SecurityException` as a wrapper for a technical or database failure, or
-  choose an exception from the raising class name rather than the failure
-  (§1.2).
-- Catch and rewrap a `ServiceException` or its subclass that already expresses
-  the handled outcome (§1.2).
+- Use `SecurityException` as a wrapper for a technical or database failure (§1.2).
+- Use a `ServiceException` for a repository failure or a `RepositoryException`
+  for a service failure, or choose an exception from the raising class name
+  rather than the failure; when no layer-correct exception type exists, stop
+  and propose it rather than repurposing another type (§1.2).
+- Catch and rewrap a `ServiceException`, a `RepositoryException` or their
+  subclasses that already express the handled outcome (§1.2).
 - Write to the console instead of the logging facade (§1.2).
 - Leave commented-out code, debug scaffolding, or an untracked TODO behind (§6).
 - Add speculative configurability or abstraction for a future requirement that is
@@ -388,8 +397,11 @@ Do not:
 - **Every persisted settings key has both mappings.** A JPA converter maps the
   key to its stable storage code and a Kotlin serializer maps it to the same code
   on the interface. The two representations must not drift.
-- **Attribute-scope annotations use `@field:` placement.** Annotate the backing
-  field (`@field:AttributeScope(...)`).
+- **Attribute-scope annotations target the backing field.** Apply the annotation
+  to the property normally: Kotlin resolves an annotation whose target is
+  FIELD-only to the backing field. Use an explicit use-site target, such as
+  `@field:AnnotationName(...)`, only when target resolution is ambiguous or the
+  annotation permits multiple use-sites.
 - **Write-only values are explicit.** A value accepted on input but never
   returned — such as a client secret — is not persisted and is marked write-only
   on the interface.
@@ -597,6 +609,18 @@ Do not:
 - **Express asynchronous work with the reactive types (`Uni` and `Multi`).** An
   asynchronous step is composed as a reactive pipeline, not by blocking a caller
   or starting a thread.
+- **A validation check fails its `Uni` instead of returning a result to branch
+  on.** A repository or service check method that asserts a precondition returns
+  an item of `Unit` when the check passes and a failed `Uni` carrying the
+  layer's application exception when it fails — `RepositoryValidationException`
+  for a repository check, `ServiceException` or its subclass for a service
+  check. An internal query may compute a boolean or count, but the check method
+  maps a negative result to the failed `Uni`; a caller chains the check and lets
+  the failure propagate rather than receiving `Uni<Boolean>` and constructing
+  the failure itself. This matches a single-row query that uses `.singleResult`:
+  an absent row fails the chain rather than returning a value to branch on. A
+  query whose result selects between valid outcomes rather than asserting a
+  precondition may still return its value.
 - **Run blocking work on the Vert.x existing thread pools; never create your own
   threads or thread pools.**
 - **Use the expanded Mutiny operator form, never the `Uni`/`Multi` shortcuts.**
@@ -807,6 +831,9 @@ Do not:
   library that does not support reactive access (§8).
 - Use a `Uni` or `Multi` shortcut method such as `map()`, `flatMap()` or
   `replaceWith()` instead of the expanded operator form (§12).
+- Return `Uni<Boolean>` from a validation or check method that asserts a
+  precondition, so every caller constructs the failure, instead of returning a
+  failed `Uni` (§12).
 - Use blocking database access; use reactive Panache (§10).
 - Auto-generate the production schema, or edit a migration that has been applied
   (§10).

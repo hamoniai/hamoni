@@ -23,7 +23,6 @@ import ai.hamoni.common.core.REQUEST_ORGANISATION_ID
 import ai.hamoni.common.core.Relationship
 import ai.hamoni.common.core.UUID_NAMESPACE_DOMAIN_AND_NAME
 import ai.hamoni.common.core.data.PermissibleEntity
-import ai.hamoni.common.core.exception.ApplicationException
 import ai.hamoni.common.core.exception.EntityNotFoundException
 import ai.hamoni.common.core.exception.InvalidParameterException
 import ai.hamoni.common.core.exception.NotAuthorisedException
@@ -483,7 +482,7 @@ class PlatformAuthoriser @Inject internal constructor(
                 .onFailure().transform { e ->
                     // Intentionally logging here because we will hide the error.
                     ResourceLogger.LOGGER.rolesError(callerId, organisationId, e.message)
-                    if (e is ApplicationException) {
+                    if (e is ServiceException) {
                         // Anything handled gets a 403.
                         NotAuthorisedException(::getRoles, "no access")
                     } else {
@@ -926,6 +925,8 @@ class SecurityHelpers @Inject constructor(
             // 2. An anonymous user. We have not implemnted this yet because we are sitll looking at how the
             //    platform accounts might work, which would be better than an anonymous user.
             // TODO: after platform accounts are realised.
+            // TODO: need to create the UserProfile for the user if the caller is a real user. Do not perform
+            //       for anonymous, platform or system accounts.
             val organisationId = organisation.id.toString()
             executePrivilegedRequestForOrganisation(
                 organisationId,

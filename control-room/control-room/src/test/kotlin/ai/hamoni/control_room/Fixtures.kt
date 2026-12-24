@@ -94,7 +94,7 @@ internal fun fixtureUserProfile(id: UUID, enabled: Boolean): UserProfile =
 
 /**
  * Insert the present fixture rows in the order organisation, authentication profile,
- * caller user profile, target user profile and organisation roles.
+ * caller user profile, target user profile, holder user profile and organisation roles.
  *
  * The authentication profile repository is required when [authenticationProfile] is present.
  * Role rows are inserted into [organisation].
@@ -107,6 +107,7 @@ internal fun insertFixture(
     authenticationProfile: AuthenticationProfile? = null,
     callerUserProfile: UserProfile? = null,
     targetUserProfile: UserProfile? = null,
+    holderUserProfile: UserProfile? = null,
     roles: List<OrganisationRole> = emptyList(),
 ): Uni<Unit> =
     insertFixtureRows(
@@ -124,6 +125,9 @@ internal fun insertFixture(
                 add { userProfileRepository.insert(row) }
             }
             targetUserProfile?.let { row ->
+                add { userProfileRepository.insert(row) }
+            }
+            holderUserProfile?.let { row ->
                 add { userProfileRepository.insert(row) }
             }
             if (roles.isNotEmpty()) {

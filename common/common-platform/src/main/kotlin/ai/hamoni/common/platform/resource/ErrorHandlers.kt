@@ -126,7 +126,7 @@ class ExceptionMappers {
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
     fun handleNotFoundExceptionMapper(exception: EntityNotFoundException, context: ContainerRequestContext): RestResponse<Problem> {
         val reference = getRequestId(context)
-        ResourceLogger.LOGGER.restNotFoundError(reference, getServiceName(exception.serviceMethod))
+        ResourceLogger.LOGGER.restNotFoundError(reference, getServiceName(exception.method))
 
         val errorStatus = RestResponse.Status.NOT_FOUND
         val errorObject: Problem = Problem.GenericProblem(
@@ -167,7 +167,7 @@ class ExceptionMappers {
     @Produces(APPLICATION_PROBLEM_JSON_UTF8)
     fun handleSecurityExceptionMapper(exception: SecurityException, context: ContainerRequestContext): RestResponse<Problem> {
         val reference = getRequestId(context)
-        ResourceLogger.LOGGER.restSecurityError(reference, getServiceName(exception.serviceMethod), exception.message)
+        ResourceLogger.LOGGER.restSecurityError(reference, getServiceName(exception.method), exception.message)
 
         val errorStatus = RestResponse.Status.FORBIDDEN
         val errorObject: Problem = Problem.GenericProblem(

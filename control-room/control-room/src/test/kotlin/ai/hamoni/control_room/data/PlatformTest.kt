@@ -78,6 +78,9 @@ class AuthenticationProfileRepoTest : ControlRoomTest() {
     @RunOnVertxContext
     @TestSecurity
     fun returnsExpectedRelationship(testCase: AuthenticationProfileRelationshipCase) {
+        // The fixture seeds the default organisation (which always exists in production) and the
+        // caller/role rows the query reads. The AuthenticationProfile row is seeded for fixture
+        // parity and is not read by this relationship query.
         val asserter = DefaultUniAsserter()
 
         // Given

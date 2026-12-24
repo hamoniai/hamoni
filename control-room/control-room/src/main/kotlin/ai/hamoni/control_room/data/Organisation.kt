@@ -28,6 +28,8 @@ import ai.hamoni.common.core.data.PermissibleEntity
 import ai.hamoni.common.core.data.PermissibleRepo
 import ai.hamoni.common.core.data.SettingsEntity
 import ai.hamoni.common.core.data.SettingsHolderEntity
+import ai.hamoni.common.core.exception.RepositoryValidationException
+import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.common.core.shared.SettingKey
 import ai.hamoni.common.platform.serialization.UUIDSerializer
 import ai.hamoni.control_room.Role
@@ -172,6 +174,7 @@ class Organisation(
             private lateinit var getSettingsByKeysSql: String
             private lateinit var insertSettingSql: String
             private lateinit var insertRoleSql: String
+            private lateinit var prerequisiteHoldersExistSql: String
             private lateinit var relationshipSql: String
             private lateinit var rolesSql: String
 
@@ -238,6 +241,21 @@ class Organisation(
                                 ${openQuote}updated$closeQuote
                             )
                         VALUES(:organisationId, :role, :holderId, :holderType, :created, :updated)
+                    """.trimIndent()
+
+                    // Boolean existence probe for the requested user holders. It returns a Boolean
+                    // directly, so the count is never exposed to the caller. Existence only: the
+                    // user profile's `enabled` state is deliberately not filtered.
+                    // Placeholder: when the Team model and table exist, add the team existence
+                    // condition (over Team's `id` column) as another AND in this CASE's WHEN clause
+                    // so both holder types stay in one boolean validation.
+                    prerequisiteHoldersExistSql = """
+                        SELECT
+                            COUNT(u.id) = :expectedUserCount
+                        FROM
+                            UserProfile u
+                        WHERE
+                            u.id IN (:userIds)
                     """.trimIndent()
 
                     // Relationship of the current identity to the organisation. The caller's profile and the
@@ -308,6 +326,10 @@ class Organisation(
                                 session.createSelectionQuery(getSettingsByKeysSql, Tuple::class.java)
                                 session.createNativeMutationQuery(insertSettingSql)
                                 session.createNativeMutationQuery(insertRoleSql)
+                                session.createSelectionQuery(
+                                    prerequisiteHoldersExistSql,
+                                    Boolean::class.javaObjectType
+                                )
                                 session.createSelectionQuery(relationshipSql, Relationship::class.java)
                                 session.createSelectionQuery(rolesSql, Role::class.java)
                                 Unit
@@ -346,6 +368,57 @@ class Organisation(
         """
         )
         fun checkOrganisationSchemaExists(id: UUID): Uni<Boolean>
+
+        /**
+         * Validate every supplied organisation-role holder prerequisite exists.
+         *
+         * Individual holder identifiers must identify an existing [UserProfile] row in the current
+         * organisation schema, regardless of whether it is enabled. The identifiers are supplied as
+         * sets, so duplicates are removed by the caller. Team holders cannot be validated while no
+         * Team model exists, so any supplied team identifier fails validation.
+         *
+         * @return a successful `Uni<Unit>` when every supplied holder prerequisite exists, otherwise
+         * a failed `Uni` with a [ServiceException]
+         */
+        fun createValidatePrerequisiteUsersAndTeams(userIds: Set<UUID>, teamIds: Set<UUID>): Uni<Unit> =
+            when {
+                // Placeholder: until the Team model and table exist, no team holder prerequisite
+                // can be satisfied. Add the Team existence check to prerequisiteHoldersExistSql
+                // when it exists and remove this short-circuit.
+                teamIds.isNotEmpty() -> Uni.createFrom().failure(
+                    RepositoryValidationException(
+                        ::createValidatePrerequisiteUsersAndTeams,
+                        "One or more supplied organisation role holders do not exist",
+                    ),
+                )
+
+                userIds.isEmpty() -> Uni.createFrom().item(Unit)
+
+                else ->
+                    session
+                        .onItem().transformToUni { session ->
+                            session
+                                .createSelectionQuery(
+                                    prerequisiteHoldersExistSql,
+                                    Boolean::class.javaObjectType
+                                )
+                                .setParameter("userIds", userIds)
+                                .setParameter("expectedUserCount", userIds.size.toLong())
+                                .singleResult
+                        }
+                        .onItem().transformToUni { holdersExist ->
+                            if (holdersExist) {
+                                Uni.createFrom().item(Unit)
+                            } else {
+                                Uni.createFrom().failure(
+                                    RepositoryValidationException(
+                                        ::createValidatePrerequisiteUsersAndTeams,
+                                        "One or more supplied organisation role holders do not exist",
+                                    ),
+                                )
+                            }
+                        }
+            }
 
         /**
          * A dynamically scoped find to support hydration

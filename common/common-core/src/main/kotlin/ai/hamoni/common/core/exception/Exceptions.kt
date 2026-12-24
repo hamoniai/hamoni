@@ -18,6 +18,8 @@
 
 package ai.hamoni.common.core.exception
 
+import ai.hamoni.common.core.exception.ApplicationException
+import ai.hamoni.common.core.exception.ServiceException
 import java.lang.RuntimeException
 import kotlin.reflect.KFunction
 
@@ -36,24 +38,52 @@ abstract class ApplicationException : RuntimeException {
 }
 
 /**
+ * Base for all exceptions
+ */
+abstract class LocationAwareApplicationException : ApplicationException {
+    // The service that generated the exception
+    val method: KFunction<Any?>
+
+    constructor(method: KFunction<Any?>) : super() {
+        this.method = method
+    }
+    constructor(method: KFunction<Any?>, message: String) : super(message) {
+        this.method = method
+    }
+    constructor(method: KFunction<Any?>, message: String, cause: Throwable) : super(message, cause) {
+        this.method = method
+    }
+    constructor(method: KFunction<Any?>, cause: Throwable) : super(cause) {
+        this.method = method
+    }
+}
+
+/**
+ * An exception thrown by the repository layer
+ */
+open class RepositoryException : LocationAwareApplicationException {
+    constructor(repositoryMethod: KFunction<Any?>) :
+            super(repositoryMethod)
+    constructor(repositoryMethod: KFunction<Any?>, message: String) :
+            super(repositoryMethod, message)
+    constructor(repositoryMethod: KFunction<Any?>, message: String, cause: Throwable) :
+            super(repositoryMethod, message, cause)
+    constructor(repositoryMethod: KFunction<Any?>, cause: Throwable) :
+            super(repositoryMethod, cause)
+}
+
+/**
  * An exception thrown by the service layer
  */
-open class ServiceException : ApplicationException {
-    // The service that generated the exception
-    val serviceMethod: KFunction<Any?>
-
-    constructor(serviceMethod: KFunction<Any?>) : super() {
-        this.serviceMethod = serviceMethod
-    }
-    constructor(serviceMethod: KFunction<Any?>, message: String) : super(message) {
-        this.serviceMethod = serviceMethod
-    }
-    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) : super(message, cause) {
-        this.serviceMethod = serviceMethod
-    }
-    constructor(serviceMethod: KFunction<Any?>, cause: Throwable) : super(cause) {
-        this.serviceMethod = serviceMethod
-    }
+open class ServiceException : LocationAwareApplicationException {
+    constructor(serviceMethod: KFunction<Any?>) :
+            super(serviceMethod)
+    constructor(serviceMethod: KFunction<Any?>, message: String) :
+            super(serviceMethod, message)
+    constructor(serviceMethod: KFunction<Any?>, message: String, cause: Throwable) :
+            super(serviceMethod, message, cause)
+    constructor(serviceMethod: KFunction<Any?>, cause: Throwable) :
+            super(serviceMethod, cause)
 }
 
 /**
@@ -124,3 +154,16 @@ open class InvalidParameterException : ApplicationException {
     }
 }
 
+/**
+ * Thrown when a prerequisite validation check fails
+ */
+open class RepositoryValidationException : RepositoryException {
+    constructor(repositoryMethod: KFunction<Any?>) :
+            super(repositoryMethod)
+    constructor(repositoryMethod: KFunction<Any?>, message: String) :
+            super(repositoryMethod, message)
+    constructor(repositoryMethod: KFunction<Any?>, message: String, cause: Throwable) :
+            super(repositoryMethod, message, cause)
+    constructor(repositoryMethod: KFunction<Any?>, cause: Throwable) :
+            super(repositoryMethod, cause)
+}

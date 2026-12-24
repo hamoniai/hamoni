@@ -32,6 +32,7 @@ import ai.hamoni.control_room.data.OrganisationHydration
 import ai.hamoni.control_room.data.OrganisationIdentityProvider
 import ai.hamoni.control_room.data.OrganisationSettingKey
 import ai.hamoni.control_room.data.OrganisationState
+import ai.hamoni.control_room.data.RoleHolderType
 import io.quarkus.hibernate.orm.PersistenceUnitExtension
 import io.quarkus.hibernate.orm.runtime.tenant.TenantResolver
 import io.quarkus.hibernate.reactive.panache.common.runtime.SessionOperations
@@ -130,6 +131,15 @@ class OrganisationService @Inject internal constructor(
             val now = Instant.now()
 
             platformAuthoriser.checkObjectCreate<Organisation>(organisationId)
+                .onItem().transformToUni {
+                    val (individualIds, teamIds) = organisation.roles
+                        .partition { it.holderType == RoleHolderType.INDIVIDUAL }
+                        .let { (individualRoles, teamRoles) ->
+                            individualRoles.map { it.holderId }.toSet() to teamRoles.map { it.holderId }.toSet()
+                        }
+
+                    organisationRepository.createValidatePrerequisiteUsersAndTeams(individualIds, teamIds)
+                }
                 .onItem().transformToUni {
                     organisation.created = now
                     organisation.updated = now

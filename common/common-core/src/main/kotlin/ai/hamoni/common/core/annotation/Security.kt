@@ -61,9 +61,9 @@ enum class AccessScope {
 /**
  * Declares the read and update scope of an entity attribute.
  *
- * Place it on the backing field (`@field:AttributeScope`). Optional; an absent annotation means
- * [AccessScope.NORMAL] on both axes. It is build-time documentation metadata only; the permission
- * matrix remains authoritative (feature 0001, spec §4.5).
+ * Apply it directly to the attribute; the annotation targets the backing field. Optional; an absent
+ * annotation means [AccessScope.NORMAL] on both axes. It is build-time documentation metadata only;
+ * the permission matrix remains authoritative (feature 0001, spec §4.5).
  *
  * @property read the read scope of the attribute
  * @property update the update scope of the attribute

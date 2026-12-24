@@ -19,6 +19,7 @@ package ai.hamoni.control_room.service
 
 import ai.hamoni.common.core.Permission
 import ai.hamoni.common.core.exception.NotAuthorisedException
+import ai.hamoni.common.core.exception.RepositoryValidationException
 import ai.hamoni.common.core.exception.SecurityException
 import ai.hamoni.common.core.exception.ServiceException
 import ai.hamoni.control_room.ControlRoomTest
@@ -408,6 +409,13 @@ class OrganisationServiceTest : ControlRoomTest() {
             identityProviders = mutableListOf(provider())
             roles = mutableListOf(ownerRole)
         }
+        asserter.execute<Unit> {
+            insertFixture(
+                organisationRepository = organisationRepository,
+                userProfileRepository = userProfileRepository,
+                holderUserProfile = fixtureUserProfile(holderId, true),
+            )
+        }
 
         // When
         val supplier = {
@@ -430,6 +438,64 @@ class OrganisationServiceTest : ControlRoomTest() {
             assertThat(stored.holderType).isEqualTo(RoleHolderType.INDIVIDUAL)
             assertThat(stored.created).isEqualTo(hydrated.created)
             assertThat(stored.updated).isEqualTo(hydrated.updated)
+        }
+    }
+
+    @Test
+    @DisplayName("create/missing-holder: reject an unknown individual role holder without persisting the organisation")
+    @TestSecurity
+    @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
+    @RunOnVertxContext
+    fun createRejectsMissingIndividualHolder(asserter: UniAsserter) {
+        // Given
+        val organisation = organisation().apply {
+            roles = mutableListOf(
+                OrganisationRole(
+                    role = Role.ORG_ORGANISATION_OWNER,
+                    holderId = UUID.randomUUID(),
+                    holderType = RoleHolderType.INDIVIDUAL,
+                )
+            )
+        }
+
+        // When
+        val supplier = { service.create(organisation) }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
+            assertThat(failure).isInstanceOf(RepositoryValidationException::class.java)
+        }
+        asserter.assertThat({ service.state() }) { state ->
+            assertThat(state).isEqualTo(OrganisationState.NOT_INITIALISED)
+        }
+    }
+
+    @Test
+    @DisplayName("create/team-holder: reject a team role holder while no Team model exists")
+    @TestSecurity
+    @TestSecurityRoles(Role.PFM_ORGANISATION_PROVISIONING)
+    @RunOnVertxContext
+    fun createRejectsTeamHolder(asserter: UniAsserter) {
+        // Given
+        val organisation = organisation().apply {
+            roles = mutableListOf(
+                OrganisationRole(
+                    role = Role.ORG_ORGANISATION_OWNER,
+                    holderId = UUID.randomUUID(),
+                    holderType = RoleHolderType.TEAM,
+                )
+            )
+        }
+
+        // When
+        val supplier = { service.create(organisation) }
+
+        // Then
+        asserter.assertFailedWith(supplier) { failure ->
+            assertThat(failure).isInstanceOf(RepositoryValidationException::class.java)
+        }
+        asserter.assertThat({ service.state() }) { state ->
+            assertThat(state).isEqualTo(OrganisationState.NOT_INITIALISED)
         }
     }
 
