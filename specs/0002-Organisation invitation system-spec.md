@@ -75,19 +75,19 @@ times — never the email and never the role. The invited person signs in first,
 then redeems the code; redemption is one atomic `PENDING → ACCEPTED` transition in
 the same transaction that creates the person's organisation membership
 (`UserProfile`) when absent (an enabled row is left unchanged; a disabled row is
-the generic invalid outcome), grants the role and projects the clarified email.
+the Error outcome), grants the role and projects the clarified email.
 The record, not the token, is the source of truth.
 
-The feature exists because organisation access requires a profile (ADR-0043) and
-revocation must be organisational, but the earlier design's "create the profile at
-invite time" cannot be implemented: there is no identity before the person signs
-in. A pending invitation record keeps the revocation intent for the later
-invite-management feature — an invitation can be revoked before the account exists
-— without inventing a placeholder identity. The
-only issuance path in this feature is the **bootstrap document's
-`ownerInvitees`**, which invites the first organisation owners, and the only role
-it grants is `organisation_owner`; there is no general "invite and grant any
-role" API.
+The feature exists because an organisation needs a way to invite people to become
+members (ADR-0043, ADR-0046): when an organisation is created it has no
+`UserProfile` rows, and whoever creates it does not have the identity or the
+information to create them — the people are not yet known to Hamoni and may not
+have signed in. A pending invitation record carries the email, role and expiry
+until the person signs in and accepts, and keeps the invitation revocable in the
+later invite-management feature. The only issuance path in this feature is the
+bootstrap initialisation document's `ownerInvitees`, which invites the first
+organisation owners, and the only role it grants is `organisation_owner`; there is
+no general "invite and grant any role" API.
 
 ## 2 · Scope
 
@@ -101,16 +101,19 @@ role" API.
   `getCryptoProvider()` and `getStorageProvider()`, and its SmallRye config source
   — packaged, with the `dev` provider, as the Quarkus extensions `platform-spi`
   and `platform-dev` under `extension/` (ADR-0068; ADR-0073, proposed in §14;
-  §6.1). For this feature the crypto provider
-  supplies the **invitation HMAC key**; no asymmetric signing or public-key
-  verification is needed anywhere in the flow. The config source supplies the
-  one platform session key (the Quarkus secrets
-  `quarkus.http.auth.session.encryption.key` and
-  `quarkus.oidc.token-state-manager.encryption-secret`), certificates and
-  connections. This is a structural change to the platform setup and a
-  prerequisite of the code;
-- bootstrap issuance from `InitialisationSection.ownerInvitees` as organisation
-  owners;
+  §6.1). For this feature the crypto provider performs the HMAC signing over the
+  invitation code's signing input; the invitation key is internal to the provider
+  and is never readable or returned. The provider can HMAC-sign data either by
+  applying the full hash/signing operation to the data or by accepting a detached
+  signature/digest to sign. The config source supplies the one platform session key
+  to both `quarkus.http.auth.session.encryption.key` and
+  `quarkus.oidc.token-state-manager.encryption-secret` (the same key for both
+  browser-session encryption purposes), certificates and connections. The
+  deployment rotates that session key by a periodic restart cycle (for example
+  weekly) because Quarkus requires the actual key value in memory. This is a
+  structural change to the platform setup and a prerequisite of the code;
+- bootstrap issuance from the initialisation document's `ownerInvitees` list as
+  organisation owners;
 - the bootstrap issue operation only — this feature adds no general issue,
   revoke or resend operation;
 - the group A acceptance operation and its `SecurityHelpers.acceptInvite(jws)`
@@ -140,8 +143,8 @@ role" API.
   only, the issued codes are logged through the logging facade (§6.1);
 - revoke, resend (supersede) and the invitation-management surface: deferred to
   the invite-management feature, whose interface shape is not settled here. The
-  state vocabulary may still include `REVOKED` and `EXPIRED` for that feature and
-  the cleaning job, but this feature adds no revoke or resend operation (§12.4);
+  state vocabulary includes `REVOKED` for that feature; this feature adds no
+  revoke or resend operation (§12.4);
 - a general invite-and-grant API, invitation management endpoints, listing
   invitations, and owner/steward-initiated invitations;
 - a provider-management surface (create or update identity providers beyond the
@@ -163,8 +166,9 @@ role" API.
 - the authorisation cache itself (ADR-0054); invalidation is required when it
   exists;
 - SCIM and any directory-sync invite source;
-- the expiry sweep and stale-row cleaning job. Expiry is enforced at acceptance;
-  marking stale `PENDING` rows `EXPIRED` is a later platform cleaning feature;
+- no scheduled expiry sweep. The time-based `PENDING → EXPIRED` transition is
+  applied by the repository when the record is retrieved; marking rows by a
+  periodic job is not used;
 - invitation retention and erasure — part of that later periodic cleanup feature
   (§12.4);
 - re-inviting an existing or disabled member, and the full invite-grantable role
@@ -204,12 +208,11 @@ refinement notes, including the ADR-0066 cross-schema write refinement and the
 ADR-0043/0046/0054 wording changes). `ORG_INVITEE` and the invitation permission
 matrix are introduced by this feature.
 
-**ADR-0043's access rule is preserved; its mechanism is superseded.** Access to an
-organisation still requires an enabled provider and a profile, and revocation is
-still organisational. What changes is that an invitation does **not** create a
-placeholder profile before the person has an account; it creates a pending record,
-and acceptance creates the membership (`UserProfile`) when absent. This
-supersession is proposed as ADR-0069 in §14.
+**ADR-0043's access rule is preserved.** Access to an organisation still requires
+an enabled provider and a profile, and revocation is still organisational. An
+invitation is a pending record, and acceptance creates the membership
+(`UserProfile`) when absent; no profile is created before the person signs in.
+ADR-0069 in §14 records the model.
 
 ## 4 · Functional description
 
@@ -227,15 +230,18 @@ later spec and its design is deliberately not elicited here. To make the flow
 usable in development, a **development-profile-only** bean logs each issued code
 through the logging facade after the organisation is created (§6.1). In production
 nothing delivers the code, so no person can accept until the delivery feature
-lands; that is recorded as an issue (§12.2, I4), not solved here.
+lands; that is recorded as an issue (§12.2, I3), not solved here.
 
-**Personas this targets:** the **invited person** (the owner-to-be who signs in and
-redeems the code) is primary; the **platform operator** (who bootstraps the
-organisation and its first owners) issues; the **organisation owner or steward**
-(who may later change a provider's acceptance policy through a provider-management
-surface) is secondary and has no write surface in this feature; the **auditor**
-consumes the audit trail once the audit framework exists. The invitation is never
-read by an end user.
+**Personas this targets:** the three personas in [`personas.md`](../personas.md) —
+the **team participant**, the **team manager** and the **process owner** — as the
+people who may be invited into an organisation and take up membership. The
+organisation owner is not a separate persona but the task of onboarding: the
+person with the first account is the organisation owner and performs any initial
+invites; in a larger organisation the owner may delegate onboarding to the
+organisation's technology team (`personas.md`, "Organisation owner and onboarding —
+an assumption"). There is deliberately no operator, administrator or auditor
+persona; the invitation is internal state and is not read by an end user in this
+feature.
 
 **Screens:** none — backend only. The dependent frontend feature is recorded in
 §2 and §7.
@@ -247,47 +253,46 @@ read by an end user.
 - **Invitation code** — the compact token whose MAC authenticates it and whose
   `jti` identifies the invitation. It is a capability, never a credential and never
   a principal.
-- **Issue** — create an invitation and authenticate its code with the HMAC.
-- **Accept** — the invited person, authenticated, redeems the code; the invitation
-  becomes `ACCEPTED` and the person's membership (`UserProfile`) is created when
-  absent and enabled (an existing enabled row is unchanged; a disabled row is the
-  generic invalid outcome) with the invited role.
-- **Revoke / resend (deferred)** — not operations of this feature; they belong to
-  the invite-management feature (§12.4). The state vocabulary includes `REVOKED`
-  for that feature and `EXPIRED` for the later cleaning job, but 0002 writes only
-  `PENDING` and `ACCEPTED`.
-- **Expire** — the invitation is past `expires_at`; it no longer redeems. Marking
-  it `EXPIRED` is a later cleaning feature, not this one.
-- **Generic invalid outcome** — the single response for expired, revoked,
-  unknown, unverifiable, mismatched or otherwise unacceptable codes; it never
-  distinguishes the cause and never names the organisation.
+- **Invitation status** — the lifecycle state of the invitation record. The state
+  model describes the record and is independent of how it is persisted.
+  - **Pending (`PENDING`)** — the invitation is issued and awaiting acceptance; its
+    code is authenticated and may redeem until `expires_at`.
+  - **Accepted (`ACCEPTED`)** — terminal. The invited person, authenticated, redeems
+    the code; the person's membership (`UserProfile`) is created when absent and
+    enabled (an existing enabled row is unchanged; a disabled row yields the Error
+    outcome), and the invited role is granted.
+  - **Revoked (`REVOKED`)** — terminal; reserved for the later invite-management
+    feature. This feature writes no `REVOKED` status.
+  - **Expired (`EXPIRED`)** — terminal. The invitation's `expires_at` has passed.
+    The transition is time-based: logically it happens on the clock, and
+    physically it is applied by the repository when the record is retrieved, so a
+    record returned by the repository is always in its correct state. An expired
+    invitation does not redeem; there is no transition back to `PENDING` or to
+    `ACCEPTED`.
+- **Acceptance outcome** — either the success response (the organisation
+  identifier and name) or the **Error** outcome. The Error outcome is a processing
+  outcome, not an invitation status: it leaves the stored invitation row
+  unchanged, does not distinguish expired, revoked, unknown, unverifiable,
+  mismatched or otherwise unacceptable codes, and never names the organisation.
 - **Acceptance policy** — the three fields on `OrganisationIdentityProvider` that
   decide how the identity's email claims are matched against the invitation
   (F16). It is set when the provider is created and read at acceptance.
 
 ## 5 · Start and end states
 
-- **Start:** an organisation exists or is being created; its schema is migrated and
-  has no `invitation` table rows; `ownerInvitees` lists email addresses (or is
-  absent); the invited person may or may not already have a Hamoni account, but has
-  no membership in this organisation.
-- **End:** the organisation has one `PENDING` invitation per invited address, each
-  with role `organisation_owner`, `issued_by` null, `issued_at` now and
-  `expires_at` 24 hours later, and a code authenticated with the MAC (issued to the
-  in-process caller, not stored and not delivered); in the development profile the
-  code is logged through the logging facade, in every other profile it goes
-  nowhere; the invited person signs in and redeems the code, and the invitation
-  becomes `ACCEPTED` with `accepted_by`/`accepted_at`, the person's `UserProfile`
-  is created when absent and enabled (an existing enabled row is unchanged; a
-  disabled row is the generic invalid outcome), the individual owner role row
-  exists, the organisation's `updated` has advanced, the person's
-  `AuthenticationProfile` carries the accepted email and the organisation pointer,
-  and the audit event is defined for emission once the framework exists; expired,
-  revoked, unknown and unverifiable codes all yield the one generic invalid
-  outcome; each identity provider carries `inviteEmailMatchEnforcement` (default
-  `EXACT`), `emailClaimPreferenceOrder` (default `email`) and `inviteEmailPattern`
-  (default empty), set when it is created and read at acceptance, and a provider
-  that predates the feature takes the column defaults.
+- **Start:** either (i) a signed-in user has no access to an organisation (no
+  enabled membership in it) and holds an invitation code for it, or (ii) an
+  organisation exists or is being created with no `UserProfile` rows and has
+  `ownerInvitees` to invite. The organisation schema is migrated, and the platform
+  SPI is available.
+- **End:** either (i) the signed-in user has joined the organisation — the
+  invitation is `ACCEPTED`, the `UserProfile` is created when absent and enabled,
+  the invited role is granted, the `AuthenticationProfile` carries the accepted
+  email and organisation pointer, and the organisation's `updated` is advanced —
+  or (ii) the user has been rejected because of the invitation status (for example
+  expired, revoked, unknown, unverifiable, mismatched, disabled, or policy
+  failure), leaving no state change and the single Error outcome. For the second
+  start state, pending invitations exist for the valid `ownerInvitees` addresses.
 
 ## 6 · Architectural changes
 
@@ -297,8 +302,9 @@ The feature is a small set of beans in `control-room/control-room`, plus the
 platform extensions `platform-spi` and `platform-dev` under `extension/`:
 
 - **`Invitation`** — the organisation-schema entity and its repository, including
-  the conditional `PENDING → ACCEPTED` transition; `REVOKED` and `EXPIRED` are
-  vocabulary for later features. It implements `PermissibleEntity`, and the
+  the conditional `PENDING → ACCEPTED` transition and the time-based
+  `PENDING → EXPIRED` transition applied by the repository on retrieval;
+  `REVOKED` is vocabulary for the later invite-management feature. It implements `PermissibleEntity`, and the
   implemented `PlatformAuthoriser` in `Security.kt` extends its permission map and
   relationship resolution for it with the matrix in §10: an organisation owner
   resolves to STEWARD, a system identity holding `ORG_INVITEE` resolves to OWNER,
@@ -324,9 +330,14 @@ platform extensions `platform-spi` and `platform-dev` under `extension/`:
   key creation is core-only in this feature. Every operation that does work is
   reactive and returns `Uni`; the factory itself does no work. The provider's
   configuration is exposed as a **SmallRye config source**, so the one platform
-  session key (supplied to Quarkus as `quarkus.http.auth.session.encryption.key`
-  and `quarkus.oidc.token-state-manager.encryption-secret`) and other
-  platform-supplied properties appear as ordinary config at start-up. The
+  session key (supplied to Quarkus as both
+  `quarkus.http.auth.session.encryption.key` and
+  `quarkus.oidc.token-state-manager.encryption-secret`; both protect browser
+  session/token state and receive the same key) and other platform-supplied
+  properties appear as ordinary config at start-up. Because Quarkus requires the
+  actual key value, the deployment treats it as potentially compromised in memory
+  and rotates it by a periodic restart cycle (for example weekly), generating a
+  new key at the restart. The
   credential vault is not a provider capability: it is common code over encrypted
   organisation-schema storage, using the crypto provider, and this feature does
   **not** use it. The contract is settled at the shape level (F27); the packaging
@@ -359,8 +370,7 @@ platform extensions `platform-spi` and `platform-dev` under `extension/`:
 - **Provider policy resolution (in `SecurityHelpers`)** — resolves the authenticated
   identity's provider record for its OIDC issuer in the inviting organisation or,
   for an allowed public method, in the default organisation, sharing the provider
-  merge used for the sign-in methods. No record in either is the generic invalid
-  outcome; the enforcement, claim order and pattern are read from that record. The
+  merge used for the sign-in methods. No record in either is the Error outcome; the enforcement, claim order and pattern are read from that record. The
   default organisation's provider record therefore governs acceptance in any other
   organisation for that public method.
 - **Login claim sync (existing code)** — `SecurityHelpers.getAndSyncAuthenticationProfile`
@@ -371,10 +381,10 @@ platform extensions `platform-spi` and `platform-dev` under `extension/`:
   `POST /api/auth/invitations/accept`, carrying the group A documentation
   annotation like every other group A resource (API-AND-DATABASE §3.1).
 - **Bootstrap wiring** — `OrganisationInitialiser` holds the bootstrap document and
-  supplies `InitialisationSection.ownerInvitees` to the bootstrap issue path; the
-  existing `SecurityHelpers.createOrganisation` remains the provisioning entry point
-  with its `Uni<Organisation>` return, and the invitations are issued in the
-  organisation's provisioning request. Issuance fixes the invitation identifier,
+  supplies the initialisation document's `ownerInvitees` list to the bootstrap
+  issue path; the existing `SecurityHelpers.createOrganisation` remains the
+  provisioning entry point with its `Uni<Organisation>` return, and the invitations
+  are issued in the organisation's provisioning request. Issuance fixes the invitation identifier,
   `iat` and `exp` first and computes the provider HMAC before the database
   transaction that inserts the row opens; no remote provider call sits inside a
   transaction (CODING-STANDARDS §10). A failure is reported for that organisation
@@ -405,9 +415,9 @@ The detailed classes and files are in the implementation approach.
   is in §10.
 - **`InvitationState`** — the closed state vocabulary above, stored as a
   constrained string by its stable codes, as every enumerated state is
-  (API-AND-DATABASE §4.7). This feature writes `PENDING` and `ACCEPTED` only;
-  `REVOKED` is in the vocabulary for the later invite-management feature and
-  `EXPIRED` for the later cleaning job.
+  (API-AND-DATABASE §4.7). This feature writes `PENDING`, `ACCEPTED` and `EXPIRED`
+  (`EXPIRED` via the repository's time-based transition on retrieval); `REVOKED`
+  is in the vocabulary for the later invite-management feature.
 - **`OrganisationIdentityProvider`** — existing entity, three new fields. The
   acceptance policy lives on the provider, not in organisation settings and not on
   a connector type: `invite_email_match_enforcement` (enum `EXACT`, `PATTERN`,
@@ -425,8 +435,7 @@ The detailed classes and files are in the implementation approach.
   enforcement defaults to `EXACT` and the pattern to empty. There is no update
   surface.
 - **Other existing entities:** `UserProfile` (created when absent by acceptance; an
-  existing enabled row is left unchanged; a disabled row is the generic invalid
-  outcome), `OrganisationRole` (the invited role granted as an individual row),
+  existing enabled row is left unchanged; a disabled row is the Error outcome), `OrganisationRole` (the invited role granted as an individual row),
   `Organisation` (its `updated` advanced by a targeted update that does not load
   the aggregate), and `AuthenticationProfile` /
   `AuthenticationProfileOrganisation` (its email projection and organisation
@@ -436,93 +445,126 @@ The detailed classes and files are in the implementation approach.
 
 ### 6.3 State flows
 
-**Issue (bootstrap).** The initialisation document is validated and loaded; each
-organisation is created in its own provisioning request. The initialisation loader
-filters `ownerInvitees` and drops any address that does not satisfy
-`isValidEmail`, logging a warning through the logging facade; it does not fail
-the load or the boot. For each distinct normalised address, the service fixes the
-invitation identifier, `iat` now and `exp` 24 hours later, computes the code's
-HS256 MAC through the crypto provider **before the database transaction opens**
-(CODING-STANDARDS §10; no remote call sits inside a transaction), then in a
-transaction inserts a `PENDING` row with role `organisation_owner`, `issued_by`
-null. The code is returned to the caller, is not stored, and in the development
-profile is logged through the logging facade. No identity, profile or role row is
-created. If issuing fails, the failure is reported for that organisation and
-**MUST NOT** abort the startup of the others. Because issuance follows
-organisation creation, a failed issue leaves the organisation `ACTIVE` without
-invitations, is not retried by the initialiser, and recovery is a database or
-operator action (§12.1). A hard failure of the whole startup is not acceptable in
-a multi-organisation deployment.
+#### 6.3.1 Invitation state diagram
 
-**Accept (happy path).** The authenticated person presents the code. The single
-`SecurityHelpers.acceptInvite(jws)` seam takes only the code. It verifies the
-code cryptographically before any query or transaction: it computes HS256 over the
-received header and payload itself, never consulting or branching on the header
-`alg`, compares the MAC in constant time, and parses the payload only after the
-MAC verifies; it checks `ver` and `exp`. It then reads the authenticated identity
-from the authentication context, requires an enabled `AuthenticationProfile`
-(F12), reads the claims from the authenticated principal when it is a
-`JsonWebToken` (F16) — before the privileged request replaces the principal — and
-reads the verified `sub` as the inviting organisation. It establishes that
-organisation's tenant, asserts that the established tenant equals `sub` (F30), and
-resolves the identity's OIDC issuer to the organisation's enabled identity
-provider (F29), or to the default organisation's provider record for an allowed
-public method with no row in the inviting organisation. It loads the invitation
-row by `jti` from the organisation's schema, requires `PENDING` and an unexpired
-`expires_at`, and applies that provider's policy: the extractor reads the claims in
-`emailClaimPreferenceOrder`, keeps every valid email, and applies
-`inviteEmailMatchEnforcement` — `EXACT` keeps those equal to the invitation email,
-`PATTERN` keeps those equal to the invitation email or matching
-`inviteEmailPattern` as a full-string match, and `NONE` checks nothing. An empty
-filtered list is the generic invalid outcome in `EXACT` and `PATTERN`; `NONE`
-always accepts. Under `EXACT` the matched invitation email becomes
-`AuthenticationProfile.email`; under `PATTERN` the first match becomes it; under
-`NONE` it is not updated. The code's verification completes before the database
-transaction opens (no provider call inside a transaction, CODING-STANDARDS §10).
-The seam then delegates to a transaction that performs one atomic conditional
-`PENDING → ACCEPTED` transition guarded by the identifier, the state and the
-expiry. In the same transaction it creates the person's `UserProfile` when absent
-(leaving an enabled row unchanged; a disabled row is the generic invalid outcome),
-grants the invitation's role as one individual row (idempotently), advances the
-organisation's `updated` with a targeted update that does not load the aggregate,
-sets the `AuthenticationProfile.email` projection and adds the organisation
-pointer to the person's `AuthenticationProfile` (idempotently), and emits the
-audit event once the audit framework exists (§13). The cross-schema email and
-pointer write is part of that transaction, never a best-effort second step (F13,
-§12.1 R4). It returns the organisation identifier and name once. The code is not
-echoed.
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : bootstrap issuance
+    PENDING --> ACCEPTED : acceptance succeeds
+    ACCEPTED --> [*]
+    PENDING --> REVOKED : revoke (later feature)
+    PENDING --> EXPIRED : expires_at passed (repository on retrieval)
+    REVOKED --> [*]
+    EXPIRED --> [*]
+```
 
-**Accept (retry by the same identity).** If the row is already `ACCEPTED` by this
-identity, the operation is an idempotent no-op success: no profile, role, email,
-pointer, timestamp or audit change, and the same organisation identifier and name
-are returned.
+These are states of the invitation record; the model does not prescribe storage.
+The `PENDING → EXPIRED` transition is time-based: logically it moves on the clock;
+physically it is applied by the repository when the record is retrieved, so a
+record returned by the repository is always in its correct state. A rejected
+acceptance is not a transition by acceptance: the repository may already have
+transitioned an expired row to `EXPIRED`; the attempt returns the Error outcome
+and acceptance writes no state. `PENDING → REVOKED` belongs to the later
+invite-management feature. This feature writes `PENDING`, `ACCEPTED` and `EXPIRED`
+(the last through the repository's time-based transition on retrieval). `ACCEPTED`,
+`REVOKED` and `EXPIRED` are terminal: there is no transition back to `PENDING`; a
+resend creates a new invitation (§6.3.7).
 
-**Accept (concurrent second redemption).** Two redemptions may both read
-`PENDING`. The conditional transition succeeds for exactly one; the other updates
-zero rows and, on re-read, is not the accepted identity, so it yields the generic
-invalid outcome. It leaves no partial state: the profile, role, email, pointer and
-`updated` writes share the transition's transaction and roll back with the failed
-transition, and the pointer is added only after the transition within that
-transaction succeeds. Concurrent acceptances into one organisation do not contend
-on the organisation's version: the `updated` advance is a targeted update that
-does not load the aggregate, so a conflict cannot surface as a 409.
+#### 6.3.2 Invitation states
 
-**Accept (expired, revoked, unknown, unverifiable, mismatch, no profile,
-provider not enabled).** The row is not `PENDING`, or the expiry has passed, or
-the code does not verify, or the `sub` does not address the row's organisation, or
-the tenant does not match the row, or the identity has no enabled
-`AuthenticationProfile`, or its issuer is not enabled for the organisation, or the
-email policy rejects the identity: all yield the same generic invalid outcome,
-write nothing, and name nothing.
+| State | Meaning | Written by this feature |
+| --- | --- | --- |
+| `PENDING` | Issued and awaiting acceptance; the code is authenticated and may redeem until `expires_at`. When `expires_at` passes it transitions to `EXPIRED` when the repository retrieves the record. | Yes — bootstrap issuance |
+| `ACCEPTED` | Terminal. Redeemed by the invited person; the membership (`UserProfile`) is created when absent (enabled rows unchanged; disabled rows rejected), the invited role is granted, and the acceptance projection is written. | Yes — acceptance |
+| `REVOKED` | Terminal; reserved for the later invite-management feature. | No |
+| `EXPIRED` | Terminal. `expires_at` has passed; the repository applies this state when it retrieves an expired `PENDING` record, so the returned record is always correct. | Yes — repository transition on retrieval |
 
-**Revoke and resend (not in this feature).** Deferred to the invite-management
-feature (§12.4). The state vocabulary keeps `REVOKED` for that feature; 0002
-writes only `PENDING` and `ACCEPTED`.
+The **Error** outcome is not a stored invitation status and not an invitation
+status at all: it is the single processing outcome of a rejected acceptance
+attempt and leaves the invitation status unchanged.
 
-**Expire.** Expiry is enforced at acceptance from the row, so an expired
-invitation never redeems even while it is still `PENDING`. This feature adds no
-scheduled job and no sweep; marking a stale `PENDING` row `EXPIRED` and retention
-belong to a later platform cleaning feature (§12.4).
+#### 6.3.3 Bootstrap issuance (entry: none → `PENDING`)
+
+The entry transition is the bootstrap document's `ownerInvitees` list when an
+organisation is created. Each distinct normalised address that satisfies
+`isValidEmail` becomes one `PENDING` invitation with role `organisation_owner`,
+`issued_by` null, issued now and expiring 24 hours later; duplicates collapse and
+invalid addresses are excluded without failing the load or boot. The code is
+authenticated with the HS256 MAC and returned to the in-process caller; it is not
+stored, and in the development profile it is logged through the logging facade. No
+identity, profile or role row is created by the transition.
+
+An issuance failure is reported for that organisation and must not abort the
+startup of the others; because issuance follows organisation creation, the
+organisation can remain `ACTIVE` without invitations and is not retried (§12.1
+R3). A hard failure of the whole startup is not acceptable in a multi-organisation
+deployment.
+
+#### 6.3.4 Acceptance (`PENDING` → `ACCEPTED`)
+
+The transition is available to any authenticated person holding a valid code. The
+guards run in order: the code is verified cryptographically before any query or
+transaction (HS256 in constant time over the received header and payload, never
+branching on `alg`, payload parsed only after the MAC verifies, `ver` and `exp`
+checked); the authenticated identity has an enabled `AuthenticationProfile`; the
+claims are read from the authenticated principal when it is a `JsonWebToken`; the
+verified `sub` identifies the inviting organisation and its tenant is established
+and must equal `sub`; the identity's provider resolves to an enabled provider of
+the organisation (or, for an allowed public method with no row there, the default
+organisation's provider record) and supplies the acceptance policy; the invitation
+row is returned by the repository in `PENDING` (an expired row is transitioned by
+the repository to `EXPIRED` on retrieval and cannot pass this guard); and the
+email policy matches.
+
+The transition is one atomic conditional `PENDING → ACCEPTED` guarded by the
+identifier and the state; the repository's retrieval has already applied expiry.
+In the same transaction it creates the
+`UserProfile` when absent (leaving an enabled row unchanged; a disabled row is the
+Error outcome), grants the invited role as one individual row
+(idempotently), advances the organisation's `updated` with a targeted update that
+does not load the aggregate, sets the `AuthenticationProfile.email` projection and
+adds the organisation pointer (idempotently), and defines the audit event for
+emission once the framework exists (§13). The cross-schema email and pointer write
+is part of that transaction, never a best-effort second step (F13, §12.1 R4). The
+code's verification completes before the transaction opens (no provider call in a
+transaction, CODING-STANDARDS §10). The success response is the organisation
+identifier and name once; the code is not echoed.
+
+#### 6.3.5 Acceptance rejection (`PENDING` stays; Error outcome)
+
+An expired row (returned by the repository as `EXPIRED`), an expired token, a
+revoked or unknown row, an unverifiable code, a mismatched `sub` or tenant, a
+missing or disabled `AuthenticationProfile`, a provider not enabled for the
+organisation, a disabled `UserProfile` or organisation, or an email-policy
+rejection all leave the invitation status as returned by the repository and the
+acceptance writes no state; the attempt names nothing and returns the single Error
+outcome.
+
+#### 6.3.6 Retry and concurrent acceptance
+
+A retry by the same identity after the row is `ACCEPTED` is an idempotent no-op
+success: no status, profile, role, email, pointer, timestamp or audit change, and
+the same organisation identifier and name are returned. Two different identities
+redeeming concurrently may both read `PENDING`: the conditional transition
+succeeds for exactly one; the other updates zero rows, re-reads, is not the
+accepted identity, and receives the Error outcome with no partial state. Concurrent
+acceptances into one organisation do not contend on the organisation's version:
+the `updated` advance is a targeted update that does not load the aggregate, so a
+conflict cannot surface as a 409.
+
+#### 6.3.7 Time-based expiry, reserved revocation and resend
+
+`PENDING → EXPIRED` is the time-based transition applied by the repository when
+the record is retrieved; it is not a scheduled job or sweep. `PENDING → REVOKED`
+belongs to the deferred invite-management feature (§12.4). This feature adds no
+scheduled job, sweep, revoke or resend operation.
+
+There is no transition from `EXPIRED` or any terminal state back to `PENDING` or
+to `ACCEPTED`. If a person wants to resend an invitation later, it is a **new
+invitation** (a new row with a new identifier and expiry); the old invitation
+remains terminal. Because of that, a later management list, if added, must show
+only the latest invitation per recipient (email) so multiple historical rows for
+the same recipient are not displayed.
 
 ### 6.4 API contracts
 
@@ -534,7 +576,7 @@ Authentication: required (401 when unauthenticated)
 Organisation header: not required; if present it is ignored
 Request:  application/json   { "code": "<compact JWS>" }
 Success:  200 application/json  OrganisationHeader  { "id": "<uuid>", "name": "<organisation name>" }
-Failure:  400 application/problem+json  the single generic invalid outcome
+Failure:  400 application/problem+json  the single Error outcome
 ```
 
 - The organisation is resolved only from the verified `sub` and the invitation
@@ -543,7 +585,7 @@ Failure:  400 application/problem+json  the single generic invalid outcome
 - The success body is returned once and contains no invitation data, no email and
   no role.
 - Missing or blank `code` is a boundary validation error; an unacceptable code is
-  the single generic invalid outcome. Neither distinguishes expired, revoked,
+  the single Error outcome. Neither distinguishes expired, revoked,
   unknown or mismatched.
 - The resource carries the group A documentation annotation, like every other
   group A resource (API-AND-DATABASE §3.1).
@@ -624,7 +666,7 @@ Requirements use RFC 2119 keywords.
   query, verification **MUST** require a supported `ver` and an unexpired `exp`
   with a bounded clock skew; checking that the verified `sub` addresses an existing
   organisation is a separate database check performed after cryptographic
-  verification and its absence is the generic invalid outcome. There is no `iss`,
+  verification and its absence is the Error outcome. There is no `iss`,
   `aud`, `typ`, `cty` or key-identifier check.
 - **F8** The code **MUST** be a bearer capability only. It **MUST NOT** be a
   credential for any principal and **MUST NOT** be accepted by the OIDC or session
@@ -650,14 +692,15 @@ Requirements use RFC 2119 keywords.
   identity and its claims from the authenticated principal when it is a
   `JsonWebToken`; read the organisation from the verified `sub`; establish that
   organisation's tenant and assert it equals `sub` (F30); load the invitation row
-  from the organisation schema; resolve the provider acceptance policy (F29); and
+  from the organisation schema through its repository, which applies the
+  time-based `PENDING → EXPIRED` transition on retrieval (F15); resolve the
+  provider acceptance policy (F29); and
   delegate to the acceptance service. It **MUST** require that the identity has an
-  enabled `AuthenticationProfile`; absent or disabled is the generic invalid
-  outcome, never a server error.
+  enabled `AuthenticationProfile`; absent or disabled is the Error outcome, never a server error.
 - **F13** Acceptance **MUST** be one atomic conditional `PENDING → ACCEPTED`
-  transition guarded by the identifier, the state and the expiry, in the same
+  transition guarded by the identifier and the state, in the same
   transaction as the `UserProfile` creation when absent (leaving an enabled row
-  unchanged; a disabled row is the generic invalid outcome, F26), the role grant,
+  unchanged; a disabled row is the Error outcome, F26), the role grant,
   the organisation `updated` advance (a targeted update that does not load the
   aggregate), the accepting identity's `AuthenticationProfile` email projection and
   the cross-schema organisation pointer. The pointer write **MUST NOT** be a
@@ -666,10 +709,15 @@ Requirements use RFC 2119 keywords.
   (CODING-STANDARDS §10).
 - **F14** A second concurrent redemption **MUST** fail safely, and a retry by the
   same accepted identity **MUST** be an idempotent no-op success.
-- **F15** Expiry **MUST** be enforced at acceptance from the row, in addition to
-  the code's `exp`. This feature **MUST NOT** add a scheduled sweep; marking stale
-  `PENDING` rows `EXPIRED` and retention belong to a later platform cleaning
-  feature (§12.4).
+- **F15** The repository **MUST** apply the time-based `PENDING → EXPIRED`
+  transition when it retrieves an invitation whose `expires_at` has passed, so a
+  record returned by the repository is always in its correct state. Acceptance
+  **MUST NOT** duplicate the expiry transition or write `EXPIRED` itself: it reads
+  through the repository and an `EXPIRED` record yields the Error outcome. The
+  code's own `exp` is checked cryptographically as part of F7. This feature
+  **MUST NOT** add a scheduled expiry sweep; retention and erasure belong to a
+  later platform cleanup feature (§12.4). There is no transition from `EXPIRED` or
+  a terminal status back to `PENDING`; a resend creates a new invitation.
 - **F16** The acceptance policy **MUST** live on the identity provider, not in an
   organisation setting: `inviteEmailMatchEnforcement` (`EXACT`, `PATTERN`, `NONE`;
   default `EXACT`), `emailClaimPreferenceOrder` (ordered claim names, default
@@ -680,12 +728,12 @@ Requirements use RFC 2119 keywords.
   email, and normalise each by trimming and case-folding (no `+`-tag or alias
   normalisation).
   - `EXACT`: the ordered candidates are filtered to those equal to the invitation
-    email. An empty result **MUST** yield the generic invalid outcome; a non-empty
+    email. An empty result **MUST** yield the Error outcome; a non-empty
     result is accepted and the matched invitation email becomes
     `AuthenticationProfile.email`.
   - `PATTERN`: the ordered candidates are filtered to those equal to the invitation
     email **or** matching `inviteEmailPattern` as a full-string match. An empty
-    result **MUST** yield the generic invalid outcome; a non-empty result is
+    result **MUST** yield the Error outcome; a non-empty result is
     accepted and its first element becomes `AuthenticationProfile.email`.
   - `NONE`: the emails are not checked against the invitation; acceptance **MUST**
     succeed and `AuthenticationProfile.email` **MUST NOT** be updated.
@@ -697,7 +745,7 @@ Requirements use RFC 2119 keywords.
   login value (`NONE`). The claims **MUST** be read from the authenticated principal
   when it is a `JsonWebToken` (the validated ID token), and the read **MUST** happen
   before the privileged request replaces the principal; a principal of another type
-  **MUST** yield the generic invalid outcome. Multi-valued claims (string, list, set
+  **MUST** yield the Error outcome. Multi-valued claims (string, list, set
   and array forms) **MUST** be handled. The `@IdToken` injection **MUST NOT** be
   used for this (Appendix B Q24).
 - **F16a** The login claim sync **MUST** use the same extractor with the default
@@ -717,7 +765,7 @@ Requirements use RFC 2119 keywords.
   order (Appendix B Q15, Q24). The login OIDC configuration **MUST** request the claims
   named in the default order; that is a deployment prerequisite.
 - **F17** Expired, revoked, unknown, unverifiable, mismatched and
-  wrong-organisation codes **MUST** all yield one generic invalid outcome, with
+  wrong-organisation codes **MUST** all yield one Error outcome, with
   the same status, problem type and message; the outcome **MUST NOT** distinguish
   the cause and **MUST NOT** name or confirm the organisation.
 - **F18** The feature **MUST** define these audit events and, once the Hamoni audit
@@ -777,8 +825,7 @@ Requirements use RFC 2119 keywords.
 - **F26** Acceptance **MUST** create a `UserProfile` when absent and leave an
   existing enabled `UserProfile` unchanged; it **MUST NOT** enable an
   already-disabled `UserProfile` and **MUST NOT** admit acceptance into a disabled
-  organisation: a disabled row or organisation **MUST** yield the generic invalid
-  outcome. Re-enabling a disabled profile or organisation is a separate
+  organisation: a disabled row or organisation **MUST** yield the Error outcome. Re-enabling a disabled profile or organisation is a separate
   administrative action, never an invitation (Appendix B Q4).
 - **F27** A **`PlatformSPI`** **MUST** be defined as a non-reactive factory with
   `getCryptoProvider()` and `getStorageProvider()`, together with a **SmallRye
@@ -818,7 +865,11 @@ Requirements use RFC 2119 keywords.
   needs at start-up, resolved from the provider. The Quarkus secrets it supplies
   are `quarkus.http.auth.session.encryption.key` and
   `quarkus.oidc.token-state-manager.encryption-secret`, both from that one session
-  key (`hamoni.core.session`). The bootstrap contribution (HTTPS
+  key (`hamoni.core.session`), because both protect browser session/token state.
+  The same key is used by every provider, including the AWS provider. Because
+  Quarkus needs the actual value, it is treated as potentially compromised in
+  memory and rotated by a periodic restart cycle (for example weekly) that
+  generates a new key. The bootstrap contribution (HTTPS
   certificates, database and messaging connections) is supplied through the same
   source. The `dev` provider **MUST** generate in-memory keys. The contract is
   settled at this shape; it is packaged by F27a. The interface code, the `dev`
@@ -858,14 +909,14 @@ Requirements use RFC 2119 keywords.
   identity-provider index maps it to the organisation. For a public method with no
   row in the inviting organisation, the policy **MUST** be resolved from the
   default organisation's provider record; if no record exists in either, the
-  outcome **MUST** be the generic invalid outcome. The default organisation's
+  outcome **MUST** be the Error outcome. The default organisation's
   provider record therefore governs acceptance in any other organisation for that
   public method. The resolution is a `SecurityHelpers` helper sharing the provider
   merge used for the sign-in methods. The email match is not a substitute for this
   check.
 - **F30** The acceptance helper **MUST** establish the tenant for the organisation
   in the verified `sub` and **MUST** assert that the tenant it establishes is that
-  organisation, failing closed (generic invalid outcome) if it is not. The
+  organisation, failing closed (Error outcome) if it is not. The
   routing-context tenant is not used.
 
 ### 8.2 Non-functional requirements
@@ -898,12 +949,14 @@ Requirements use RFC 2119 keywords.
   sign-in flows **MUST** be re-tested.
 - **N7** The platform SPI's operations **MUST** be reactive (ADR-0032), and the
   request path **MUST NOT** perform an unbounded scan.
-- **N8** The config source **MUST** supply the one platform session key at
-  start-up, including the Quarkus secrets
+- **N8** The config source **MUST** supply the one platform session key to both
   `quarkus.http.auth.session.encryption.key` and
-  `quarkus.oidc.token-state-manager.encryption-secret` from the same session key; a
-  changed session key takes effect on restart only, and the deployment **MUST** use
-  sticky sessions across an upgrade (user decision, 2026-12-11).
+  `quarkus.oidc.token-state-manager.encryption-secret` from the same key, because
+  both encrypt browser session/token state and Quarkus requires the actual value.
+  The key **MUST** be treated as potentially compromised in memory and rotated by
+  a periodic restart cycle (for example weekly) that generates a new key; sticky
+  sessions cover rolling upgrades between restarts, and runtime refresh without a
+  restart is out of scope.
 - **N9** Isolation **MUST** remain by schema (ADR-0052): a code for one organisation
   **MUST NOT** read or write another organisation, and the only cross-schema writes
   are the accepting identity's own `AuthenticationProfile` — its email projection
@@ -912,7 +965,7 @@ Requirements use RFC 2119 keywords.
   (ADR-0058); the new table and the three provider columns **MUST** be ignored
   cleanly by an older version, and the provider fields **MUST** carry defaults so
   existing rows stay valid.
-- **N11** The generic invalid outcome **MUST NOT** be distinguishable by status,
+- **N11** The Error outcome **MUST NOT** be distinguishable by status,
   problem type or message; timing differences **SHOULD** be minimised but are not a
   security claim. Each invalid verification attempt costs a remote provider call;
   rate limiting is deferred (§12.1).
@@ -940,17 +993,18 @@ Requirements use RFC 2119 keywords.
   logging facade; no identity, profile or role exists.
 - **Post-conditions (accept success):** the row is `ACCEPTED` with
   `accepted_by`/`accepted_at`; the `UserProfile` is created when absent and enabled
-  (an existing enabled row is unchanged; a disabled row is the generic invalid
-  outcome); the individual role row exists; the organisation's `updated` advanced
+  (an existing enabled row is unchanged; a disabled row is the Error outcome); the individual role row exists; the organisation's `updated` advanced
   by a targeted update; the profile email is the accepted candidate and the pointer
   exists, both written in the acceptance transaction; the audit event is defined for
   emission once the framework exists; the response names the organisation once;
   nothing else changed.
-- **Post-conditions (accept failure):** no state changed; one generic invalid
-  outcome; no organisation named.
-- **Post-conditions (expiry):** an expired invitation never redeems; no row is
-  rewritten by this feature; retention and stale-row cleaning belong to the later
-  cleaning feature (§12.4).
+- **Post-conditions (accept failure):** acceptance writes no state; the invitation
+  is in the state the repository returned (an expired record is `EXPIRED`); one
+  Error outcome; no organisation named.
+- **Post-conditions (expiry):** the repository applies `PENDING → EXPIRED` when it
+  retrieves an expired record, so the returned record is always in its correct
+  state; an expired invitation never redeems; no scheduled job exists; retention
+  and erasure belong to the later cleanup feature (§12.4).
 - **No revoke or resend operation exists in this feature (§12.4).**
 
 ## 10 · Security
@@ -966,7 +1020,7 @@ identity.
 | --- | --- | --- |
 | Issue owner invitations | the bootstrap initializer only, inside the organisation's provisioning request | bootstrap document; no HTTP caller; role fixed to `organisation_owner`; audit event defined |
 | Accept | any authenticated identity holding a valid code | the code, the invitation row, the provider's acceptance policy and an issuer enabled for the organisation; no organisation header; no `UserProfile` needed |
-| Expire | nobody in this feature | enforced at acceptance from the row; no job and no endpoint |
+| Expiry transition (`PENDING → EXPIRED`) | the repository on retrieval | time-based; applied by the repository when the record is read; no job and no endpoint |
 | Read or update an invitation | an organisation owner (STEWARD) or the acceptance system identity (`ORG_INVITEE`, OWNER) | resolved by the authoriser; no endpoint is added in this feature; no delete grant |
 | Log an issued code | the development-profile bean only | absent outside `dev`; through the logging facade; accepted deviation (§13) |
 | Change a provider's acceptance policy | an owner or steward, through a provider-management path | that path does not exist yet; the policy is set at creation from the bootstrap document, and a change must be audited |
@@ -1008,7 +1062,7 @@ identity.
   logs the code itself through the logging facade. The one disclosure is the
   organisation name in the success response, after authentication, once
   (ADR-0046).
-- The generic invalid outcome prevents enumeration of invitations and
+- The Error outcome prevents enumeration of invitations and
   organisations.
 - The acceptance policy is `EXACT` by default on every provider: an invited
   email is the intended recipient. `PATTERN` additionally accepts a known
@@ -1024,11 +1078,14 @@ identity.
   invitations (ADR-0047). The crypto provider performs the HMAC and never returns
   the invite key; it is never the session or vault key. The session and
   credential-vault keys are envelope keys and are unlocked for local use; the
-  session key is the one supplied through the config source as the Quarkus secrets
+  session key is the one supplied through the config source to both
   `quarkus.http.auth.session.encryption.key` and
-  `quarkus.oidc.token-state-manager.encryption-secret`. Rotating the invitation
-  key is a deployment action that invalidates every live code, and the
-  organisations re-issue (Appendix B Q18).
+  `quarkus.oidc.token-state-manager.encryption-secret`, so both browser-session
+  secrets share the same key. Because Quarkus needs the actual value, the session
+  key is treated as potentially compromised in memory and rotated by a periodic
+  restart cycle (for example weekly). Rotating the invitation key is a deployment
+  action that invalidates every live code, and the organisations re-issue
+  (Appendix B Q18).
 - CSRF: the endpoint is a state-changing `POST` authenticated by the session
   cookie and accepts only `application/json`, which a cross-site form cannot
   submit; the session cookie's `SameSite` posture is deployment configuration
@@ -1061,7 +1118,7 @@ identity.
 - The same identity retries the same code: idempotent success, and no second
   role row, pointer, email or profile change.
 - Two different identities redeem the same code concurrently: exactly one
-  succeeds, the other gets the generic invalid outcome, and exactly one
+  succeeds, the other gets the Error outcome, and exactly one
   `ACCEPTED` row, one profile and one role row exist.
 - Two acceptances into the same organisation do not surface a 409: the `updated`
   advance is a targeted update that does not load the aggregate.
@@ -1084,9 +1141,10 @@ identity.
   is valid.
 - A public sign-in method with no provider row in the inviting organisation resolves
   its acceptance policy from the default organisation's provider record; no record
-  in either yields the generic invalid outcome.
-- A stale `PENDING` row past its expiry yields the generic invalid outcome at
-  acceptance, and no job rewrites it.
+  in either yields the Error outcome.
+- A stale `PENDING` row past its expiry is transitioned to `EXPIRED` by the
+  repository when retrieved, and acceptance yields the Error outcome; no job is
+  involved.
 - A provider created without an explicit policy has `inviteEmailMatchEnforcement`
   `EXACT`, an empty pattern and `emailClaimPreferenceOrder` `email`.
 - The provider policy is read at acceptance from the provider row, not snapshotted
@@ -1110,29 +1168,26 @@ identity.
 - An expired row, an expired token, a revoked row, an unknown `jti`, a malformed
   token, a tampered MAC, a changed header (including `alg: none` or an asymmetric
   `alg`), an unsupported `ver`, a non-UUID `sub`/`jti`, and a `sub`
-  that does not address the row all yield the **same** generic invalid outcome.
-- A missing candidate under `EXACT` yields the generic invalid outcome.
+  that does not address the row all yield the **same** Error outcome.
+- A missing candidate under `EXACT` yields the Error outcome.
 - No candidate equal to the invitation under `EXACT`, or none equal to the
-  invitation or matching the pattern under `PATTERN`, yields the generic invalid
-  outcome.
+  invitation or matching the pattern under `PATTERN`, yields the Error outcome.
 - A caller whose OIDC issuer is not an enabled provider of the inviting
   organisation — including an issuer that resolves to no provider row at all —
-  yields the generic invalid outcome. A public method with no provider row in the
+  yields the Error outcome. A public method with no provider row in the
   inviting organisation and none in the default organisation also yields the
-  generic invalid outcome.
-- A caller with no enabled `AuthenticationProfile` yields the generic invalid
-  outcome, never a server error.
-- A caller whose principal is not a `JsonWebToken` yields the generic invalid
-  outcome, never a server error.
+  Error outcome.
+- A caller with no enabled `AuthenticationProfile` yields the Error outcome, never a server error.
+- A caller whose principal is not a `JsonWebToken` yields the Error outcome, never a server error.
 - The tenant established by the helper not equalling the organisation in the
-  verified code yields the generic invalid outcome and writes nothing.
+  verified code yields the Error outcome and writes nothing.
 - A code issued for another organisation does not read the other organisation's
   rows.
 - An invitation `role` of any `PFM_*` value is refused at issue, and any role
   other than `organisation_owner` is refused while that is the only grantable role.
   An issue attempt without the organisation provisioning authorisation is refused.
 - A disabled organisation and an existing disabled `UserProfile` yield the
-  generic invalid outcome (F26); acceptance never enables a disabled profile.
+  Error outcome (F26); acceptance never enables a disabled profile.
 - The code is never accepted by the OIDC or session layer as a credential.
 - An `AFFILIATED` identity has `NONE` on an invitation; a system identity without
   `ORG_INVITEE` has `NONE` and cannot read or update an invitation.
@@ -1141,7 +1196,7 @@ identity.
 - An Entra `proxyAddresses` value prefixed `SMTP:` is rejected by `isValidEmail`
   and contributes no candidate.
 - Concurrent acceptances into one organisation never surface a 409 conflict; each
-  either succeeds or yields the generic invalid outcome, with no partial state and
+  either succeeds or yields the Error outcome, with no partial state and
   one `ACCEPTED` row per invitation.
 - No endpoint exposes an invitation.
 - The crypto provider returns no key material: there is no general key `get` and
@@ -1156,25 +1211,26 @@ identity.
 | # | Risk | Impact if it occurs | Probability | Impact |
 | --- | --- | --- | --- | --- |
 | R1 | Every invalid verification attempt costs a remote provider call (HMAC/verify); rate limiting is deferred (§12.4). | Latency and provider cost on repeated invalid codes. | Medium | Medium |
-| R2 | An implementation that loads the `Organisation` aggregate to advance `updated` would contend on its version during concurrent acceptances and surface a 409 instead of the generic invalid outcome. | A successful acceptance could fail as a server conflict; the targeted-update requirement (F13, F20) must be honoured. | Low | Medium |
+| R2 | An implementation that loads the `Organisation` aggregate to advance `updated` would contend on its version during concurrent acceptances and surface a 409 instead of the Error outcome. | A successful acceptance could fail as a server conflict; the targeted-update requirement (F13, F20) must be honoured. | Low | Medium |
 | R3 | Issuance follows organisation creation; a failure after the organisation is committed leaves it `ACTIVE` without invitations and it is not retried. | An organisation exists with no owner invitations until a database or operator repair. | Medium | Medium |
 | R4 | The cross-schema write of the accepting identity's `AuthenticationProfile` (email projection and pointer) from an organisation-bound Hibernate Reactive session is unproven and must be proven by a spike before its shape is fixed. The write must stay in the acceptance transaction; a design change (for example materialising pointers from enabled `UserProfile` rows) is the fallback, not a best-effort second step. | A committed acceptance without the pointer leaves a member unable to enter the organisation through the chooser. | Medium | High |
 | R5 | A pathological `inviteEmailPattern` regular expression could be slow; the pattern is validated, compiled, length-bounded and full-string at provider creation, and is supplied only by the bootstrap document. | Slow acceptance for that provider; invalid patterns fail provider creation, not the boot. | Low | Medium |
 | R6 | `AuthenticationProfile.email` is a last-writer display value: two organisations inviting one identity at different validated addresses keep whichever acceptance ran last. | Display address may be another organisation's accepted address; benign because both are validated candidates, not a per-organisation contact field. | Medium | Low |
-| R7 | The login default order (`email`, `preferred_username`, `proxyAddresses`) can replace an address clarified from a claim outside that order; Entra `proxyAddresses` values arrive prefixed `SMTP:` and are rejected by `isValidEmail`. | The clarified address is replaced or cleared on the next sign-in; `proxyAddresses` contributes nothing unless a bounded prefix rule is agreed (Q26, Issue I5). | Medium | Medium |
+| R7 | The login default order (`email`, `preferred_username`, `proxyAddresses`) can replace an address clarified from a claim outside that order; Entra `proxyAddresses` values arrive prefixed `SMTP:` and are rejected by `isValidEmail`. | The clarified address is replaced or cleared on the next sign-in; `proxyAddresses` contributes nothing unless a bounded prefix rule is agreed (Q26, Issue I4). | Medium | Medium |
 | R8 | A stale stored profile email is replaced by the first valid candidate at the next sign-in when it is no longer among the claims. | The display address may not be what the person wants; correcting it is provider-side, there is no in-app edit. | Low | Low |
 | R9 | The invitation key has no rotation mechanism; a compromise requires replacing the key, invalidating every live code and requiring re-issue by organisations. | Every live invitation stops working; deployment must re-issue. | Low | High |
-| R10 | Session-key refresh is restart-only; a changed session key takes effect on restart, and runtime refresh is out of scope. The deployment must use sticky sessions across an upgrade. | An upgrade without sticky sessions can invalidate live sessions; runtime refresh is unsupported. | Low | Medium |
+| R10 | The session key is held in memory as Quarkus needs its actual value, so it is treated as potentially compromised; the deployment must generate a new key on a periodic restart cycle (for example weekly). Periodic restarts and sticky sessions cover rolling upgrades between restarts. | A longer-lived key increases exposure from anything reading process memory; without the periodic restart the key outlives the assumed exposure window. | Low | Medium |
 | R11 | Adding `quarkus-smallrye-jwt-build` must not change existing OIDC and session authentication; the sign-in flows must be re-tested and the name/family/given projection and login outcome must remain unchanged. | An authentication regression; mitigated by re-tests (N5, N6). | Low | High |
 | R12 | The platform SPI, the `platform-spi` extension and the `platform-dev` provider are new build work; first-creation concurrency and the exactly-one-provider build check must be implemented. | Build and boot failure if the SPI or provider packaging is wrong; mitigated by the settled shape (F27, F27a). | Medium | Medium |
 | R13 | Pointer duplicates: `authnprofile_organisations` has no unique constraint on `(authnprofile_id, id)`; a concurrent double acceptance by the same identity could insert a duplicate pointer. | Benign duplicate pointer; the `UserProfile` is authoritative and the insert is idempotent by check. | Low | Low |
 | R14 | CSRF on the acceptance POST: the endpoint accepts only JSON and returns a non-cached response, but the deployment's session-cookie `SameSite` posture still has to be confirmed. | A cross-site request could reach the operation if the cookie posture is weak; JSON-only mitigates. | Low | Medium |
 | R15 | The claims named in the login default order must be present; the per-organisation OIDC configuration currently requests no scopes and a production ID token may omit them. | Enforcement fails closed; the login configuration must request the claims (N13). | Medium | Medium |
-| R16 | A machine or bearer caller without an enabled `AuthenticationProfile` and email claim is refused, not served; whether machine callers may ever accept is not decided here. | A machine caller gets the generic invalid outcome; mitigated by the enabled-profile precondition. | Low | Low |
+| R16 | A machine or bearer caller without an enabled `AuthenticationProfile` and email claim is refused, not served; whether machine callers may ever accept is not decided here. | A machine caller gets the Error outcome; mitigated by the enabled-profile precondition. | Low | Low |
 | R17 | Rolling upgrade compatibility window remains open (ADR-0058 is Proposed); the new table and three provider columns are additive with defaults but an older version must ignore them cleanly. | A rolling deployment could fail if a non-additive change is introduced; mitigated by F21, F25 and N10. | Medium | Medium |
 | R18 | Duplicate live invitations: nothing in the database prevents two `PENDING` invitations for the same email issued independently. Bootstrap dedupes and 0002 has no resend operation; a uniqueness constraint is a later decision. | Two live codes for one email if issuance is later exposed beyond bootstrap; not reachable through 0002's bootstrap. | Low | Low |
 | R19 | For an allowed public sign-in method with no provider row in the inviting organisation, the default organisation's provider record governs acceptance in any other organisation; changing that record changes acceptance elsewhere. | A policy change in the default organisation affects acceptance into other organisations for that public method; accepted consequence of Q21 and recorded in ADR-0071. | Low | Medium |
 | R20 | The development-profile diagnostic logs the invitation code through the logging facade; a misconfigured profile that activated the bean elsewhere would expose codes. | Code exposure in logs; mitigated by the bean existing only in the development profile (F28, §13). | Low | Medium |
+| R21 | The repository's expiry transition is a state write during a read path. A read-only session, a read outside a transaction, or a surrounding transaction that rolls back can undo the `PENDING → EXPIRED` write; the next retrieval reapplies it. | A caller may observe `PENDING` again after a rollback and no durable `EXPIRED` until a read succeeds; the repository must run the transition in a writable transaction and must apply it before returning the record. | Medium | Medium |
 
 ### 12.2 Issues
 
@@ -1182,9 +1238,8 @@ identity.
 | --- | --- | --- | --- |
 | I1 | The Hamoni audit framework (ADR-0026) does not exist in `common/`, `extension/` or `control-room/control-room`. F18 specifies `INVITATION_ISSUED` and `INVITATION_ACCEPTED` but 0002 does not emit them; no custom handler and no ad-hoc log stand in. The deferral is an accepted exception (§13) and closes when the framework lands. | Audit is defined but not yet emitted. | Medium |
 | I2 | There is no identity-provider update path: providers are created only from the bootstrap document and 0002 adds no update surface. The three acceptance-policy fields are creation-only for now; a future provider-management surface controls them and must audit the change. | Apple-style `PATTERN` relay domains and other policy values can only be set at provider creation. | Medium |
-| I3 | The design snapshot `DESIGN-DECISIONS.md` §7.1/§7.2 (read-only; the design project is the source of truth) and ADR-0043/ADR-0046 still record the superseded invite-time-profile mechanism. The design owner must update the snapshot; §14 proposes ADR-0043's status line and ADR-0046's note. | Documentation lags the decided model until the design owner updates the snapshot. | Low |
-| I4 | No production path delivers a code: delivery is out of scope, bootstrap discards the codes and the development diagnostic is development-only. In production no person can accept until the delivery feature lands. | The flow is unusable in production until the delivery feature exists. | Medium |
-| I5 | Entra `proxyAddresses` values arrive with the `SMTP:` prefix, which `isValidEmail` rejects; the `proxyAddresses` claim therefore contributes no candidates unless a bounded prefix rule is agreed (Q26). | Entra identities relying on `proxyAddresses` fail closed under `EXACT` and `PATTERN`. | Medium |
+| I3 | No production path delivers a code: delivery is out of scope, bootstrap discards the codes and the development diagnostic is development-only. In production no person can accept until the delivery feature lands. | The flow is unusable in production until the delivery feature exists. | Medium |
+| I4 | Entra `proxyAddresses` values arrive with the `SMTP:` prefix, which `isValidEmail` rejects; the `proxyAddresses` claim therefore contributes no candidates unless a bounded prefix rule is agreed (Q26). | Entra identities relying on `proxyAddresses` fail closed under `EXACT` and `PATTERN`. | Medium |
 
 ### 12.3 Open questions
 
@@ -1195,8 +1250,8 @@ identity.
 
 ### 12.4 Concerns for later features
 
-- **Revoke, resend and the invite-management surface.** Deferred to the invite-management feature; the interface shape is unknown. The state vocabulary keeps `REVOKED` and `EXPIRED`, but 0002 adds no revoke/resend operation and defines no audit event for them; whether an owner may delete an invitation is Q25.
-- **Retention, erasure and the periodic cleanup.** The invitation row retains the invitee's email after acceptance, revocation and expiry; retention and erasure are part of the later periodic cleanup feature. Marking stale `PENDING` rows `EXPIRED` also belongs to that cleaning feature, which needs an organisation registry or the existing schema discovery.
+- **Revoke, resend and the invite-management surface.** Deferred to the invite-management feature; the interface shape is unknown. The state vocabulary keeps `REVOKED` for that feature, but 0002 adds no revoke/resend operation and defines no audit event for them. Resending an invitation later is a **new invitation** (a new row, identifier and expiry); there is no transition from `EXPIRED` or any terminal invitation back to `PENDING`, and the old invitation remains terminal. A future management list must show only the latest invitation per recipient (email) when more than one exists. Whether an owner may delete an invitation is Q25.
+- **Retention, erasure and the periodic cleanup.** The invitation row retains the invitee's email after acceptance, revocation and expiry; retention and erasure are part of the later periodic cleanup feature. Expiry-state transitions are not a cleaning job: the repository applies `PENDING → EXPIRED` on retrieval (F15).
 - **Email delivery and content.** A sender, template, retries and bounces are a later spec; the 24-hour expiry lives in the invitation email; the organisation is named once after authentication (ADR-0046). Production code delivery is not solved here.
 - **The Angular invitation UI feature.** The invitation landing screen, URL capture and replace, the "enter invite code" field and the neutral error surface; its screens are not designed here.
 - **The identity-provider management surface.** A later feature to update/reorder the provider policy fields (including Apple relay domains) with permission checks and audit.
@@ -1204,8 +1259,7 @@ identity.
 - **The authorisation cache (ADR-0054).** The cache itself is out of scope; when it exists, acceptance must invalidate the affected identity's entry and add the organisation pointer (F22).
 - **The audit framework (ADR-0026).** When it lands, 0002's specified events are emitted through it and its implementation closes the accepted deferral (§13).
 - **The credential vault and plugin crypto.** The vault, its cache/rotation, and plugin access to the crypto provider (a governed, organisation-scoped capability with quotas and a kill switch) are later features; the vault is architecture context only.
-- **Production platform providers and key provisioning.** `platform-docker`, `platform-aws-eks` and `platform-aws-ec2`, their cloud SDKs, KMS calls, key provisioning and the invitation-key rotation runbook are deployment work; session-key runtime refresh is out of scope (restart-only).
-- **Design snapshot update.** The design owner updates `DESIGN-DECISIONS.md` §7.1/§7.2 for the pending-record mechanism; the snapshot is read-only here.
+- **Production platform providers and key provisioning.** `platform-docker`, `platform-aws-eks` and `platform-aws-ec2`, their cloud SDKs, KMS calls, key provisioning, the periodic session-key restart cycle and the invitation-key rotation runbook are deployment work; runtime refresh without a restart is out of scope.
 
 ## 13 · Exceptions to the architecture
 
@@ -1229,7 +1283,7 @@ to OWNER, and AFFILIATED/NONE have no permission (matrix in §10). `ORG_INVITEE`
 introduced by this feature. This is the existing privileged-request mechanism, not
 a bypass of the authoriser; the write stays
 bounded to the accepting identity's own `UserProfile` (created when absent; an
-existing enabled row unchanged; a disabled row the generic invalid outcome) and
+existing enabled row unchanged; a disabled row the Error outcome) and
 individual role row, the invitation row, its own `AuthenticationProfile` (email
 projection and pointer), the organisation's `updated` and the audit event it
 defines (F18).
@@ -1250,10 +1304,10 @@ not write directly to the console (CODING-STANDARDS §1.2) — and is an accepte
 deviation from §7 and §14; it exists so the flow can be exercised without a delivery
 channel and is removed once delivery makes it unnecessary.
 
-**ADR-0043's mechanism is superseded, its access rule preserved.** This is a new
-decision (ADR-0069), not an exception: an invitation is a pending record, not a
-placeholder profile, and the rule that access needs an enabled provider and a
-profile is unchanged.
+**ADR-0043's access rule is preserved.** This is a new decision (ADR-0069), not an
+exception: an invitation is a pending record, and acceptance creates the
+membership (`UserProfile`) when absent; the rule that access needs an enabled
+provider and a profile is unchanged.
 
 **The authorisation model is implemented code.** Acceptance uses the existing
 `PlatformAuthoriser` and the implemented `UserProfile`, `OrganisationRole` and
@@ -1282,18 +1336,19 @@ proposals are for the user's review.
 
 - **ARCHITECTURE-DECISIONS.md**
   - **ADR-0069** — *An invitation is an organisation-scoped pending record; its
-    code is a bearer capability.* Supersedes the mechanism of ADR-0043 (the
-    placeholder profile at invite time) while preserving its access rule and
-    revocation intent; refines ADR-0046 and ADR-0054. Records the row and its
-    fields and indexes, no global table, no cross-schema foreign key, the row as
-    the authority, the minimal-claim code, the atomic `PENDING → ACCEPTED`
+    code is a bearer capability.* Preserves ADR-0043's access rule and revocation
+    intent; refines ADR-0046 and ADR-0054. Records the row and its fields and
+    indexes, no global table, no cross-schema foreign key, the row as the
+    authority, the minimal-claim code, the atomic `PENDING → ACCEPTED`
     transition, retry and concurrency outcomes, `UserProfile` creation when absent
-    (never enabling a disabled row), row-enforced expiry, the provider acceptance
+    (never enabling a disabled row), the time-based `PENDING → EXPIRED` transition
+    applied by the repository on retrieval, the provider acceptance
     policy (`inviteEmailMatchEnforcement`, `emailClaimPreferenceOrder`,
     `inviteEmailPattern`) as creation-only with defaults, and the state vocabulary
-    (`PENDING`/`ACCEPTED` written; `REVOKED`/`EXPIRED` reserved). Revoke, resend and
+    (`PENDING`/`ACCEPTED`/`EXPIRED` written by this feature; `REVOKED` reserved).
+    Revoke, resend and
     the invite-management surface are deferred to a later feature; retention and
-    stale-row cleaning belong to the later cleanup. Records that only
+    erasure belong to the later cleanup. Records that only
     `organisation_owner` is grantable in 0002, that re-invite policy is later, that
     `ORG_INVITEE` is introduced by 0002, and the invitation permission matrix
     (organisation owner STEWARD, system `ORG_INVITEE` OWNER, AFFILIATED/NONE none).
@@ -1306,7 +1361,7 @@ proposals are for the user's review.
     least 256 bits, verification that computes HS256 over the received header and
     payload itself, compares the MAC in constant time and parses the payload only
     after the MAC verifies, never selects the algorithm or key from the header, the
-    generic invalid outcome, and the rule that the code is never a credential. The
+    Error outcome, and the rule that the code is never a credential. The
     key is separate from the session, OIDC and vault keys, it is never returned,
     rotation is parked, and the code is not logged outside the development-profile
     diagnostic.
@@ -1322,7 +1377,7 @@ proposals are for the user's review.
     organisation (no issuer column). Records that for an allowed public sign-in
     method with no provider row in the inviting organisation, the default
     organisation's provider record governs acceptance in any organisation; no
-    record in either is the generic invalid outcome. Records the new `ORG_INVITEE`
+    record in either is the Error outcome. Records the new `ORG_INVITEE`
     system role and that the invitation is a `PermissibleEntity` (owner STEWARD,
     `ORG_INVITEE` OWNER, AFFILIATED/NONE none; matrix in §10).
   - **ADR-0072** — *Platform capabilities are supplied through a `PlatformSPI`;
@@ -1331,13 +1386,16 @@ proposals are for the user's review.
     `KeyUsage` and `KeyType`, HMAC/sign/verify with digest variants, encrypt/
     decrypt, `createEnvelopedKey`, `getPublicKey`; no general key `get`) and
     `getStorageProvider()`, plus a SmallRye config source supplying the one platform
-    session key (the Quarkus secrets `quarkus.http.auth.session.encryption.key` and
-    `quarkus.oidc.token-state-manager.encryption-secret`) and other platform
-    properties at start-up; the credential vault is common code over encrypted
-    organisation-schema storage. Records that the invitation code is the first use
+    session key to both `quarkus.http.auth.session.encryption.key` and
+    `quarkus.oidc.token-state-manager.encryption-secret` (the same key for both
+    browser-session secrets), and other platform properties at start-up; the
+    credential vault is common code over encrypted organisation-schema storage.
+    Records that the invitation code is the first use
     and is symmetric (HS256), that **operational** keys (the invite key) are used
     only inside the provider and never returned while **envelope** keys (the
-    session and vault keys) are unlocked for local use, that asymmetric private key
+    session and vault keys) are unlocked for local use, that the session key is held
+    in memory and treated as potentially compromised, so the deployment generates a
+    new key on a periodic restart cycle (for example weekly), that asymmetric private key
     material never enters the application, that key material is stored encrypted
     and shared with concurrency-safe first creation, that key creation is core-only
     with `PLUGIN` reserved and refused, and that a `dev` provider supplies
@@ -1366,11 +1424,13 @@ proposals are for the user's review.
     in the platform schema — its email projection and its organisation pointer —
     bounded to the accepting identity's own record and addressed by identity UUID.
     The platform schema's structure is unchanged; no other platform row is written.
-  - **ADR-0043** — add the status line **"Superseded in part by ADR-0069 — the
-    invite-time profile; the access rule stands"** (the access rule is unchanged).
-  - **ADR-0046** — add a **Refined by ADR-0069** note: the invite no longer creates
-    the profile before an account exists; the two-way rule, the organisation named
-    once after authentication, and the absence of a decline control are unchanged.
+  - **ADR-0043** — add a note that an invitation is a pending record and
+    acceptance creates the membership (`UserProfile`) when absent; the access rule
+    (an enabled provider and a profile) stands.
+  - **ADR-0046** — add a **Refined by ADR-0069** note: an invitation is a pending
+    record and acceptance creates the membership (`UserProfile`) when absent; the
+    two-way rule, the organisation named once after authentication, and the absence
+    of a decline control are unchanged.
   - **ADR-0054** — wording fix: only **acceptance** changes an access fact and
     invalidates the affected identity's entry; issuing an invitation and revoking
     an invitation do not. Acceptance **adds the organisation pointer**.
@@ -1391,7 +1451,7 @@ proposals are for the user's review.
     pointer); issuing and revoking an invitation do not invalidate.
   - new **§3.13 Invitations**: the HS256 claim set (no `iss`, `aud`, `typ` or
     `kid`), the acceptance endpoint/body/response, the organisation named once
-    after authentication, the single generic invalid outcome, the public-method
+    after authentication, the single Error outcome, the public-method
     default-organisation policy resolution, no decline, not reachable
     unauthenticated, bootstrap-only issuance, and that revoke/resend are deferred.
     The frontend capture/replacement and any `Referrer-Policy` are the dependent UI
@@ -1404,7 +1464,8 @@ proposals are for the user's review.
     own `AuthenticationProfile` (email projection and organisation pointer) as the
     bounded cross-schema write refining ADR-0066; the invitation permission model
     and `ORG_INVITEE`; the audit events defined for issue/accept only; expiry
-    enforced at acceptance with stale-row cleaning and retention a later cleanup;
+    transition time-based and applied by the repository on retrieval; retention and
+    erasure a later cleanup;
     and the identity provider's three acceptance-policy fields, set at creation
     with defaults and no update surface and no organisation setting.
   - §4.4: the new table and the three provider columns are additive migrations with
@@ -1444,10 +1505,11 @@ proposals are for the user's review.
 - A non-reactive factory: `getCryptoProvider(): CryptoProvider`,
   `getStorageProvider(): StorageProvider`.
 - Supplied by a Quarkus extension (ADR-0073); the application injects `PlatformSPI`.
-- A SmallRye config source supplies the one platform session key (including
+- A SmallRye config source supplies the one platform session key (to both
   `quarkus.http.auth.session.encryption.key` and
   `quarkus.oidc.token-state-manager.encryption-secret`) and other platform
-  properties at start-up.
+  properties at start-up. The session key is held in memory and rotated by a
+  periodic restart cycle (for example weekly) that generates a new key.
 - The factory does no work; every operation that does work is reactive (`Uni`).
 
 ### A.2 `CryptoProvider`
@@ -1523,7 +1585,7 @@ enum class KeyType { SYMMETRIC, ASYMMETRIC, HMAC }
   in constant time, parse the payload only after the MAC verifies, and never branch
   on `alg`; check `ver` and `exp` before any query; checking that `sub` addresses an
   existing organisation is a separate database query after cryptographic
-  verification; any failure is the generic invalid outcome.
+  verification; any failure is the Error outcome.
 - The compact string's header and claims content is built with
   `io.quarkus:quarkus-smallrye-jwt-build`; the library is never given the invite
   key, and the platform assembles the compact string with the MAC computed by the
@@ -1565,8 +1627,11 @@ matches the final rule (equal to the invitation email or the pattern).
 - Session key: platform-wide, symmetric, envelope, unlocked once at start-up and
   held by the application; the Quarkus secrets
   `quarkus.http.auth.session.encryption.key` and
-  `quarkus.oidc.token-state-manager.encryption-secret` are supplied from this one
-  session key; restart-only refresh; sticky sessions cover upgrades.
+  `quarkus.oidc.token-state-manager.encryption-secret` both receive this one
+  session key (they serve the same browser-session encryption purpose); the value
+  is held in memory and treated as potentially compromised, so the deployment
+  generates a new key on a periodic restart cycle (for example weekly); sticky
+  sessions cover rolling upgrades between restarts.
 - Credential vault: one platform `hamoni.core.vault-envelope` key; per-organisation
   data keys wrapped by it and stored in the organisation schema; unlocked per
   organisation; no organisation in the unlock; schema isolation is the binding; an
@@ -1604,19 +1669,19 @@ matches the final rule (equal to the invitation email or the pattern).
 | Q6 | **The surface is frontend.** The organisation selector, the code entry and the redirect are the deferred UI feature; what a screen or the invitation email shows is not decided here. | §7 |
 | Q7 | **URL hygiene and rate limiting belong to the UI feature and the deployment.** The backend owns one generic outcome, no code in a backend URL, and no logging outside development; rate limiting is deferred. | §8.2, §10, §12.1 |
 | Q8 | **`organisation_member` is never a stored grant.** It is derived from an enabled `UserProfile`; acceptance creates the membership, so the invitation grants only the role above it. | F20, §3 |
-| Q9 | **The expiry sweep is out of scope.** Expiry is enforced at acceptance; stale-row cleaning is a later platform cleaning job. | F15, §6.3, §12.4 |
+| Q9 | **No expiry sweep.** The repository applies the time-based `PENDING → EXPIRED` transition on retrieval; no scheduled cleaning job marks expiry. Retention/erasure belongs to the later periodic cleanup. | F15, §6.3, §12.4 |
 | Q10 | **The table and the three provider columns are additive**; existing rows keep valid defaults, and no new setting key is written, so the `fromCode` hazard does not arise here. | F21, §8.2 |
 | Q11 | **The frontend is a dependent future feature.** No screens in this spec. | §2, §7 |
 | Q12 | **The acceptance policy is on the identity provider**, not an organisation setting and not a connector type: `inviteEmailMatchEnforcement` (`EXACT`/`PATTERN`/`NONE`), `emailClaimPreferenceOrder` and `inviteEmailPattern`, set at creation from the bootstrap document. The earlier organisation setting `enforceInviteAndOidcEmailMatch` is **removed**; no setting key is added, and there is no provider update surface. | §6.2, F16, F21, §12.2 |
 | Q13 | **The token is a JWS in Compact Serialization** whose header carries `alg: HS256` only — no `cty`, `kid` or `typ` — and whose claims are `sub` (organisation), `jti`, `iat`, `exp` and `ver`, with no `iss`, no `aud`, no email, no role and no invitee identity. It is recognised by the endpoint and the MAC. Verification computes HS256 over the received header and payload itself, compares the MAC in constant time, never consults or branches on the header `alg`, and parses the payload only after the MAC verifies, so `alg: none`, an asymmetric value or any other header change fails. | §6.1, §6.3, F5, F7, ADR-0070 |
-| Q14 | **The email-match policy is final.** `inviteEmailMatchEnforcement` is `EXACT` (default), `PATTERN` or `NONE`; the extractor reads `emailClaimPreferenceOrder` in order, keeps valid emails, trims and case-folds, and does no `+`/alias normalisation. `EXACT` keeps candidates equal to the invitation email and makes the matched address the projection; `PATTERN` keeps equal or pattern-matching candidates and makes the first match the projection; `NONE` checks nothing and leaves the projection. An empty result is the generic invalid outcome in `EXACT` and `PATTERN`. The pattern is a validated, compiled, bounded full-string regex, empty by default. Apple is `PATTERN` with relay domains supplied at provider creation; the values are not fixed here. | §6.2, §10, F16, F21, ADR-0069 |
-| Q15 | **Claims are read from the authenticated principal** when it is a `JsonWebToken`, in the acceptance seam before the privileged request replaces it; any other principal type is the generic invalid outcome, and the `@IdToken` injection is not used for acceptance. Multi-valued claims are handled. `AuthenticationProfile.email` is a **destination**, never an input. The login sync's claim **handling** uses the default order `email`, `preferred_username`, `proxyAddresses`; it runs on the platform schema and does not read the provider's order. The login configuration must request the named claims; that is a deployment prerequisite. | F16, F16a, §12.1 |
+| Q14 | **The email-match policy is final.** `inviteEmailMatchEnforcement` is `EXACT` (default), `PATTERN` or `NONE`; the extractor reads `emailClaimPreferenceOrder` in order, keeps valid emails, trims and case-folds, and does no `+`/alias normalisation. `EXACT` keeps candidates equal to the invitation email and makes the matched address the projection; `PATTERN` keeps equal or pattern-matching candidates and makes the first match the projection; `NONE` checks nothing and leaves the projection. An empty result is the Error outcome in `EXACT` and `PATTERN`. The pattern is a validated, compiled, bounded full-string regex, empty by default. Apple is `PATTERN` with relay domains supplied at provider creation; the values are not fixed here. | §6.2, §10, F16, F21, ADR-0069 |
+| Q15 | **Claims are read from the authenticated principal** when it is a `JsonWebToken`, in the acceptance seam before the privileged request replaces it; any other principal type is the Error outcome, and the `@IdToken` injection is not used for acceptance. Multi-valued claims are handled. `AuthenticationProfile.email` is a **destination**, never an input. The login sync's claim **handling** uses the default order `email`, `preferred_username`, `proxyAddresses`; it runs on the platform schema and does not read the provider's order. The login configuration must request the named claims; that is a deployment prerequisite. | F16, F16a, §12.1 |
 | Q16 | **`PlatformSPI` shape is settled**: a non-reactive factory with `getCryptoProvider()` and `getStorageProvider()`, plus a SmallRye config source; the crypto operations (`hmac`/`hmacDigest`, `encrypt`/`decrypt`, `sign`/`signDigest`, `verify`/`verifyDigest`, `ensureKey`, `createEnvelopedKey`, `getPublicKey`; no general key `get`); typed `KeyUsage(component, usage)` with `CORE`/`PLUGIN` and `KeyType`; core-only key creation with `PLUGIN` refused; the invite key operational and never returned; the session and vault keys envelope and unlocked, with **one** vault-envelope key (`hamoni.core.vault-envelope`) and per-organisation data keys wrapped by it. The credential vault is architecture context and is not used by this feature. The interface code, the `dev` provider's in-memory key handling, the config-source registration and the first-creation concurrency belong to the build; the AWS provider and its KMS calls belong to the deployment. | §2, §6.1, F27, ADR-0072 |
 | Q17 | **Provider packaging is settled**: Quarkus extensions directly under `extension/`, named `<group>-<capability>` with extension group `platform` (no hyphen): the minimal SPI extension `platform-spi` and provider pairs `platform-dev`, `platform-docker`, `platform-aws-eks`, `platform-aws-ec2`; each gated by its own `hamoni.platform.<name>` build property, never depending on `common/`, with cloud SDKs confined to the extension tree and the SPI extension's build step refusing zero or more than one active provider. `dev` (devmode Java process) is separate from `docker` (fully built container) and active in the `test` profile too. This feature delivers the SPI and `dev`; the rest are deployment. | §2, §6.1, F27a, ADR-0073 |
 | Q18 | **Invitation-key rotation is parked**, and plugin access to the crypto provider is withheld. There is no rotation mechanism in this feature: a compromise means replacing the key, which invalidates every live code, and the organisations re-issue. Plugin crypto waits for a governed, organisation-scoped capability with quotas and a kill switch. | F6, §10, §12.1 |
-| Q19 | **Session-key refresh is restart-only** (user confirmed). Sticky sessions cover the upgrade; runtime refresh is out of scope. | §8.2, §12.1 |
-| Q20 | **Platform scope confirmations.** Backend only, no screens; audit events specified but not implemented; delivery out of scope with a development-profile diagnostic through the logging facade; the expiry/cleaning job out of scope; the identity-provider management surface a later feature; the credential vault not used by this feature; only `organisation_owner` grantable with re-invite policy later; retention part of the later periodic cleanup. | §2, §7, §13, F18, F28 |
-| Q21 | **Public sign-in methods may accept an invitation.** For an allowed public method with no row in the inviting organisation, the acceptance policy is resolved from the default organisation's provider record; no record in either is the generic invalid outcome. That default record therefore governs acceptance in any other organisation for that public method. A `SecurityHelpers` helper shares the provider merge used for the sign-in methods. | §6.1, F29, §12.1 |
+| Q19 | **Session-key rotation is by restart** (updated 2026-12-28): the platform session key is supplied to both `quarkus.http.auth.session.encryption.key` and `quarkus.oidc.token-state-manager.encryption-secret`; because Quarkus requires the value in memory it is treated as potentially compromised and the deployment generates a new key on a periodic restart cycle (for example weekly). Sticky sessions cover rolling upgrades; runtime refresh without a restart is out of scope. | §8.2 (N8), §12.1 R10 |
+| Q20 | **Platform scope confirmations.** Backend only, no screens; audit events specified but not implemented; delivery out of scope with a development-profile diagnostic through the logging facade; no expiry cleaning job (repository transition on retrieval); the identity-provider management surface a later feature; the credential vault not used by this feature; only `organisation_owner` grantable with re-invite policy later; retention part of the later periodic cleanup. | §2, §7, §13, F18, F28 |
+| Q21 | **Public sign-in methods may accept an invitation.** For an allowed public method with no row in the inviting organisation, the acceptance policy is resolved from the default organisation's provider record; no record in either is the Error outcome. That default record therefore governs acceptance in any other organisation for that public method. A `SecurityHelpers` helper shares the provider merge used for the sign-in methods. | §6.1, F29, §12.1 |
 | Q22 | **The claim order defaults to `email`.** The initialisation document must state it explicitly; absent or blank becomes `email`, and the column default is `email`, so the intention is explicit and older rows are valid. | §6.2, F21 |
 | Q23 | **`quarkus-smallrye-jwt-build` is the JWS dependency.** It builds the header and claims content; the platform assembles the compact string with the provider's MAC; the library never receives the invite key. The full authentication extension is not added now. | §8.2, F6, F27 |
 | Q24 | **The login sync reads `@IdToken`.** It is valid at login; all other places, including acceptance, use the principal. | F16, F16a, §12.1 |
@@ -1628,4 +1693,13 @@ belong to this feature; the extension names are `platform-spi`, `platform-dev`,
 `platform-docker`, `platform-aws-eks` and `platform-aws-ec2` directly under
 `extension/`; the development-profile diagnostic uses the logging facade; the
 authorisation model is implemented in the codebase and the user's approval of this
-spec is not recorded here.
+spec is not recorded here. On 2026-12-28 the session-key treatment was corrected:
+both Quarkus secrets share the one session key, which is held in memory and
+rotated by a periodic restart cycle (for example weekly). On 2026-12-28 the
+invitation-status model was clarified: `EXPIRED` is part of the state model of
+the record; its transition from `PENDING` is time-based (logically on the clock)
+and is applied by the repository when the record is retrieved, so a returned record
+is always in its correct state; there is no scheduled expiry job; Error is a
+processing outcome, not a state; there is no transition from `EXPIRED` or a terminal
+status back to `PENDING` — a resend creates a new invitation, and a future
+management list shows only the latest per recipient.
